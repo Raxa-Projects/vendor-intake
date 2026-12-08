@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendor Intake by RaxaRisk: free vendor screening that keeps your data on your computer</title>
+<meta name="description" content="Vendor Intake is a free, MIT-licensed vendor onboarding and screening tool. No server, no account, no subscription. Records stay in a folder on your own computer.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5e75'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ink: #1c2733;
+    --ink-soft: #4a5866;
+    --brand: #0f5e75;
+    --brand-dark: #0a4556;
+    --brand-tint: #e6f1f4;
+    --line: #d9e1e7;
+    --bg: #f7f9fb;
+    --card: #ffffff;
+    --ok: #1d6b3a;
+    --ok-bg: #e5f3ea;
+    --warn: #8a5300;
+    --warn-bg: #fdf1dc;
+    --radius: 12px;
+    --max: 1040px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.6;
+    font-size: 17px;
+  }
+  a { color: var(--brand); }
+  a:hover { color: var(--brand-dark); }
+  :focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; border-radius: 4px; }
+  .skip { position: absolute; left: -999px; top: 8px; background: var(--card); padding: 8px 14px; border-radius: 8px; z-index: 10; }
+  .skip:focus { left: 8px; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 22px; }
+
+  header.top { background: var(--card); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 16px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); text-decoration: none; }
+  .logo-mark { width: 30px; height: 30px; border-radius: 7px; background: var(--brand); display: grid; place-items: center; }
+  .logo small { font-weight: 500; color: var(--ink-soft); }
+  nav.top a { color: var(--ink-soft); text-decoration: none; margin-left: 20px; font-size: 15px; }
+  nav.top a:hover { color: var(--brand); }
+  @media (max-width: 640px) { nav.top { display: none; } }
+
+  .hero { padding: 72px 0 56px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 4px 12px; border-radius: 999px; }
+  .chip.warn { background: var(--warn-bg); color: var(--warn); }
+  .chip.ok { background: var(--ok-bg); color: var(--ok); }
+  h1 { font-size: clamp(32px, 5vw, 50px); line-height: 1.12; margin: 18px 0 18px; letter-spacing: -0.02em; max-width: 18ch; }
+  .lede { font-size: 20px; color: var(--ink-soft); max-width: 60ch; margin: 0 0 30px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-block; padding: 13px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 16px; }
+  .btn.primary { background: var(--brand); color: #fff; }
+  .btn.primary:hover { background: var(--brand-dark); color: #fff; }
+  .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+  .btn.ghost:hover { border-color: var(--brand); color: var(--brand); }
+
+  section { padding: 56px 0; }
+  section.alt { background: var(--card); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3.4vw, 34px); line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+  .sub { color: var(--ink-soft); max-width: 62ch; margin: 0 0 32px; }
+
+  .problem { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--card); }
+  .problem div { padding: 22px; border-right: 1px solid var(--line); }
+  .problem div:last-child { border-right: 0; }
+  .problem strong { display: block; font-size: 15px; color: var(--brand); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+  @media (max-width: 760px) { .problem { grid-template-columns: 1fr; } .problem div { border-right: 0; border-bottom: 1px solid var(--line); } .problem div:last-child { border-bottom: 0; } }
+
+  ol.steps { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: step; }
+  ol.steps li { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 20px; position: relative; counter-increment: step; }
+  ol.steps li::before { content: counter(step); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 700; margin-bottom: 14px; }
+  ol.steps h3 { margin: 0 0 6px; font-size: 18px; }
+  ol.steps p { margin: 0; color: var(--ink-soft); font-size: 15px; }
+  .who-tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--ink-soft); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; margin-bottom: 8px; }
+  @media (max-width: 900px) { ol.steps { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { ol.steps { grid-template-columns: 1fr; } }
+
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  section.alt .card { background: var(--bg); }
+  .card h3 { margin: 0 0 6px; font-size: 19px; }
+  .card p { margin: 0 0 12px; color: var(--ink-soft); font-size: 15px; }
+  .card ul { margin: 0; padding-left: 18px; font-size: 15px; color: var(--ink-soft); }
+  .order { font-size: 13px; font-weight: 600; color: var(--brand); margin-bottom: 8px; display: block; }
+  @media (max-width: 860px) { .cards { grid-template-columns: 1fr; } }
+
+  .data { display: grid; grid-template-columns: 1.1fr 1fr; gap: 36px; align-items: center; }
+  .checks { list-style: none; padding: 0; margin: 0; }
+  .checks li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .checks li:last-child { border-bottom: 0; }
+  .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); display: grid; place-items: center; font-weight: 700; font-size: 14px; margin-top: 2px; }
+  .flow { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .flow-row { display: flex; align-items: center; gap: 10px; }
+  .node { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: center; border: 1px solid var(--line); border-radius: 10px; padding: 12px 8px; font-size: 14px; font-weight: 600; background: var(--bg); }
+  .node.you { border-color: var(--brand); background: var(--brand-tint); color: var(--brand-dark); }
+  .arrow { color: var(--ink-soft); font-size: 18px; }
+  .flow-note { text-align: center; font-size: 13px; color: var(--ink-soft); margin: 10px 0 14px; }
+  .no-server { margin-top: 6px; border: 1px dashed #b9c4cd; border-radius: 10px; padding: 10px; text-align: center; font-size: 14px; color: var(--ink-soft); }
+  .no-server s { color: #8995a0; }
+  @media (max-width: 860px) { .data { grid-template-columns: 1fr; } .data > * { min-width: 0; } }
+  @media (max-width: 520px) { .flow { padding: 14px; } .flow-row { gap: 4px; } .node { font-size: 12px; padding: 10px 4px; } .arrow { font-size: 14px; } .status { padding: 20px; } }
+
+  .status { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: var(--radius); padding: 26px 28px; }
+  .status h2 { font-size: 24px; margin-bottom: 6px; }
+  .status p { margin: 0; color: var(--ink-soft); max-width: 60ch; }
+
+  .suggest { margin-top: 28px; background: var(--brand-tint); color: var(--brand-dark); border-radius: 10px; padding: 14px 18px; font-size: 15px; }
+
+  footer { padding: 40px 0 56px; font-size: 14px; color: var(--ink-soft); }
+  footer .wrap { display: grid; gap: 14px; }
+  footer p { margin: 0; max-width: 80ch; }
+  footer .links a { margin-right: 18px; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="Vendor Intake by RaxaRisk, home">
+      <span class="logo-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 32 32"><path d="M7 16.5l6 6L25 10" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span>Vendor Intake <small>by RaxaRisk</small></span>
+    </a>
+    <nav class="top" aria-label="Page sections">
+      <a href="#how">How it works</a>
+      <a href="#who">Who it's for</a>
+      <a href="#data">Your data</a>
+      <a href="https://github.com/raxa-projects/vendor-intake">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero" id="top">
+    <div class="wrap">
+      <span class="chip warn">In design, not released yet</span>
+      <h1>Free vendor screening for companies that can't afford a vetting service.</h1>
+      <p class="lede">Vendor Intake helps you check a vendor's insurance, license and paperwork before they come on site or haul your freight. It's free and open source, and it runs on your own computer. Nothing is uploaded anywhere.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/raxa-projects/vendor-intake">View on GitHub</a>
+        <a class="btn ghost" href="#how">How it works</a>
+      </div>
+    </div>
+  </div>
+
+  <section class="alt" aria-labelledby="problem-h">
+    <div class="wrap">
+      <h2 id="problem-h">The gap it closes</h2>
+      <p class="sub">Plenty of companies let a vendor on site, or hand over a load, with no signed agreement or the wrong insurance on file. When something goes wrong, that gap lands on the company.</p>
+      <div class="problem">
+        <div><strong>Before</strong>A vendor shows up. Nobody checked the certificate, the license or the agreement.</div>
+        <div><strong>Then</strong>Someone gets hurt or the freight is lost, and the vendor's coverage doesn't respond.</div>
+        <div><strong>With Vendor Intake</strong>Requirements are set up front, the vendor sends proof, and a person signs off with a dated record.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <h2 id="how-h">How it works</h2>
+      <p class="sub">Two halves: a reviewer app for your company and a vendor form your vendor fills in. The vendor does the typing, not your staff.</p>
+      <ol class="steps">
+        <li><span class="who-tag">Your company</span><h3>Set requirements</h3><p>Pick vendor types and tiers. Accept or edit sample insurance limits that come with public sources.</p></li>
+        <li><span class="who-tag">Your company</span><h3>Send the vendor form</h3><p>Post one form file on your website or a share link. Vendors can fill it in on a phone.</p></li>
+        <li><span class="who-tag">Vendor</span><h3>Vendor sends one file back</h3><p>They attach documents, read your agreements, sign, and send back a single submission file.</p></li>
+        <li><span class="who-tag">Your company</span><h3>Review and decide</h3><p>Check each item, approve, approve with a signed exception, or ask for more. Every decision is dated and kept.</p></li>
+      </ol>
+      <p class="suggest">It suggests. A person decides and signs.</p>
+    </div>
+  </section>
+
+  <section class="alt" id="who" aria-labelledby="who-h">
+    <div class="wrap">
+      <h2 id="who-h">Who it's for</h2>
+      <p class="sub">Small and mid-size companies that hire outside vendors but don't have a vendor management system. The vendor types below are listed in the order we plan to build them.</p>
+      <div class="cards">
+        <div class="card">
+          <span class="order">First</span>
+          <h3>On-site service providers</h3>
+          <p>HVAC, electrical, landscaping, cleaning, construction trades.</p>
+          <ul><li>Tiers based on the hazards of the work</li><li>License, insurance and safety checks</li></ul>
+        </div>
+        <div class="card">
+          <span class="order">Second</span>
+          <h3>Motor carriers</h3>
+          <p>Trucking companies hauling your freight.</p>
+          <ul><li>USDOT number as the main ID</li><li>Optional checks against federal FMCSA records</li></ul>
+        </div>
+        <div class="card">
+          <span class="order">Third</span>
+          <h3>Brokers and forwarders</h3>
+          <p>Freight brokers and freight forwarders.</p>
+          <ul><li>Operating authority checks</li><li>BMC-84 or BMC-85 financial security</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="data" aria-labelledby="data-h">
+    <div class="wrap data">
+      <div>
+        <h2 id="data-h">Your data stays yours</h2>
+        <ul class="checks">
+          <li><span class="tick" aria-hidden="true">&#10003;</span><span>No server, no account, no subscription. RaxaRisk hosts nothing and stores nothing.</span></li>
+          <li><span class="tick" aria-hidden="true">&#10003;</span><span>Records live in a folder on your own computer.</span></li>
+          <li><span class="tick" aria-hidden="true">&#10003;</span><span>Vendors never create an account and never pay.</span></li>
+          <li><span class="tick" aria-hidden="true">&#10003;</span><span>Only the last 4 digits of bank accounts are collected, because payment-change fraud often starts in email.</span></li>
+          <li><span class="tick" aria-hidden="true">&#10003;</span><span>MIT-licensed code you can read, change and extend.</span></li>
+        </ul>
+      </div>
+      <figure class="flow" aria-label="Diagram: the vendor form goes from your company to the vendor, and one submission file comes back. No RaxaRisk server is involved.">
+        <div class="flow-row">
+          <div class="node you">Your computer</div>
+          <span class="arrow" aria-hidden="true">&rarr;</span>
+          <div class="node">Vendor form</div>
+          <span class="arrow" aria-hidden="true">&rarr;</span>
+          <div class="node">Vendor</div>
+        </div>
+        <p class="flow-note">One submission file comes back by email or your file request link</p>
+        <div class="flow-row">
+          <div class="node you">Your records folder</div>
+          <span class="arrow" aria-hidden="true">&larr;</span>
+          <div class="node">Submission file</div>
+          <span class="arrow" aria-hidden="true">&larr;</span>
+          <div class="node">Vendor</div>
+        </div>
+        <div class="no-server"><s>RaxaRisk server</s> &nbsp;There isn't one.</div>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="status-h" style="padding-top:0">
+    <div class="wrap">
+      <div class="status">
+        <div>
+          <h2 id="status-h">Where it stands</h2>
+          <p>Vendor Intake is in design. There's no download yet. Watch the GitHub repo to see the first release.</p>
+        </div>
+        <a class="btn primary" href="https://github.com/raxa-projects/vendor-intake">Watch on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="links"><a href="https://github.com/raxa-projects/vendor-intake">GitHub repo</a><a href="https://github.com/raxa-projects/vendor-intake/blob/main/LICENSE">MIT License</a></p>
+    <p>Vendor Intake is a tool, not legal, tax or insurance advice. Confirm requirements with your insurance broker and attorney.</p>
+    <p>This page uses no cookies, no analytics and no forms. &copy; 2026 RaxaRisk, LLC.</p>
+  </div>
+</footer>
+</body>
+</html>
