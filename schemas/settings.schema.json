@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Raxa-Projects/vendor-intake/schemas/settings.schema.json",
+  "title": "Vendor Intake settings",
+  "description": "settings.json at the top of the records folder. One file, shared by everyone who opens the folder.",
+  "type": "object",
+  "required": ["schemaVersion", "kind", "createdAt", "company", "vendorTypes", "fmcsaLookups", "trackAllPolicies", "approvals"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "kind": { "const": "vendor-intake/settings" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "company": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "state": { "type": "string", "pattern": "^[A-Z]{2}$", "description": "Home state, two letters." },
+        "contactEmail": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "vendorTypes": {
+      "description": "Vendor types this company screens. Types left out are hidden.",
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "enum": ["service-provider", "motor-carrier", "broker-forwarder"] }
+    },
+    "fmcsaLookups": {
+      "description": "Off by default. When on, the app asks FMCSA for carrier and broker records, the only network call it makes.",
+      "type": "boolean"
+    },
+    "trackAllPolicies": {
+      "description": "Off by default. On: every policy expiry creates a renewal, not only main coverage (brief 9b).",
+      "type": "boolean"
+    },
+    "approvals": {
+      "type": "object",
+      "required": ["exceptionApprovers", "tier3SecondSignoff"],
+      "additionalProperties": false,
+      "properties": {
+        "exceptionApprovers": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "tier3SecondSignoff": { "type": "boolean" }
+      }
+    },
+    "reviewers": {
+      "description": "People who use the shared folder. Names show on locks and decisions.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      }
+    }
+  }
+}

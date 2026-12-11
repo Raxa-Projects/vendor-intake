@@ -1,0 +1,2336 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "vendor-intake/insurance-requirements",
+  "version": 0,
+  "previousVersion": null,
+  "savedAt": "2026-12-11T00:00:00Z",
+  "changeNote": "Shipped samples from the v0.5 design brief, section 8b. Sources checked Dec 8 and Dec 9, 2026.",
+  "notice": "These samples come from public government and university schedules. They are not insurance or legal advice. Confirm with your insurance broker and attorney.",
+  "sources": {
+    "SAN": {
+      "title": "City of Sanford FL insurance requirements matrix",
+      "url": "https://sanfordfl.gov/wp-content/uploads/2025/11/Insurance-Requirements-Matrix-COS-3-17-25.pdf",
+      "authority": 2,
+      "checkedOn": "2026-12-09",
+      "revised": "2025-03-17"
+    },
+    "IU": {
+      "title": "Indiana University vendor insurance policy",
+      "url": "https://inlocc.iu.edu/policies/vendor-insurance-policy.html",
+      "authority": 2,
+      "checkedOn": "2026-12-09"
+    },
+    "UT": {
+      "title": "University of Utah indemnification and insurance form",
+      "url": "https://fbs.admin.utah.edu/download/purchasing/Indemnification_Insurance_Form.pdf",
+      "authority": 2,
+      "checkedOn": "2026-12-09"
+    },
+    "OU": {
+      "title": "Ohio University contract insurance guide",
+      "url": "https://www.ohio.edu/finance/quick-reference-guides/contract-insurance-guide",
+      "authority": 2,
+      "checkedOn": "2026-12-09"
+    },
+    "UC": {
+      "title": "UCOP general insurance minimums",
+      "url": "https://www.ucop.edu/risk-services-insurance/_files/certificate-of-insurance/general_ins_limits.pdf",
+      "authority": 2,
+      "checkedOn": "2026-12-09",
+      "revised": "Rev. 12/19/2025"
+    },
+    "UC-D": {
+      "title": "UC BUS-63 Exhibit D (construction and services by risk)",
+      "url": "https://www.ucop.edu/risk-services-insurance/_files/certificate-of-insurance/2017_4_UC_BUS-63_Exhibit_D_FINAL_8-18-17.pdf",
+      "authority": 2,
+      "checkedOn": "2026-12-09",
+      "revised": "Updated Jan 2023"
+    },
+    "UI": {
+      "title": "University of Illinois policy 6.1.1, minimum insurance for vendors",
+      "url": "https://busfin.uillinois.edu/bfpp/section-6-insurance/determine-minimum-insurance-requirements-vendors",
+      "authority": 2,
+      "checkedOn": "2026-12-09",
+      "revised": "Aug 2023"
+    },
+    "SB": {
+      "title": "San Bernardino County risk management insurance requirements",
+      "url": "https://rm.sbcounty.gov/insurance-requirements",
+      "authority": 2,
+      "checkedOn": "2026-12-09"
+    },
+    "DGS": {
+      "title": "California DGS moving services Attachment D",
+      "url": "https://www.dgs.ca.gov/-/media/Divisions/PD/Acquisitions/TMU/PDF-Attachment-D-Insurance-Requirements.pdf",
+      "authority": 2,
+      "checkedOn": "2026-12-09"
+    },
+    "ODAS": {
+      "title": "Oregon DAS trucker and cargo insurance clauses",
+      "url": "https://www.oregon.gov/das/Risk/Pages/InsclausesTrckrCov.aspx",
+      "authority": 2,
+      "checkedOn": "2026-12-09"
+    },
+    "CFR-387-9": {
+      "title": "49 CFR 387.9, motor carrier minimum financial responsibility",
+      "url": "https://www.law.cornell.edu/cfr/text/49/387.9",
+      "authority": 4,
+      "checkedOn": "2026-12-09"
+    },
+    "CFR-387-307": {
+      "title": "49 CFR 387.307, broker surety bond or trust fund",
+      "url": "https://www.law.cornell.edu/cfr/text/49/387.307",
+      "authority": 4,
+      "checkedOn": "2026-12-09"
+    },
+    "AJG": {
+      "title": "Gallagher, managing third-party liability risk in transportation",
+      "url": "https://www.ajg.com/news-and-insights/managing-third-party-liability-risk-transportation-whitepaper/",
+      "authority": 1,
+      "checkedOn": "2026-12-09",
+      "industryOnly": true
+    },
+    "DAT": {
+      "title": "DAT, dos and don'ts of freight broker insurance",
+      "url": "https://www.dat.com/blog/dos-and-donts-of-freight-broker-insurance-coverage",
+      "authority": 1,
+      "checkedOn": "2026-12-09",
+      "industryOnly": true
+    },
+    "AMWINS": {
+      "title": "Amwins, truck brokers contingent liability",
+      "url": "https://www.amwins.com/products/truck-brokers-contingent-liability",
+      "authority": 1,
+      "checkedOn": "2026-12-09",
+      "industryOnly": true
+    },
+    "TQL": {
+      "title": "TQL carrier vetting requirements",
+      "url": "https://www.tql.com/carrier-vetting",
+      "authority": 1,
+      "checkedOn": "2026-12-09",
+      "industryOnly": true
+    },
+    "FW": {
+      "title": "FreightWaves, avoiding cargo coverage gotchas for brokers",
+      "url": "https://www.freightwaves.com/news/how-brokers-can-avoid-cargo-coverage-gotcha-situations",
+      "authority": 1,
+      "checkedOn": "2026-12-09",
+      "industryOnly": true
+    }
+  },
+  "groups": [
+    {
+      "id": "service-provider-tier-1",
+      "vendorType": "service-provider",
+      "tier": 1,
+      "label": "Service provider, Tier 1 Low hazard",
+      "status": "sample",
+      "mainCoverages": [
+        "wc-el",
+        "cgl"
+      ],
+      "mainCoveragesIfDrives": [
+        "auto"
+      ],
+      "lines": [
+        {
+          "id": "cgl",
+          "label": "Commercial general liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M / $2M (IU, UT, UC, SB). Range $500k / $500k (SAN under $25k) to $500k / $1M (OU Level 1)"
+              }
+            },
+            {
+              "key": "general-aggregate",
+              "label": "General aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M / $2M (IU, UT, UC, SB). Range $500k / $500k (SAN under $25k) to $500k / $1M (OU Level 1)"
+              }
+            },
+            {
+              "key": "products-completed-ops-aggregate",
+              "label": "Products-completed ops aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "Same as GL aggregate"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UT"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "4 public schedules agree"
+          }
+        },
+        {
+          "id": "auto",
+          "label": "Auto liability",
+          "requirement": "if-applicable",
+          "limits": [
+            {
+              "key": "combined-single-limit",
+              "label": "Combined single limit",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M if vehicles are used on site"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SAN"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "$1M if vehicles are used on site"
+          },
+          "appliesWhen": "vehicles-on-site"
+        },
+        {
+          "id": "wc-el",
+          "label": "Workers' comp and employer's liability",
+          "requirement": "always",
+          "statutory": true,
+          "limits": [
+            {
+              "key": "el-each-accident",
+              "label": "EL each accident",
+              "target": 500000,
+              "minimum": 500000,
+              "sample": {
+                "value": 500000,
+                "text": "Statutory / $500k (SAN). SB $250k"
+              }
+            },
+            {
+              "key": "el-disease-each-employee",
+              "label": "EL disease each employee",
+              "target": 500000,
+              "minimum": 500000,
+              "sample": {
+                "value": 500000,
+                "text": "Statutory / $500k (SAN). SB $250k"
+              }
+            },
+            {
+              "key": "el-disease-policy-limit",
+              "label": "EL disease policy limit",
+              "target": 500000,
+              "minimum": 500000,
+              "sample": {
+                "value": 500000,
+                "text": "Statutory / $500k (SAN). SB $250k"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "SAN"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "Statutory / $500k (SAN). SB $250k"
+          }
+        },
+        {
+          "id": "umbrella",
+          "label": "Umbrella or excess (follow form)",
+          "requirement": "not-required",
+          "umbrellaCountsToward": [
+            "cgl",
+            "auto"
+          ],
+          "underlyingMustList": [
+            "cgl",
+            "auto"
+          ],
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Company sets. Allowed to make up GL and auto limits (IU, UI, SB, OU)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UI"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "OU"
+            }
+          ],
+          "note": "No public source requires a standalone umbrella. Listing EL as underlying is a company setting."
+        },
+        {
+          "id": "professional",
+          "label": "Professional / E&O (claims-made)",
+          "requirement": "if-applicable",
+          "limits": [
+            {
+              "key": "each-claim",
+              "label": "Each claim",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Only if design or advice: $1M (UT, SAN $25k+); $1M / $2M (SB); $1M / $3M (UI)"
+              }
+            },
+            {
+              "key": "aggregate",
+              "label": "Aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "Only if design or advice: $1M (UT, SAN $25k+); $1M / $2M (SB); $1M / $3M (UI)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UT"
+            },
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "UI"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "Only if design or advice: $1M (UT, SAN $25k+); $1M / $2M (SB); $1M / $3M (UI)"
+          },
+          "appliesWhen": "design-or-advice"
+        }
+      ],
+      "conditions": [
+        {
+          "id": "additional-insured-ongoing",
+          "label": "Additional insured, ongoing ops (CG 20 10 or equivalent)",
+          "required": true,
+          "appliesTo": [
+            "cgl"
+          ],
+          "sources": [
+            {
+              "code": "UT"
+            },
+            {
+              "code": "OU"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "GL (UT); GL and auto (OU Level 2+)"
+          }
+        },
+        {
+          "id": "additional-insured-completed",
+          "label": "Additional insured, completed ops (CG 20 37 or equivalent)",
+          "required": false
+        },
+        {
+          "id": "primary-noncontributory",
+          "label": "Primary and noncontributory",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto"
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UT"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 2,
+            "fit": 2,
+            "total": 8,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "5 public schedules agree"
+          }
+        },
+        {
+          "id": "waiver-of-subrogation",
+          "label": "Waiver of subrogation",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto",
+            "wc-el"
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "3 sources"
+          }
+        },
+        {
+          "id": "notice-of-cancellation",
+          "label": "Notice of cancellation",
+          "required": true,
+          "noticeDays": 30,
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UT"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "3 sources"
+          }
+        },
+        {
+          "id": "am-best",
+          "label": "AM Best rating floor",
+          "required": true,
+          "amBest": {
+            "target": {
+              "rating": "A-",
+              "size": "VII"
+            },
+            "minimum": {
+              "rating": "A-",
+              "size": "VII"
+            }
+          },
+          "sources": [
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "IU"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "A- VII (SAN, SB; IU A- with no size class). Range B+ VI (UI) to A VII (OU)"
+          }
+        },
+        {
+          "id": "deductible-disclosure",
+          "label": "Deductible or SIR disclosed",
+          "required": true
+        },
+        {
+          "id": "flow-down-to-subs",
+          "label": "Same requirements flow down to subcontractors",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "service-provider-tier-2",
+      "vendorType": "service-provider",
+      "tier": 2,
+      "label": "Service provider, Tier 2 Medium hazard",
+      "status": "sample",
+      "mainCoverages": [
+        "wc-el",
+        "cgl"
+      ],
+      "mainCoveragesIfDrives": [
+        "auto"
+      ],
+      "lines": [
+        {
+          "id": "cgl",
+          "label": "Commercial general liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M / $2M (UI, UC, OU, SAN $100k to $500k, SB). Range $1M / $1M (SAN $25k to $99k) to $2M / $4M (UC construction moderate)"
+              }
+            },
+            {
+              "key": "general-aggregate",
+              "label": "General aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M / $2M (UI, UC, OU, SAN $100k to $500k, SB). Range $1M / $1M (SAN $25k to $99k) to $2M / $4M (UC construction moderate)"
+              }
+            },
+            {
+              "key": "products-completed-ops-aggregate",
+              "label": "Products-completed ops aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$2M (SAN $100k+, UI, UC general). UC construction moderate $4M"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UI"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "OU"
+            },
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 2,
+            "fit": 2,
+            "total": 8,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "5 public schedules agree"
+          }
+        },
+        {
+          "id": "auto",
+          "label": "Auto liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "combined-single-limit",
+              "label": "Combined single limit",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SAN"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "$1M"
+          }
+        },
+        {
+          "id": "wc-el",
+          "label": "Workers' comp and employer's liability",
+          "requirement": "always",
+          "statutory": true,
+          "limits": [
+            {
+              "key": "el-each-accident",
+              "label": "EL each accident",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M each (IU, UC). UI $500k"
+              }
+            },
+            {
+              "key": "el-disease-each-employee",
+              "label": "EL disease each employee",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M each (IU, UC). UI $500k"
+              }
+            },
+            {
+              "key": "el-disease-policy-limit",
+              "label": "EL disease policy limit",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M each (IU, UC). UI $500k"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UC"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "Statutory / $1M each (IU, UC). UI $500k"
+          }
+        },
+        {
+          "id": "umbrella",
+          "label": "Umbrella or excess (follow form)",
+          "requirement": "not-required",
+          "umbrellaCountsToward": [
+            "cgl",
+            "auto"
+          ],
+          "underlyingMustList": [
+            "cgl",
+            "auto"
+          ],
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Company sets. Allowed to make up GL and auto limits (IU, UI, SB, OU)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UI"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "OU"
+            }
+          ],
+          "note": "No public source requires a standalone umbrella. Listing EL as underlying is a company setting."
+        },
+        {
+          "id": "professional",
+          "label": "Professional / E&O (claims-made)",
+          "requirement": "if-applicable",
+          "limits": [
+            {
+              "key": "each-claim",
+              "label": "Each claim",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M to $2M if design or advice"
+              }
+            },
+            {
+              "key": "aggregate",
+              "label": "Aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M to $2M if design or advice"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UT"
+            },
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "UI"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "$1M to $2M if design or advice"
+          },
+          "appliesWhen": "design-or-advice"
+        },
+        {
+          "id": "pollution",
+          "label": "Pollution liability",
+          "requirement": "if-applicable",
+          "appliesWhen": "environmental-work",
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M if hazmat or environmental work (SAN $100k+, UC construction low $1M / $1M). Range $2M / $2M (UC moderate)"
+              }
+            },
+            {
+              "key": "aggregate",
+              "label": "Aggregate",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M if hazmat or environmental work (SAN $100k+, UC construction low $1M / $1M). Range $2M / $2M (UC moderate)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "UC-D"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "$1M if hazmat or environmental work (SAN $100k+, UC construction low $1M / $1M). Range $2M / $2M (UC moderate)"
+          }
+        },
+        {
+          "id": "cyber",
+          "label": "Cyber liability",
+          "requirement": "if-applicable",
+          "appliesWhen": "sensitive-data",
+          "limits": [
+            {
+              "key": "each-claim",
+              "label": "Each claim",
+              "target": 5000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 5000000,
+                "text": "$5M if sensitive data or IT access (UI, SAN). Minimum $1M, preferred $5M (IUC-RMIC guideline linked from OU)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UI"
+            },
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "OU"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "$5M if sensitive data or IT access (UI, SAN). Minimum $1M, preferred $5M (IUC-RMIC guideline linked from OU)"
+          }
+        }
+      ],
+      "conditions": [
+        {
+          "id": "additional-insured-ongoing",
+          "label": "Additional insured, ongoing ops (CG 20 10 or equivalent)",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto"
+          ],
+          "sources": [
+            {
+              "code": "UT"
+            },
+            {
+              "code": "OU"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "4 sources"
+          }
+        },
+        {
+          "id": "additional-insured-completed",
+          "label": "Additional insured, completed ops (CG 20 37 or equivalent)",
+          "required": true,
+          "appliesTo": [
+            "cgl"
+          ],
+          "sources": [
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "2 sources"
+          }
+        },
+        {
+          "id": "primary-noncontributory",
+          "label": "Primary and noncontributory",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto"
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UT"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 2,
+            "fit": 2,
+            "total": 8,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "5 public schedules agree"
+          }
+        },
+        {
+          "id": "waiver-of-subrogation",
+          "label": "Waiver of subrogation",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto",
+            "wc-el"
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "3 sources"
+          }
+        },
+        {
+          "id": "notice-of-cancellation",
+          "label": "Notice of cancellation",
+          "required": true,
+          "noticeDays": 30,
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UT"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "3 sources"
+          }
+        },
+        {
+          "id": "am-best",
+          "label": "AM Best rating floor",
+          "required": true,
+          "amBest": {
+            "target": {
+              "rating": "A-",
+              "size": "VII"
+            },
+            "minimum": {
+              "rating": "A-",
+              "size": "VII"
+            }
+          },
+          "sources": [
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "IU"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "A- VII (SAN, SB; IU A- with no size class). Range B+ VI (UI) to A VII (OU)"
+          }
+        },
+        {
+          "id": "deductible-disclosure",
+          "label": "Deductible or SIR disclosed",
+          "required": true
+        },
+        {
+          "id": "flow-down-to-subs",
+          "label": "Same requirements flow down to subcontractors",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "service-provider-tier-3",
+      "vendorType": "service-provider",
+      "tier": 3,
+      "label": "Service provider, Tier 3 High hazard",
+      "status": "sample",
+      "mainCoverages": [
+        "wc-el",
+        "cgl"
+      ],
+      "mainCoveragesIfDrives": [
+        "auto"
+      ],
+      "lines": [
+        {
+          "id": "cgl",
+          "label": "Commercial general liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$2M / $4M (UC construction). Range $2M / $3M (SAN) to $3M to $10M (SB construction, by project value)"
+              }
+            },
+            {
+              "key": "general-aggregate",
+              "label": "General aggregate",
+              "target": 4000000,
+              "minimum": 4000000,
+              "sample": {
+                "value": 4000000,
+                "text": "$2M / $4M (UC construction). Range $2M / $3M (SAN) to $3M to $10M (SB construction, by project value)"
+              }
+            },
+            {
+              "key": "products-completed-ops-aggregate",
+              "label": "Products-completed ops aggregate",
+              "target": 4000000,
+              "minimum": 4000000,
+              "sample": {
+                "value": 4000000,
+                "text": "$4M (UC); SB $5M for 3 years after completion on construction over $1M"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UC-D"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "1 public schedules agree"
+          }
+        },
+        {
+          "id": "auto",
+          "label": "Auto liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "combined-single-limit",
+              "label": "Combined single limit",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M; high-risk construction $5M, adjustable to $10M (UC)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SAN"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "$1M; high-risk construction $5M, adjustable to $10M (UC)"
+          }
+        },
+        {
+          "id": "wc-el",
+          "label": "Workers' comp and employer's liability",
+          "requirement": "always",
+          "statutory": true,
+          "limits": [
+            {
+              "key": "el-each-accident",
+              "label": "EL each accident",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M each (SAN, UC, UI construction). UI non-construction $500k"
+              }
+            },
+            {
+              "key": "el-disease-each-employee",
+              "label": "EL disease each employee",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M each (SAN, UC, UI construction). UI non-construction $500k"
+              }
+            },
+            {
+              "key": "el-disease-policy-limit",
+              "label": "EL disease policy limit",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M each (SAN, UC, UI construction). UI non-construction $500k"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "UI"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "Statutory / $1M each (SAN, UC, UI construction). UI non-construction $500k"
+          }
+        },
+        {
+          "id": "umbrella",
+          "label": "Umbrella or excess (follow form)",
+          "requirement": "not-required",
+          "umbrellaCountsToward": [
+            "cgl",
+            "auto"
+          ],
+          "underlyingMustList": [
+            "cgl",
+            "auto"
+          ],
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Company sets. $2M follow form considered on $15M to $25M projects (UC moderate and high)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UC-D"
+            }
+          ],
+          "note": "No public source requires a standalone umbrella. Listing EL as underlying is a company setting."
+        },
+        {
+          "id": "professional",
+          "label": "Professional / E&O (claims-made)",
+          "requirement": "if-applicable",
+          "limits": [
+            {
+              "key": "each-claim",
+              "label": "Each claim",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$2M to $5M if design or advice (UC)"
+              }
+            },
+            {
+              "key": "aggregate",
+              "label": "Aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$2M to $5M if design or advice (UC)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UC-D"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "$2M to $5M if design or advice (UC)"
+          },
+          "appliesWhen": "design-or-advice"
+        },
+        {
+          "id": "pollution",
+          "label": "Pollution liability",
+          "requirement": "if-applicable",
+          "appliesWhen": "environmental-work",
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M / $2M (UI High); $2M / $2M (UC); $5M environmental (SB). Sources disagree, lowest score kept"
+              }
+            },
+            {
+              "key": "aggregate",
+              "label": "Aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M / $2M (UI High); $2M / $2M (UC); $5M environmental (SB). Sources disagree, lowest score kept"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UC-D"
+            },
+            {
+              "code": "UI"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "$1M / $2M (UI High); $2M / $2M (UC); $5M environmental (SB). Sources disagree, lowest score kept"
+          }
+        },
+        {
+          "id": "cyber",
+          "label": "Cyber liability",
+          "requirement": "if-applicable",
+          "appliesWhen": "sensitive-data",
+          "limits": [
+            {
+              "key": "each-claim",
+              "label": "Each claim",
+              "target": 5000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 5000000,
+                "text": "$5M if sensitive data or IT access (UI, SAN). Minimum $1M, preferred $5M (IUC-RMIC guideline linked from OU)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "UI"
+            },
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "OU"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "$5M if sensitive data or IT access (UI, SAN). Minimum $1M, preferred $5M (IUC-RMIC guideline linked from OU)"
+          }
+        }
+      ],
+      "conditions": [
+        {
+          "id": "additional-insured-ongoing",
+          "label": "Additional insured, ongoing ops (CG 20 10 or equivalent)",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto",
+            "pollution"
+          ],
+          "sources": [
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "IU"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "3 sources"
+          }
+        },
+        {
+          "id": "additional-insured-completed",
+          "label": "Additional insured, completed ops (CG 20 37 or equivalent)",
+          "required": true,
+          "appliesTo": [
+            "cgl"
+          ],
+          "sources": [
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "2 sources"
+          }
+        },
+        {
+          "id": "primary-noncontributory",
+          "label": "Primary and noncontributory",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto"
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UT"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 2,
+            "fit": 2,
+            "total": 8,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "5 public schedules agree"
+          }
+        },
+        {
+          "id": "waiver-of-subrogation",
+          "label": "Waiver of subrogation",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto",
+            "wc-el"
+          ],
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UC"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "3 sources"
+          }
+        },
+        {
+          "id": "notice-of-cancellation",
+          "label": "Notice of cancellation",
+          "required": true,
+          "noticeDays": 30,
+          "sources": [
+            {
+              "code": "IU"
+            },
+            {
+              "code": "UT"
+            },
+            {
+              "code": "SB"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "3 sources"
+          }
+        },
+        {
+          "id": "am-best",
+          "label": "AM Best rating floor",
+          "required": true,
+          "amBest": {
+            "target": {
+              "rating": "A-",
+              "size": "VII"
+            },
+            "minimum": {
+              "rating": "A-",
+              "size": "VII"
+            }
+          },
+          "sources": [
+            {
+              "code": "SAN"
+            },
+            {
+              "code": "SB"
+            },
+            {
+              "code": "IU"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 7,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "A- VII (SAN, SB; IU A- with no size class). Range B+ VI (UI) to A VII (OU)"
+          }
+        },
+        {
+          "id": "deductible-disclosure",
+          "label": "Deductible or SIR disclosed",
+          "required": true
+        },
+        {
+          "id": "flow-down-to-subs",
+          "label": "Same requirements flow down to subcontractors",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "motor-carrier",
+      "vendorType": "motor-carrier",
+      "tier": null,
+      "label": "Motor carrier",
+      "status": "sample",
+      "mainCoverages": [
+        "auto"
+      ],
+      "lines": [
+        {
+          "id": "auto",
+          "label": "Auto liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "combined-single-limit",
+              "label": "Combined single limit",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M (DGS). Federal floor $750k general freight, $1M or $5M hazmat (49 CFR 387.9)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "$1M (DGS). Federal floor $750k general freight, $1M or $5M hazmat (49 CFR 387.9)"
+          }
+        },
+        {
+          "id": "cgl",
+          "label": "Commercial general liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M / $2M (DGS)"
+              }
+            },
+            {
+              "key": "general-aggregate",
+              "label": "General aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M / $2M (DGS)"
+              }
+            },
+            {
+              "key": "products-completed-ops-aggregate",
+              "label": "Products-completed ops aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M / $2M (DGS)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "1 public schedules agree"
+          }
+        },
+        {
+          "id": "wc-el",
+          "label": "Workers' comp and employer's liability",
+          "requirement": "always",
+          "statutory": true,
+          "limits": [
+            {
+              "key": "el-each-accident",
+              "label": "EL each accident",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M (DGS)"
+              }
+            },
+            {
+              "key": "el-disease-each-employee",
+              "label": "EL disease each employee",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M (DGS)"
+              }
+            },
+            {
+              "key": "el-disease-policy-limit",
+              "label": "EL disease policy limit",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Statutory / $1M (DGS)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "Statutory / $1M (DGS)"
+          }
+        },
+        {
+          "id": "cargo",
+          "label": "Motor truck cargo",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "cargo-per-load",
+              "label": "Per load",
+              "target": 100000,
+              "minimum": 100000,
+              "sample": {
+                "value": 100000,
+                "text": "$100k, market practice (TQL). Public schedules use replacement value (DGS, Oregon DAS)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "TQL"
+            }
+          ],
+          "score": {
+            "authority": 1,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 5,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "One industry source; public schedules use replacement value",
+            "capped": false
+          }
+        },
+        {
+          "id": "pollution",
+          "label": "Pollution liability",
+          "requirement": "if-applicable",
+          "appliesWhen": "hazmat",
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Required if hauling hazmat (Oregon DAS). Company sets the amount"
+              }
+            },
+            {
+              "key": "aggregate",
+              "label": "Aggregate",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Required if hauling hazmat (Oregon DAS). Company sets the amount"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "ODAS"
+            }
+          ]
+        },
+        {
+          "id": "umbrella",
+          "label": "Umbrella or excess (follow form)",
+          "requirement": "not-required",
+          "umbrellaCountsToward": [
+            "cgl",
+            "auto"
+          ],
+          "underlyingMustList": [
+            "cgl",
+            "auto"
+          ],
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Company sets"
+              }
+            }
+          ],
+          "sources": [],
+          "note": "No public source requires a standalone umbrella. Listing EL as underlying is a company setting."
+        }
+      ],
+      "conditions": [
+        {
+          "id": "additional-insured-ongoing",
+          "label": "Additional insured",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto"
+          ],
+          "sources": [
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "1 sources"
+          }
+        },
+        {
+          "id": "additional-insured-completed",
+          "label": "Additional insured, completed ops",
+          "required": false
+        },
+        {
+          "id": "primary-noncontributory",
+          "label": "Primary and noncontributory",
+          "required": true,
+          "appliesTo": [
+            "cgl",
+            "auto"
+          ],
+          "sources": [
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "1 sources"
+          }
+        },
+        {
+          "id": "waiver-of-subrogation",
+          "label": "Waiver of subrogation",
+          "required": true,
+          "appliesTo": [
+            "wc-el"
+          ],
+          "sources": [
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "WC at minimum (DGS)"
+          }
+        },
+        {
+          "id": "notice-of-cancellation",
+          "label": "Notice of cancellation",
+          "required": true,
+          "noticeDays": 30,
+          "sources": [
+            {
+              "code": "DGS"
+            }
+          ],
+          "score": {
+            "authority": 2,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "DGS requires it on WC"
+          }
+        },
+        {
+          "id": "am-best",
+          "label": "AM Best rating floor",
+          "required": false
+        },
+        {
+          "id": "deductible-disclosure",
+          "label": "Deductible or SIR disclosed",
+          "required": true
+        },
+        {
+          "id": "flow-down-to-subs",
+          "label": "Same requirements flow down to subcontracted carriers",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "broker-forwarder",
+      "vendorType": "broker-forwarder",
+      "tier": null,
+      "label": "Broker or freight forwarder",
+      "status": "sample",
+      "mainCoverages": [
+        "professional"
+      ],
+      "lines": [
+        {
+          "id": "professional",
+          "label": "Professional / E&O (claims-made)",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "each-claim",
+              "label": "Each claim",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "E&O $1M, market practice (Amwins)"
+              }
+            },
+            {
+              "key": "aggregate",
+              "label": "Aggregate",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "E&O $1M, market practice (Amwins)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "AMWINS"
+            }
+          ],
+          "score": {
+            "authority": 1,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 5,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "E&O $1M, market practice (Amwins)",
+            "capped": false
+          }
+        },
+        {
+          "id": "contingent-auto",
+          "label": "Contingent auto liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "combined-single-limit",
+              "label": "Combined single limit",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "Contingent auto $1M, market practice (AJG, DAT)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "AJG"
+            },
+            {
+              "code": "DAT"
+            }
+          ],
+          "score": {
+            "authority": 1,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "Contingent auto $1M, market practice (AJG, DAT)",
+            "capped": false
+          }
+        },
+        {
+          "id": "contingent-cargo",
+          "label": "Contingent cargo",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "cargo-per-load",
+              "label": "Per load",
+              "target": 100000,
+              "minimum": 100000,
+              "sample": {
+                "value": 100000,
+                "text": "Contingent cargo $100k, market practice (FreightWaves, DAT)"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "FW"
+            },
+            {
+              "code": "DAT"
+            }
+          ],
+          "score": {
+            "authority": 1,
+            "currency": 2,
+            "consensus": 1,
+            "fit": 2,
+            "total": 6,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "Two industry sources",
+            "capped": false
+          }
+        },
+        {
+          "id": "cgl",
+          "label": "Commercial general liability",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "each-occurrence",
+              "label": "Each occurrence",
+              "target": 1000000,
+              "minimum": 1000000,
+              "sample": {
+                "value": 1000000,
+                "text": "$1M / $2M, market practice"
+              }
+            },
+            {
+              "key": "general-aggregate",
+              "label": "General aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M / $2M, market practice"
+              }
+            },
+            {
+              "key": "products-completed-ops-aggregate",
+              "label": "Products-completed ops aggregate",
+              "target": 2000000,
+              "minimum": 2000000,
+              "sample": {
+                "value": 2000000,
+                "text": "$1M / $2M, market practice"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "DAT"
+            }
+          ],
+          "score": {
+            "authority": 1,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 5,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "1 public schedules agree",
+            "capped": false
+          }
+        },
+        {
+          "id": "broker-bond",
+          "label": "BMC-84 surety bond or BMC-85 trust fund",
+          "requirement": "always",
+          "limits": [
+            {
+              "key": "bond-amount",
+              "label": "Bond or trust amount",
+              "target": 75000,
+              "minimum": 75000,
+              "sample": {
+                "value": 75000,
+                "text": "$75,000 BMC-84 or BMC-85 (49 CFR 387.307). A bond, not insurance"
+              }
+            }
+          ],
+          "sources": [
+            {
+              "code": "CFR-387-307"
+            }
+          ],
+          "score": {
+            "authority": 4,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 8,
+            "band": "good",
+            "checkedOn": "2026-12-09",
+            "why": "Federal regulation for FMCSA-registered brokers and forwarders"
+          },
+          "note": "Checked against FMCSA records when lookups are on."
+        },
+        {
+          "id": "wc-el",
+          "label": "Workers' comp and employer's liability",
+          "requirement": "if-applicable",
+          "statutory": true,
+          "limits": [
+            {
+              "key": "el-each-accident",
+              "label": "EL each accident",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Statutory / company sets EL"
+              }
+            },
+            {
+              "key": "el-disease-each-employee",
+              "label": "EL disease each employee",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Statutory / company sets EL"
+              }
+            },
+            {
+              "key": "el-disease-policy-limit",
+              "label": "EL disease policy limit",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Statutory / company sets EL"
+              }
+            }
+          ],
+          "sources": [],
+          "appliesWhen": "employees"
+        },
+        {
+          "id": "cyber",
+          "label": "Cyber liability",
+          "requirement": "if-applicable",
+          "appliesWhen": "sensitive-data",
+          "limits": [
+            {
+              "key": "each-claim",
+              "label": "Each claim",
+              "target": null,
+              "minimum": null,
+              "sample": {
+                "value": null,
+                "text": "Company sets"
+              }
+            }
+          ],
+          "sources": []
+        }
+      ],
+      "conditions": [
+        {
+          "id": "additional-insured-ongoing",
+          "label": "Additional insured (GL), market practice",
+          "required": true,
+          "appliesTo": [
+            "cgl"
+          ],
+          "sources": [
+            {
+              "code": "DAT"
+            }
+          ],
+          "score": {
+            "authority": 1,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 5,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "1 sources",
+            "capped": false
+          }
+        },
+        {
+          "id": "additional-insured-completed",
+          "label": "Additional insured, completed ops",
+          "required": false
+        },
+        {
+          "id": "primary-noncontributory",
+          "label": "Primary and noncontributory",
+          "required": true,
+          "appliesTo": [
+            "cgl"
+          ],
+          "sources": [
+            {
+              "code": "DAT"
+            }
+          ],
+          "score": {
+            "authority": 1,
+            "currency": 2,
+            "consensus": 0,
+            "fit": 2,
+            "total": 5,
+            "band": "fair",
+            "checkedOn": "2026-12-09",
+            "why": "1 sources",
+            "capped": false
+          }
+        },
+        {
+          "id": "waiver-of-subrogation",
+          "label": "Waiver of subrogation",
+          "required": false
+        },
+        {
+          "id": "notice-of-cancellation",
+          "label": "Notice of cancellation",
+          "required": true,
+          "noticeDays": 30
+        },
+        {
+          "id": "am-best",
+          "label": "AM Best rating floor",
+          "required": false
+        },
+        {
+          "id": "deductible-disclosure",
+          "label": "Deductible or SIR disclosed",
+          "required": true
+        },
+        {
+          "id": "flow-down-to-subs",
+          "label": "Carriers the broker hires meet the motor carrier requirements",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

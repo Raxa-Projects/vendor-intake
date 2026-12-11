@@ -1,0 +1,406 @@
+/* Vendor Intake reviewer app, build step 2 slice 1:
+   records folder, settings, insurance requirements editor and invite gate. */
+(function () {
+  'use strict';
+  const R = window.VIRules, S = window.VIStore;
+  const SAMPLE = JSON.parse(document.getElementById('sample-requirements').textContent);
+  const TYPE_LABEL = { 'service-provider': 'Service providers', 'motor-carrier': 'Motor carriers', 'broker-forwarder': 'Brokers and forwarders' };
+  const STATUS_CHIP = { sample: ['Sample', 'warn'], accepted: ['Accepted', 'ok'], edited: ['Edited', 'ok'], 'not-required': ['Not required', ''] };
+  const REQ_LABEL = { always: 'Always', 'if-applicable': 'If applicable', 'not-required': 'Not required' };
+  const WHEN_LABEL = { 'vehicles-on-site': 'vehicles on site', 'design-or-advice': 'design or advice', hazmat: 'hauls hazmat',
+    'environmental-work': 'hazmat or environmental work', 'sensitive-data': 'sensitive data or IT access', employees: 'has employees', 'drives-for-work': 'drives for work' };
+
+  const state = { root: null, mode: null, settings: null, req: null, versions: [], view: 'home', groupId: null, work: null, base: null, msg: null };
+  const app = document.getElementById('app');
+
+  /* ---------- tiny DOM helper (no innerHTML with data) ---------- */
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else if (k === 'checked') el.checked = !!v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+  function chip(text, cls) { return h('span', { class: 'chip ' + (cls || '') }, text); }
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function render(...nodes) { app.replaceChildren(...nodes.filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
+  function me() { try { return JSON.parse(localStorage.getItem('vi.me')) || { name: '', title: '' }; } catch { return { name: '', title: '' }; } }
+  function setMe(p) { localStorage.setItem('vi.me', JSON.stringify({ name: p.name, title: p.title })); }
+  function fmtDate(iso) { return iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
+
+  /* ---------- start ---------- */
+  function startScreen(error) {
+    document.getElementById('nav').hidden = true;
+    const canPick = typeof window.showDirectoryPicker === 'function';
+    render(h('div', { class: 'card', style: 'max-width:640px;margin:40px auto' },
+      h('h1', {}, 'Open your records folder'),
+      h('p', { class: 'mute' }, 'Vendor Intake keeps every record in a folder on your computer or shared drive. Nothing is sent anywhere. Several people can open the same folder.'),
+      error ? h('div', { class: 'banner bad' }, error) : null,
+      canPick ? null : h('div', { class: 'banner warn' }, 'This browser cannot open folders. Use Chrome or Edge on a computer, or try the demo.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn pri', id: 'pick', disabled: !canPick, onclick: pickFolder }, 'Choose records folder'),
+        h('button', { class: 'btn', id: 'demo', onclick: startDemo }, 'Try the demo')),
+      h('p', { class: 'small mute', style: 'margin-top:12px' }, 'Demo keeps made-up records in this browser only. Clearing site data erases them.')));
+  }
+
+  async function pickFolder() {
+    try {
+      const root = await window.showDirectoryPicker({ id: 'vendor-intake', mode: 'readwrite' });
+      const perm = await root.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') return startScreen('Vendor Intake needs permission to save in that folder.');
+      await openRoot(root, 'folder');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      startScreen('Could not open that folder: ' + e.message);
+    }
+  }
+
+  async function startDemo() {
+    const opfs = await navigator.storage.getDirectory();
+    const root = await opfs.getDirectoryHandle('Vendor Records (demo)', { create: true });
+    await openRoot(root, 'demo');
+  }
+
+  async function openRoot(root, mode) {
+    state.root = root; state.mode = mode;
+    document.getElementById('folder').textContent = mode === 'demo' ? 'Demo records (this browser only)' : 'Folder: ' + root.name;
+    if (await S.isRecordsFolder(root)) {
+      state.settings = await S.readSettings(root);
+      await reloadRequirements();
+      show('home');
+    } else {
+      setupScreen();
+    }
+  }
+
+  /* ---------- first-time setup (mockup C1) ---------- */
+  function setupScreen() {
+    const p = me();
+    const f = {
+      company: h('input', { type: 'text', id: 'company', autocomplete: 'organization' }),
+      state: h('input', { type: 'text', id: 'state', maxlength: '2', placeholder: 'CA' }),
+      name: h('input', { type: 'text', id: 'me-name', value: p.name }),
+      title: h('input', { type: 'text', id: 'me-title', value: p.title }),
+      types: Object.keys(TYPE_LABEL).map(t => h('input', { type: 'checkbox', value: t, checked: true, id: 'type-' + t })),
+      fmcsa: h('input', { type: 'checkbox', id: 'fmcsa' }),
+      track: h('input', { type: 'checkbox', id: 'track-all' })
+    };
+    const err = h('div');
+    render(h('div', { class: 'card', style: 'max-width:720px;margin:20px auto' },
+      h('h1', {}, 'Set up this records folder'),
+      h('p', { class: 'mute' }, 'This creates settings.json and the folders Vendor Intake uses. You can change all of it later in Settings.'),
+      err,
+      h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 'company' }, 'Company name'), f.company),
+        h('div', { class: 'field' }, h('label', { for: 'state' }, 'Home state (2 letters)'), f.state),
+        h('div', { class: 'field' }, h('label', { for: 'me-name' }, 'Your name'), f.name),
+        h('div', { class: 'field' }, h('label', { for: 'me-title' }, 'Your title'), f.title)),
+      h('span', { class: 'lbl' }, 'Vendor types you screen'),
+      f.types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
+      h('span', { class: 'lbl', style: 'margin-top:10px' }, 'Options (both off by default)'),
+      h('label', { class: 'check' }, f.fmcsa, h('span', {}, 'FMCSA lookups for carriers and brokers. The only time the app goes online.')),
+      h('label', { class: 'check' }, f.track, h('span', {}, 'Track all policies for renewals, not only main coverage.')),
+      h('div', { class: 'row', style: 'margin-top:12px' },
+        h('button', { class: 'btn pri', id: 'create', onclick: async () => {
+          const types = f.types.filter(c => c.checked).map(c => c.value);
+          const st = f.state.value.trim().toUpperCase();
+          const problems = [];
+          if (!f.company.value.trim()) problems.push('Enter the company name.');
+          if (!f.name.value.trim() || !f.title.value.trim()) problems.push('Enter your name and title. They go on every decision.');
+          if (!types.length) problems.push('Pick at least one vendor type.');
+          if (st && !/^[A-Z]{2}$/.test(st)) problems.push('State is two letters, like CA.');
+          if (problems.length) return err.replaceChildren(h('div', { class: 'banner bad' }, problems.join(' ')));
+          const person = { name: f.name.value.trim(), title: f.title.value.trim() };
+          setMe(person);
+          const settings = {
+            schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: new Date().toISOString(),
+            company: Object.assign({ name: f.company.value.trim() }, st ? { state: st } : {}),
+            vendorTypes: types, fmcsaLookups: f.fmcsa.checked, trackAllPolicies: f.track.checked,
+            approvals: { exceptionApprovers: 1, tier3SecondSignoff: false }, reviewers: [person]
+          };
+          const res = await S.initFolder(state.root, settings);
+          state.settings = res.settings;
+          await reloadRequirements();
+          state.msg = ['ok', 'Records folder is ready. Next: decide your insurance requirements so you can invite vendors.'];
+          show('requirements');
+        } }, 'Create records folder'))));
+  }
+
+  /* ---------- navigation ---------- */
+  document.getElementById('nav').addEventListener('click', e => {
+    const v = e.target.closest('button[data-view]');
+    if (v) guardLeave(() => show(v.dataset.view));
+  });
+  function guardLeave(go) {
+    if (state.work && dirty() && !confirm('You have unsaved changes to these requirements. Leave without saving?')) return;
+    state.work = null; go();
+  }
+  function show(view) {
+    state.view = view;
+    const nav = document.getElementById('nav'); nav.hidden = false;
+    for (const b of nav.querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === view);
+    if (view === 'home') homeScreen();
+    else if (view === 'requirements') requirementsScreen();
+    else settingsScreen();
+  }
+  function flash() {
+    if (!state.msg) return null;
+    const [cls, text] = state.msg; state.msg = null;
+    return h('div', { class: 'banner ' + cls, role: 'status' }, text);
+  }
+
+  async function reloadRequirements() {
+    state.req = await S.loadCurrentRequirements(state.root, SAMPLE);
+    state.versions = await S.listVersions(state.root);
+  }
+
+  /* ---------- home ---------- */
+  function homeScreen() {
+    const types = state.settings.vendorTypes;
+    render(
+      flash(),
+      h('h1', {}, state.settings.company.name),
+      h('p', { class: 'mute' }, 'Vendor folders, reviews and renewals come in the next build slices. For now: requirements and settings.'),
+      h('div', { class: 'grid2' }, types.map(t => {
+        const gate = R.inviteGate(state.req, t);
+        return h('div', { class: 'card', 'data-gate': t },
+          h('h3', {}, TYPE_LABEL[t]),
+          gate.open ? h('div', { class: 'banner ok' }, 'Invites unlocked.')
+            : h('div', {}, h('div', { class: 'banner warn' }, 'Invites locked. ' + gate.reason),
+                h('ul', { class: 'small' }, gate.waiting.map(w => h('li', {}, w)))),
+          h('button', { class: 'btn', onclick: () => { state.groupId = state.req.groups.find(g => g.vendorType === t).id; show('requirements'); } }, 'Open requirements'));
+      })),
+      h('div', { class: 'card' }, h('h3', {}, 'Status folders'),
+        h('p', { class: 'small mute' }, 'Each vendor gets a folder inside one of these. Moving between them is how status changes.'),
+        h('div', { class: 'row' }, S.STATUS_FOLDERS.map(n => chip(n, 'br')))));
+  }
+
+  /* ---------- requirements editor (mockup B1) ---------- */
+  function visibleGroups() { return state.req.groups.filter(g => state.settings.vendorTypes.includes(g.vendorType)); }
+
+  function dirty() { return state.work && JSON.stringify(state.work) !== JSON.stringify(state.base); }
+
+  function requirementsScreen() {
+    const groups = visibleGroups();
+    if (!state.groupId || !groups.some(g => g.id === state.groupId)) state.groupId = groups[0].id;
+    const g = state.req.groups.find(x => x.id === state.groupId);
+    state.base = clone(g);
+    state.work = clone(g);
+    /* Weak or worse samples are not prefilled (rubric, brief section 14). */
+    if (g.status === 'sample') for (const l of state.work.lines) if (l.score && !R.prefillAllowed(l.score))
+      for (const lim of l.limits) { lim.target = null; lim.minimum = null; }
+    state.base = clone(state.work);
+
+    const list = h('div', { class: 'groups' }, groups.map(x => {
+      const [t, c] = STATUS_CHIP[x.status];
+      return h('button', { class: x.id === g.id ? 'on' : '', 'data-group': x.id,
+        onclick: () => guardLeave(() => { state.groupId = x.id; requirementsScreen(); }) }, h('span', {}, x.label), chip(t, c));
+    }));
+
+    const ver = state.req.version;
+    render(
+      flash(),
+      h('h1', {}, 'Insurance requirements'),
+      h('div', { class: 'banner info' }, state.req.notice),
+      h('p', { class: 'small mute' }, ver ? `Version ${ver}, saved ${fmtDate(state.req.savedAt)} by ${state.req.savedBy.name}, ${state.req.savedBy.title}.` : 'Shipped samples. Nothing saved yet.'),
+      h('div', { class: 'split' },
+        h('div', {}, list, historyCard()),
+        groupEditor(g)));
+  }
+
+  function sourceLinks(refs) {
+    return h('span', { class: 'src' }, (refs || []).map(r => {
+      const s = state.req.sources[r.code];
+      return s ? h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', title: s.title + (r.note ? ' (' + r.note + ')' : '') }, r.code) : r.code;
+    }));
+  }
+
+  function scoreBadge(score) {
+    if (!score) return h('span', { class: 'score mute' }, 'Company sets');
+    const cls = { strong: 'ok', good: 'ok', fair: 'warn', weak: 'bad', 'dont-ship': 'bad' }[score.band || R.band(score.total)];
+    return h('span', { class: 'score', title: `Authority ${score.authority}/4, currency ${score.currency}/2, consensus ${score.consensus}/2, fit ${score.fit}/2${score.capped ? ', capped at 6 (industry sources only)' : ''}. Checked ${score.checkedOn}.` },
+      chip(`${score.total}/10 ${R.BAND_LABEL[score.band || R.band(score.total)]}`, cls));
+  }
+
+  function moneyInput(lim, field, id) {
+    const input = h('input', { type: 'text', class: 'money', id, inputmode: 'decimal', value: R.money(lim[field]), 'aria-label': lim.label + ' ' + field });
+    input.addEventListener('change', () => {
+      const v = R.parseMoney(input.value);
+      input.classList.toggle('bad', Number.isNaN(v));
+      if (Number.isNaN(v)) return;
+      /* Minimum follows the target while the two are the same (the default). */
+      const follow = field === 'target' && (lim.minimum == null || lim.minimum === lim.target);
+      lim[field] = v;
+      input.value = R.money(v);
+      if (follow) {
+        lim.minimum = v;
+        const m = document.getElementById(id.replace(/^t-/, 'm-'));
+        if (m) { m.value = R.money(v); m.classList.remove('bad'); }
+      }
+      refreshFooter();
+    });
+    return input;
+  }
+
+  let refreshFooter = () => {};
+
+  function groupEditor(g) {
+    const w = state.work;
+    const rows = [];
+    w.lines.forEach((l, li) => {
+      const reqSel = h('select', { 'aria-label': l.label + ' requirement', id: `req-${l.id}` },
+        Object.entries(REQ_LABEL).map(([v, t]) => h('option', { value: v, selected: l.requirement === v ? true : null }, t)));
+      reqSel.value = l.requirement;
+      reqSel.addEventListener('change', () => {
+        l.requirement = reqSel.value;
+        if (l.requirement === 'if-applicable' && !l.appliesWhen) l.appliesWhen = state.base.lines[li].appliesWhen || 'design-or-advice';
+        if (l.requirement !== 'if-applicable') delete l.appliesWhen;
+        refreshFooter();
+      });
+      rows.push(h('tr', { class: 'line', 'data-line': l.id },
+        h('td', { colspan: '2' }, l.label, l.appliesWhen ? h('span', { class: 'small mute' }, ' (when ' + WHEN_LABEL[l.appliesWhen] + ')') : null,
+          l.statutory ? h('span', { class: 'small mute' }, ' Statutory benefits plus:') : null),
+        h('td', {}, reqSel),
+        h('td', {}, sourceLinks(l.sources)),
+        h('td', {}, scoreBadge(l.score))));
+      l.limits.forEach(lim => {
+        rows.push(h('tr', { 'data-limit': `${l.id}.${lim.key}` },
+          h('td', { style: 'padding-left:22px' }, lim.label),
+          h('td', { class: 'small mute' }, lim.sample.text),
+          h('td', { class: 'num' }, moneyInput(lim, 'target', `t-${l.id}-${lim.key}`)),
+          h('td', { class: 'num' }, moneyInput(lim, 'minimum', `m-${l.id}-${lim.key}`)),
+          h('td', {})));
+      });
+      if (l.id === 'umbrella') {
+        rows.push(h('tr', {}, h('td', { colspan: '5', class: 'small mute', style: 'padding-left:22px' },
+          'Counts toward ', (l.umbrellaCountsToward || []).join(', ').toUpperCase() || 'nothing',
+          '. Underlying schedule must list ', (l.underlyingMustList || []).join(', ').toUpperCase() || 'nothing', '. ', l.note || '')));
+      }
+    });
+
+    const conds = w.conditions.map(c => {
+      const cb = h('input', { type: 'checkbox', checked: c.required, id: `cond-${c.id}` });
+      cb.addEventListener('change', () => { c.required = cb.checked; refreshFooter(); });
+      let extra = '';
+      if (c.noticeDays) extra = ` (${c.noticeDays} days)`;
+      if (c.amBest) extra = ` (target ${c.amBest.target.rating} ${c.amBest.target.size}, minimum ${c.amBest.minimum.rating} ${c.amBest.minimum.size})`;
+      return h('label', { class: 'check' }, cb, h('span', {}, c.label + extra, c.appliesTo ? h('span', { class: 'small mute' }, ' on ' + c.appliesTo.join(', ').toUpperCase()) : null,
+        ' ', sourceLinks(c.sources), ' ', c.score ? scoreBadge(c.score) : null));
+    });
+
+    const p = me();
+    const name = h('input', { type: 'text', id: 'dec-name', value: p.name });
+    const title = h('input', { type: 'text', id: 'dec-title', value: p.title });
+    const reason = h('input', { type: 'text', id: 'dec-reason', placeholder: 'Only for Not required' });
+    const note = h('input', { type: 'text', id: 'dec-note', placeholder: 'Optional' });
+    const problemsBox = h('div');
+    const acceptBtn = h('button', { class: 'btn pri', id: 'accept' });
+    const notReqBtn = h('button', { class: 'btn', id: 'not-required' }, 'Mark not required');
+
+    refreshFooter = () => {
+      const edited = dirty();
+      acceptBtn.textContent = edited ? 'Save edits' : (g.status === 'sample' ? 'Accept samples as is' : 'Accept again');
+      const tmp = Object.assign({}, state.req, { groups: [Object.assign({}, w, { status: 'accepted' })] });
+      const probs = R.checkVersion(tmp);
+      problemsBox.replaceChildren(...(probs.length ? [h('div', { class: 'banner bad', id: 'problems' }, h('b', {}, 'Fix before saving: '), probs.join(' '))] : []));
+      acceptBtn.disabled = probs.length > 0;
+    };
+
+    async function decide(status) {
+      const who = { name: name.value.trim(), title: title.value.trim() };
+      if (!who.name || !who.title) return problemsBox.replaceChildren(h('div', { class: 'banner bad' }, 'Enter your name and title. They are saved with this decision.'));
+      if (status === 'not-required' && !reason.value.trim()) return problemsBox.replaceChildren(h('div', { class: 'banner bad' }, 'Give a reason for marking this not required.'));
+      setMe(who);
+      const at = new Date();
+      const updated = clone(w);
+      updated.status = status === 'not-required' ? 'not-required' : (dirty() ? 'edited' : 'accepted');
+      updated.decidedBy = { name: who.name, title: who.title, at: at.toISOString() };
+      if (status === 'not-required') updated.notRequiredReason = reason.value.trim(); else delete updated.notRequiredReason;
+      const groups = state.req.groups.map(x => x.id === updated.id ? updated : x);
+      const label = { accepted: 'Accepted', edited: 'Edited', 'not-required': 'Marked not required' }[updated.status];
+      const doc = R.nextVersion(state.req, groups, who, note.value.trim() || `${label}: ${updated.label}`, at);
+      try {
+        await S.saveRequirementsVersion(state.root, doc);
+      } catch (e) {
+        if (e.code === 'conflict') { await reloadRequirements(); state.work = null; state.msg = ['bad', e.message + ' Your changes were not saved.']; return requirementsScreen(); }
+        throw e;
+      }
+      await reloadRequirements();
+      state.work = null;
+      const gate = R.inviteGate(state.req, updated.vendorType);
+      state.msg = ['ok', `${label}: ${updated.label}. Saved as version ${doc.version}.` + (gate.open ? ` Invites unlocked for ${TYPE_LABEL[updated.vendorType].toLowerCase()}.` : '')];
+      requirementsScreen();
+    }
+    acceptBtn.addEventListener('click', () => decide('accept'));
+    notReqBtn.addEventListener('click', () => decide('not-required'));
+
+    const [st, sc] = STATUS_CHIP[g.status];
+    const editor = h('div', { class: 'card', id: 'editor' },
+      h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', {}, g.label), chip(st, sc)),
+      g.decidedBy ? h('p', { class: 'small mute' }, `${st} by ${g.decidedBy.name}, ${g.decidedBy.title}, ${fmtDate(g.decidedBy.at)}.` + (g.notRequiredReason ? ' Reason: ' + g.notRequiredReason : '')) : null,
+      h('p', { class: 'small mute' }, 'Target is what you ask every vendor for. Minimum accepted is the lowest you take. Between the two, the approver signs a business decision. Under the minimum fails. Type amounts like 1M, 500k or 250,000.'),
+      h('p', { class: 'small mute' }, 'Main coverage for renewal dates: ', g.mainCoverages.join(', ').toUpperCase(),
+        g.mainCoveragesIfDrives ? ', plus AUTO when the vendor drives as a main part of the work' : ''),
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Coverage'), h('th', {}, 'Sample and sources'), h('th', {}, 'Target'), h('th', {}, 'Minimum accepted'), h('th', {}, 'Score'))),
+        h('tbody', {}, rows)),
+      h('h3', { style: 'margin-top:14px' }, 'Endorsements and conditions'),
+      conds,
+      problemsBox,
+      h('div', { class: 'foot' },
+        h('div', { class: 'field' }, h('label', { for: 'dec-name' }, 'Your name'), name),
+        h('div', { class: 'field' }, h('label', { for: 'dec-title' }, 'Your title'), title),
+        h('div', { class: 'field' }, h('label', { for: 'dec-note' }, 'Note'), note),
+        acceptBtn),
+      h('div', { class: 'foot' },
+        h('div', { class: 'field', style: 'flex:1' }, h('label', { for: 'dec-reason' }, 'Reason not required'), reason),
+        notReqBtn));
+    refreshFooter();
+    return editor;
+  }
+
+  function historyCard() {
+    return h('div', { class: 'card small', id: 'history' }, h('h3', {}, 'Saved versions'),
+      state.versions.length ? h('p', { class: 'mute' }, `${state.versions.length} saved. Older versions are kept and never changed.`)
+        : h('p', { class: 'mute' }, 'None yet. Each decision saves a new version.'),
+      h('p', { class: 'mute' }, 'Files: rules/insurance-requirements/'));
+  }
+
+  /* ---------- settings ---------- */
+  function settingsScreen() {
+    const s = state.settings;
+    const fmcsa = h('input', { type: 'checkbox', id: 's-fmcsa', checked: s.fmcsaLookups });
+    const track = h('input', { type: 'checkbox', id: 's-track', checked: s.trackAllPolicies });
+    const second = h('input', { type: 'checkbox', id: 's-second', checked: s.approvals.tier3SecondSignoff });
+    const types = Object.keys(TYPE_LABEL).map(t => h('input', { type: 'checkbox', value: t, checked: s.vendorTypes.includes(t) }));
+    const err = h('div');
+    render(flash(), h('div', { class: 'card', style: 'max-width:720px' },
+      h('h1', {}, 'Settings'),
+      h('p', { class: 'small mute' }, 'Saved in settings.json in the records folder, shared by everyone who opens it.'),
+      err,
+      h('span', { class: 'lbl' }, 'Vendor types'),
+      types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
+      h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (off by default)'),
+      h('label', { class: 'check' }, track, 'Track all policies for renewals (off by default)'),
+      h('label', { class: 'check' }, second, 'Tier 3 exceptions need a second sign-off'),
+      h('button', { class: 'btn pri', id: 'save-settings', onclick: async () => {
+        const vt = types.filter(c => c.checked).map(c => c.value);
+        if (!vt.length) return err.replaceChildren(h('div', { class: 'banner bad' }, 'Keep at least one vendor type.'));
+        state.settings = await S.writeSettings(state.root, Object.assign({}, s, {
+          vendorTypes: vt, fmcsaLookups: fmcsa.checked, trackAllPolicies: track.checked,
+          approvals: Object.assign({}, s.approvals, { tier3SecondSignoff: second.checked }) }));
+        state.msg = ['ok', 'Settings saved.'];
+        settingsScreen();
+      } }, 'Save settings')));
+  }
+
+  window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* ?demo opens the demo directly (used by tests). */
+  if (new URLSearchParams(location.search).has('demo')) startDemo(); else startScreen();
+})();

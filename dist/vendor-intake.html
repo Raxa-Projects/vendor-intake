@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Vendor Intake</title>
+<meta name="generator" content="Vendor Intake 0.1.0">
+<style>
+:root{--ink:#1c2733;--mute:#5b6875;--line:#d5dbe1;--bg:#f4f6f8;--card:#fff;--brand:#0f5e75;--warn:#8a5a00;--warnbg:#fff4d6;--bad:#a4262c;--badbg:#fde7e9;--ok:#1f6f43;--okbg:#e3f5ea}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+button,input,select,textarea{font:inherit}
+.top{background:var(--brand);color:#fff;padding:10px 18px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:2}
+.top b{font-size:15px}
+.top nav{display:flex;gap:4px;margin-left:16px}
+.top nav button{background:none;border:0;color:#fff;padding:5px 10px;border-radius:6px;font-size:13px;opacity:.85;cursor:pointer}
+.top nav button.on{background:rgba(255,255,255,.18);opacity:1}
+.top .folder{margin-left:auto;font-size:12px;opacity:.85}
+main{max-width:1180px;margin:0 auto;padding:18px}
+h1{font-size:20px;margin:0 0 6px}
+h2{font-size:17px;margin:0 0 8px}
+h3{font-size:14px;margin:0 0 6px}
+p{margin:0 0 10px}
+.mute{color:var(--mute)}
+.small{font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.field{margin-bottom:10px}
+.field label,.lbl{display:block;font-size:12px;font-weight:600;margin-bottom:3px}
+input[type=text],input[type=email],select,textarea{border:1px solid var(--line);border-radius:6px;background:#fff;padding:7px 9px;min-height:34px;color:var(--ink);width:100%}
+input.money{width:110px;text-align:right}
+input.bad{border-color:var(--bad);background:var(--badbg)}
+.check{display:flex;gap:8px;align-items:flex-start;margin:6px 0}
+.check input{margin-top:3px}
+.btn{border:1px solid var(--brand);color:var(--brand);background:#fff;border-radius:6px;padding:8px 14px;font-weight:600;font-size:13px;cursor:pointer}
+.btn.pri{background:var(--brand);color:#fff}
+.btn.bad{border-color:var(--bad);color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--mute);white-space:nowrap}
+.chip.ok{background:var(--okbg);color:var(--ok);border-color:#b9e0c7}
+.chip.warn{background:var(--warnbg);color:var(--warn);border-color:#f0dca2}
+.chip.bad{background:var(--badbg);color:var(--bad);border-color:#f3c0c4}
+.chip.br{background:#e3eff3;color:var(--brand);border-color:#bcd7e0}
+.banner{border-radius:8px;padding:9px 12px;font-size:13px;margin-bottom:12px}
+.banner.warn{background:var(--warnbg);color:var(--warn);border:1px solid #f0dca2}
+.banner.info{background:#e3eff3;color:var(--brand);border:1px solid #bcd7e0}
+.banner.ok{background:var(--okbg);color:var(--ok);border:1px solid #b9e0c7}
+.banner.bad{background:var(--badbg);color:var(--bad);border:1px solid #f3c0c4}
+.split{display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:start}
+.groups button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:6px;cursor:pointer}
+.groups button.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #eef1f4;vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--mute);background:#fafbfc}
+tr.line td{background:#fafbfc;font-weight:600}
+td.num{white-space:nowrap}
+.src a{color:var(--brand);font-size:11px;margin-right:6px}
+.score{font-size:11px;white-space:nowrap}
+.foot{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+.foot .field{margin:0;min-width:180px}
+.hist li{margin:4px 0}
+@media (max-width:820px){.split{grid-template-columns:1fr}}
+td select{min-width:136px}
+
+</style>
+</head>
+<body>
+<header class="top">
+  <b>Vendor Intake</b>
+  <nav id="nav" hidden>
+    <button data-view="home">Home</button>
+    <button data-view="requirements">Insurance requirements</button>
+    <button data-view="settings">Settings</button>
+  </nav>
+  <span id="folder" class="folder"></span>
+</header>
+<main id="app" aria-live="polite"></main>
+<script type="application/json" id="sample-requirements">{"schemaVersion":"1.0","kind":"vendor-intake/insurance-requirements","version":0,"previousVersion":null,"savedAt":"2026-12-11T00:00:00Z","changeNote":"Shipped samples from the v0.5 design brief, section 8b. Sources checked Dec 8 and Dec 9, 2026.","notice":"These samples come from public government and university schedules. They are not insurance or legal advice. Confirm with your insurance broker and attorney.","sources":{"SAN":{"title":"City of Sanford FL insurance requirements matrix","url":"https://sanfordfl.gov/wp-content/uploads/2025/11/Insurance-Requirements-Matrix-COS-3-17-25.pdf","authority":2,"checkedOn":"2026-12-09","revised":"2025-03-17"},"IU":{"title":"Indiana University vendor insurance policy","url":"https://inlocc.iu.edu/policies/vendor-insurance-policy.html","authority":2,"checkedOn":"2026-12-09"},"UT":{"title":"University of Utah indemnification and insurance form","url":"https://fbs.admin.utah.edu/download/purchasing/Indemnification_Insurance_Form.pdf","authority":2,"checkedOn":"2026-12-09"},"OU":{"title":"Ohio University contract insurance guide","url":"https://www.ohio.edu/finance/quick-reference-guides/contract-insurance-guide","authority":2,"checkedOn":"2026-12-09"},"UC":{"title":"UCOP general insurance minimums","url":"https://www.ucop.edu/risk-services-insurance/_files/certificate-of-insurance/general_ins_limits.pdf","authority":2,"checkedOn":"2026-12-09","revised":"Rev. 12/19/2025"},"UC-D":{"title":"UC BUS-63 Exhibit D (construction and services by risk)","url":"https://www.ucop.edu/risk-services-insurance/_files/certificate-of-insurance/2017_4_UC_BUS-63_Exhibit_D_FINAL_8-18-17.pdf","authority":2,"checkedOn":"2026-12-09","revised":"Updated Jan 2023"},"UI":{"title":"University of Illinois policy 6.1.1, minimum insurance for vendors","url":"https://busfin.uillinois.edu/bfpp/section-6-insurance/determine-minimum-insurance-requirements-vendors","authority":2,"checkedOn":"2026-12-09","revised":"Aug 2023"},"SB":{"title":"San Bernardino County risk management insurance requirements","url":"https://rm.sbcounty.gov/insurance-requirements","authority":2,"checkedOn":"2026-12-09"},"DGS":{"title":"California DGS moving services Attachment D","url":"https://www.dgs.ca.gov/-/media/Divisions/PD/Acquisitions/TMU/PDF-Attachment-D-Insurance-Requirements.pdf","authority":2,"checkedOn":"2026-12-09"},"ODAS":{"title":"Oregon DAS trucker and cargo insurance clauses","url":"https://www.oregon.gov/das/Risk/Pages/InsclausesTrckrCov.aspx","authority":2,"checkedOn":"2026-12-09"},"CFR-387-9":{"title":"49 CFR 387.9, motor carrier minimum financial responsibility","url":"https://www.law.cornell.edu/cfr/text/49/387.9","authority":4,"checkedOn":"2026-12-09"},"CFR-387-307":{"title":"49 CFR 387.307, broker surety bond or trust fund","url":"https://www.law.cornell.edu/cfr/text/49/387.307","authority":4,"checkedOn":"2026-12-09"},"AJG":{"title":"Gallagher, managing third-party liability risk in transportation","url":"https://www.ajg.com/news-and-insights/managing-third-party-liability-risk-transportation-whitepaper/","authority":1,"checkedOn":"2026-12-09","industryOnly":true},"DAT":{"title":"DAT, dos and don'ts of freight broker insurance","url":"https://www.dat.com/blog/dos-and-donts-of-freight-broker-insurance-coverage","authority":1,"checkedOn":"2026-12-09","industryOnly":true},"AMWINS":{"title":"Amwins, truck brokers contingent liability","url":"https://www.amwins.com/products/truck-brokers-contingent-liability","authority":1,"checkedOn":"2026-12-09","industryOnly":true},"TQL":{"title":"TQL carrier vetting requirements","url":"https://www.tql.com/carrier-vetting","authority":1,"checkedOn":"2026-12-09","industryOnly":true},"FW":{"title":"FreightWaves, avoiding cargo coverage gotchas for brokers","url":"https://www.freightwaves.com/news/how-brokers-can-avoid-cargo-coverage-gotcha-situations","authority":1,"checkedOn":"2026-12-09","industryOnly":true}},"groups":[{"id":"service-provider-tier-1","vendorType":"service-provider","tier":1,"label":"Service provider, Tier 1 Low hazard","status":"sample","mainCoverages":["wc-el","cgl"],"mainCoveragesIfDrives":["auto"],"lines":[{"id":"cgl","label":"Commercial general liability","requirement":"always","limits":[{"key":"each-occurrence","label":"Each occurrence","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M / $2M (IU, UT, UC, SB). Range $500k / $500k (SAN under $25k) to $500k / $1M (OU Level 1)"}},{"key":"general-aggregate","label":"General aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M / $2M (IU, UT, UC, SB). Range $500k / $500k (SAN under $25k) to $500k / $1M (OU Level 1)"}},{"key":"products-completed-ops-aggregate","label":"Products-completed ops aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"Same as GL aggregate"}}],"sources":[{"code":"IU"},{"code":"UT"},{"code":"UC"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"4 public schedules agree"}},{"id":"auto","label":"Auto liability","requirement":"if-applicable","limits":[{"key":"combined-single-limit","label":"Combined single limit","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M if vehicles are used on site"}}],"sources":[{"code":"UC"},{"code":"SAN"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"$1M if vehicles are used on site"},"appliesWhen":"vehicles-on-site"},{"id":"wc-el","label":"Workers' comp and employer's liability","requirement":"always","statutory":true,"limits":[{"key":"el-each-accident","label":"EL each accident","target":500000,"minimum":500000,"sample":{"value":500000,"text":"Statutory / $500k (SAN). SB $250k"}},{"key":"el-disease-each-employee","label":"EL disease each employee","target":500000,"minimum":500000,"sample":{"value":500000,"text":"Statutory / $500k (SAN). SB $250k"}},{"key":"el-disease-policy-limit","label":"EL disease policy limit","target":500000,"minimum":500000,"sample":{"value":500000,"text":"Statutory / $500k (SAN). SB $250k"}}],"sources":[{"code":"SAN"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"Statutory / $500k (SAN). SB $250k"}},{"id":"umbrella","label":"Umbrella or excess (follow form)","requirement":"not-required","umbrellaCountsToward":["cgl","auto"],"underlyingMustList":["cgl","auto"],"limits":[{"key":"each-occurrence","label":"Each occurrence","target":null,"minimum":null,"sample":{"value":null,"text":"Company sets. Allowed to make up GL and auto limits (IU, UI, SB, OU)"}}],"sources":[{"code":"IU"},{"code":"UI"},{"code":"SB"},{"code":"OU"}],"note":"No public source requires a standalone umbrella. Listing EL as underlying is a company setting."},{"id":"professional","label":"Professional / E&O (claims-made)","requirement":"if-applicable","limits":[{"key":"each-claim","label":"Each claim","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Only if design or advice: $1M (UT, SAN $25k+); $1M / $2M (SB); $1M / $3M (UI)"}},{"key":"aggregate","label":"Aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"Only if design or advice: $1M (UT, SAN $25k+); $1M / $2M (SB); $1M / $3M (UI)"}}],"sources":[{"code":"UT"},{"code":"SAN"},{"code":"SB"},{"code":"UI"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"Only if design or advice: $1M (UT, SAN $25k+); $1M / $2M (SB); $1M / $3M (UI)"},"appliesWhen":"design-or-advice"}],"conditions":[{"id":"additional-insured-ongoing","label":"Additional insured, ongoing ops (CG 20 10 or equivalent)","required":true,"appliesTo":["cgl"],"sources":[{"code":"UT"},{"code":"OU"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"GL (UT); GL and auto (OU Level 2+)"}},{"id":"additional-insured-completed","label":"Additional insured, completed ops (CG 20 37 or equivalent)","required":false},{"id":"primary-noncontributory","label":"Primary and noncontributory","required":true,"appliesTo":["cgl","auto"],"sources":[{"code":"IU"},{"code":"UT"},{"code":"SB"},{"code":"UC"},{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":2,"fit":2,"total":8,"band":"good","checkedOn":"2026-12-09","why":"5 public schedules agree"}},{"id":"waiver-of-subrogation","label":"Waiver of subrogation","required":true,"appliesTo":["cgl","auto","wc-el"],"sources":[{"code":"IU"},{"code":"UC"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"3 sources"}},{"id":"notice-of-cancellation","label":"Notice of cancellation","required":true,"noticeDays":30,"sources":[{"code":"IU"},{"code":"UT"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"3 sources"}},{"id":"am-best","label":"AM Best rating floor","required":true,"amBest":{"target":{"rating":"A-","size":"VII"},"minimum":{"rating":"A-","size":"VII"}},"sources":[{"code":"SAN"},{"code":"SB"},{"code":"IU"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"A- VII (SAN, SB; IU A- with no size class). Range B+ VI (UI) to A VII (OU)"}},{"id":"deductible-disclosure","label":"Deductible or SIR disclosed","required":true},{"id":"flow-down-to-subs","label":"Same requirements flow down to subcontractors","required":false}]},{"id":"service-provider-tier-2","vendorType":"service-provider","tier":2,"label":"Service provider, Tier 2 Medium hazard","status":"sample","mainCoverages":["wc-el","cgl"],"mainCoveragesIfDrives":["auto"],"lines":[{"id":"cgl","label":"Commercial general liability","requirement":"always","limits":[{"key":"each-occurrence","label":"Each occurrence","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M / $2M (UI, UC, OU, SAN $100k to $500k, SB). Range $1M / $1M (SAN $25k to $99k) to $2M / $4M (UC construction moderate)"}},{"key":"general-aggregate","label":"General aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M / $2M (UI, UC, OU, SAN $100k to $500k, SB). Range $1M / $1M (SAN $25k to $99k) to $2M / $4M (UC construction moderate)"}},{"key":"products-completed-ops-aggregate","label":"Products-completed ops aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$2M (SAN $100k+, UI, UC general). UC construction moderate $4M"}}],"sources":[{"code":"UI"},{"code":"UC"},{"code":"OU"},{"code":"SAN"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":2,"fit":2,"total":8,"band":"good","checkedOn":"2026-12-09","why":"5 public schedules agree"}},{"id":"auto","label":"Auto liability","requirement":"always","limits":[{"key":"combined-single-limit","label":"Combined single limit","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M"}}],"sources":[{"code":"UC"},{"code":"SAN"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"$1M"}},{"id":"wc-el","label":"Workers' comp and employer's liability","requirement":"always","statutory":true,"limits":[{"key":"el-each-accident","label":"EL each accident","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M each (IU, UC). UI $500k"}},{"key":"el-disease-each-employee","label":"EL disease each employee","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M each (IU, UC). UI $500k"}},{"key":"el-disease-policy-limit","label":"EL disease policy limit","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M each (IU, UC). UI $500k"}}],"sources":[{"code":"IU"},{"code":"UC"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"Statutory / $1M each (IU, UC). UI $500k"}},{"id":"umbrella","label":"Umbrella or excess (follow form)","requirement":"not-required","umbrellaCountsToward":["cgl","auto"],"underlyingMustList":["cgl","auto"],"limits":[{"key":"each-occurrence","label":"Each occurrence","target":null,"minimum":null,"sample":{"value":null,"text":"Company sets. Allowed to make up GL and auto limits (IU, UI, SB, OU)"}}],"sources":[{"code":"IU"},{"code":"UI"},{"code":"SB"},{"code":"OU"}],"note":"No public source requires a standalone umbrella. Listing EL as underlying is a company setting."},{"id":"professional","label":"Professional / E&O (claims-made)","requirement":"if-applicable","limits":[{"key":"each-claim","label":"Each claim","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M to $2M if design or advice"}},{"key":"aggregate","label":"Aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M to $2M if design or advice"}}],"sources":[{"code":"UT"},{"code":"SAN"},{"code":"SB"},{"code":"UI"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"$1M to $2M if design or advice"},"appliesWhen":"design-or-advice"},{"id":"pollution","label":"Pollution liability","requirement":"if-applicable","appliesWhen":"environmental-work","limits":[{"key":"each-occurrence","label":"Each occurrence","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M if hazmat or environmental work (SAN $100k+, UC construction low $1M / $1M). Range $2M / $2M (UC moderate)"}},{"key":"aggregate","label":"Aggregate","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M if hazmat or environmental work (SAN $100k+, UC construction low $1M / $1M). Range $2M / $2M (UC moderate)"}}],"sources":[{"code":"SAN"},{"code":"UC-D"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"$1M if hazmat or environmental work (SAN $100k+, UC construction low $1M / $1M). Range $2M / $2M (UC moderate)"}},{"id":"cyber","label":"Cyber liability","requirement":"if-applicable","appliesWhen":"sensitive-data","limits":[{"key":"each-claim","label":"Each claim","target":5000000,"minimum":1000000,"sample":{"value":5000000,"text":"$5M if sensitive data or IT access (UI, SAN). Minimum $1M, preferred $5M (IUC-RMIC guideline linked from OU)"}}],"sources":[{"code":"UI"},{"code":"SAN"},{"code":"OU"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"$5M if sensitive data or IT access (UI, SAN). Minimum $1M, preferred $5M (IUC-RMIC guideline linked from OU)"}}],"conditions":[{"id":"additional-insured-ongoing","label":"Additional insured, ongoing ops (CG 20 10 or equivalent)","required":true,"appliesTo":["cgl","auto"],"sources":[{"code":"UT"},{"code":"OU"},{"code":"UC"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"4 sources"}},{"id":"additional-insured-completed","label":"Additional insured, completed ops (CG 20 37 or equivalent)","required":true,"appliesTo":["cgl"],"sources":[{"code":"UC"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"2 sources"}},{"id":"primary-noncontributory","label":"Primary and noncontributory","required":true,"appliesTo":["cgl","auto"],"sources":[{"code":"IU"},{"code":"UT"},{"code":"SB"},{"code":"UC"},{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":2,"fit":2,"total":8,"band":"good","checkedOn":"2026-12-09","why":"5 public schedules agree"}},{"id":"waiver-of-subrogation","label":"Waiver of subrogation","required":true,"appliesTo":["cgl","auto","wc-el"],"sources":[{"code":"IU"},{"code":"UC"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"3 sources"}},{"id":"notice-of-cancellation","label":"Notice of cancellation","required":true,"noticeDays":30,"sources":[{"code":"IU"},{"code":"UT"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"3 sources"}},{"id":"am-best","label":"AM Best rating floor","required":true,"amBest":{"target":{"rating":"A-","size":"VII"},"minimum":{"rating":"A-","size":"VII"}},"sources":[{"code":"SAN"},{"code":"SB"},{"code":"IU"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"A- VII (SAN, SB; IU A- with no size class). Range B+ VI (UI) to A VII (OU)"}},{"id":"deductible-disclosure","label":"Deductible or SIR disclosed","required":true},{"id":"flow-down-to-subs","label":"Same requirements flow down to subcontractors","required":false}]},{"id":"service-provider-tier-3","vendorType":"service-provider","tier":3,"label":"Service provider, Tier 3 High hazard","status":"sample","mainCoverages":["wc-el","cgl"],"mainCoveragesIfDrives":["auto"],"lines":[{"id":"cgl","label":"Commercial general liability","requirement":"always","limits":[{"key":"each-occurrence","label":"Each occurrence","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$2M / $4M (UC construction). Range $2M / $3M (SAN) to $3M to $10M (SB construction, by project value)"}},{"key":"general-aggregate","label":"General aggregate","target":4000000,"minimum":4000000,"sample":{"value":4000000,"text":"$2M / $4M (UC construction). Range $2M / $3M (SAN) to $3M to $10M (SB construction, by project value)"}},{"key":"products-completed-ops-aggregate","label":"Products-completed ops aggregate","target":4000000,"minimum":4000000,"sample":{"value":4000000,"text":"$4M (UC); SB $5M for 3 years after completion on construction over $1M"}}],"sources":[{"code":"UC-D"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"1 public schedules agree"}},{"id":"auto","label":"Auto liability","requirement":"always","limits":[{"key":"combined-single-limit","label":"Combined single limit","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M; high-risk construction $5M, adjustable to $10M (UC)"}}],"sources":[{"code":"UC"},{"code":"SAN"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"$1M; high-risk construction $5M, adjustable to $10M (UC)"}},{"id":"wc-el","label":"Workers' comp and employer's liability","requirement":"always","statutory":true,"limits":[{"key":"el-each-accident","label":"EL each accident","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M each (SAN, UC, UI construction). UI non-construction $500k"}},{"key":"el-disease-each-employee","label":"EL disease each employee","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M each (SAN, UC, UI construction). UI non-construction $500k"}},{"key":"el-disease-policy-limit","label":"EL disease policy limit","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M each (SAN, UC, UI construction). UI non-construction $500k"}}],"sources":[{"code":"SAN"},{"code":"UC"},{"code":"UI"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"Statutory / $1M each (SAN, UC, UI construction). UI non-construction $500k"}},{"id":"umbrella","label":"Umbrella or excess (follow form)","requirement":"not-required","umbrellaCountsToward":["cgl","auto"],"underlyingMustList":["cgl","auto"],"limits":[{"key":"each-occurrence","label":"Each occurrence","target":null,"minimum":null,"sample":{"value":null,"text":"Company sets. $2M follow form considered on $15M to $25M projects (UC moderate and high)"}}],"sources":[{"code":"UC-D"}],"note":"No public source requires a standalone umbrella. Listing EL as underlying is a company setting."},{"id":"professional","label":"Professional / E&O (claims-made)","requirement":"if-applicable","limits":[{"key":"each-claim","label":"Each claim","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$2M to $5M if design or advice (UC)"}},{"key":"aggregate","label":"Aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$2M to $5M if design or advice (UC)"}}],"sources":[{"code":"UC-D"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"$2M to $5M if design or advice (UC)"},"appliesWhen":"design-or-advice"},{"id":"pollution","label":"Pollution liability","requirement":"if-applicable","appliesWhen":"environmental-work","limits":[{"key":"each-occurrence","label":"Each occurrence","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M / $2M (UI High); $2M / $2M (UC); $5M environmental (SB). Sources disagree, lowest score kept"}},{"key":"aggregate","label":"Aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M / $2M (UI High); $2M / $2M (UC); $5M environmental (SB). Sources disagree, lowest score kept"}}],"sources":[{"code":"UC-D"},{"code":"UI"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"$1M / $2M (UI High); $2M / $2M (UC); $5M environmental (SB). Sources disagree, lowest score kept"}},{"id":"cyber","label":"Cyber liability","requirement":"if-applicable","appliesWhen":"sensitive-data","limits":[{"key":"each-claim","label":"Each claim","target":5000000,"minimum":1000000,"sample":{"value":5000000,"text":"$5M if sensitive data or IT access (UI, SAN). Minimum $1M, preferred $5M (IUC-RMIC guideline linked from OU)"}}],"sources":[{"code":"UI"},{"code":"SAN"},{"code":"OU"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"$5M if sensitive data or IT access (UI, SAN). Minimum $1M, preferred $5M (IUC-RMIC guideline linked from OU)"}}],"conditions":[{"id":"additional-insured-ongoing","label":"Additional insured, ongoing ops (CG 20 10 or equivalent)","required":true,"appliesTo":["cgl","auto","pollution"],"sources":[{"code":"UC"},{"code":"SB"},{"code":"IU"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"3 sources"}},{"id":"additional-insured-completed","label":"Additional insured, completed ops (CG 20 37 or equivalent)","required":true,"appliesTo":["cgl"],"sources":[{"code":"UC"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"2 sources"}},{"id":"primary-noncontributory","label":"Primary and noncontributory","required":true,"appliesTo":["cgl","auto"],"sources":[{"code":"IU"},{"code":"UT"},{"code":"SB"},{"code":"UC"},{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":2,"fit":2,"total":8,"band":"good","checkedOn":"2026-12-09","why":"5 public schedules agree"}},{"id":"waiver-of-subrogation","label":"Waiver of subrogation","required":true,"appliesTo":["cgl","auto","wc-el"],"sources":[{"code":"IU"},{"code":"UC"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"3 sources"}},{"id":"notice-of-cancellation","label":"Notice of cancellation","required":true,"noticeDays":30,"sources":[{"code":"IU"},{"code":"UT"},{"code":"SB"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"3 sources"}},{"id":"am-best","label":"AM Best rating floor","required":true,"amBest":{"target":{"rating":"A-","size":"VII"},"minimum":{"rating":"A-","size":"VII"}},"sources":[{"code":"SAN"},{"code":"SB"},{"code":"IU"}],"score":{"authority":2,"currency":2,"consensus":1,"fit":2,"total":7,"band":"good","checkedOn":"2026-12-09","why":"A- VII (SAN, SB; IU A- with no size class). Range B+ VI (UI) to A VII (OU)"}},{"id":"deductible-disclosure","label":"Deductible or SIR disclosed","required":true},{"id":"flow-down-to-subs","label":"Same requirements flow down to subcontractors","required":false}]},{"id":"motor-carrier","vendorType":"motor-carrier","tier":null,"label":"Motor carrier","status":"sample","mainCoverages":["auto"],"lines":[{"id":"auto","label":"Auto liability","requirement":"always","limits":[{"key":"combined-single-limit","label":"Combined single limit","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M (DGS). Federal floor $750k general freight, $1M or $5M hazmat (49 CFR 387.9)"}}],"sources":[{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"$1M (DGS). Federal floor $750k general freight, $1M or $5M hazmat (49 CFR 387.9)"}},{"id":"cgl","label":"Commercial general liability","requirement":"always","limits":[{"key":"each-occurrence","label":"Each occurrence","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M / $2M (DGS)"}},{"key":"general-aggregate","label":"General aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M / $2M (DGS)"}},{"key":"products-completed-ops-aggregate","label":"Products-completed ops aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M / $2M (DGS)"}}],"sources":[{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"1 public schedules agree"}},{"id":"wc-el","label":"Workers' comp and employer's liability","requirement":"always","statutory":true,"limits":[{"key":"el-each-accident","label":"EL each accident","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M (DGS)"}},{"key":"el-disease-each-employee","label":"EL disease each employee","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M (DGS)"}},{"key":"el-disease-policy-limit","label":"EL disease policy limit","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Statutory / $1M (DGS)"}}],"sources":[{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"Statutory / $1M (DGS)"}},{"id":"cargo","label":"Motor truck cargo","requirement":"always","limits":[{"key":"cargo-per-load","label":"Per load","target":100000,"minimum":100000,"sample":{"value":100000,"text":"$100k, market practice (TQL). Public schedules use replacement value (DGS, Oregon DAS)"}}],"sources":[{"code":"TQL"}],"score":{"authority":1,"currency":2,"consensus":0,"fit":2,"total":5,"band":"fair","checkedOn":"2026-12-09","why":"One industry source; public schedules use replacement value","capped":false}},{"id":"pollution","label":"Pollution liability","requirement":"if-applicable","appliesWhen":"hazmat","limits":[{"key":"each-occurrence","label":"Each occurrence","target":null,"minimum":null,"sample":{"value":null,"text":"Required if hauling hazmat (Oregon DAS). Company sets the amount"}},{"key":"aggregate","label":"Aggregate","target":null,"minimum":null,"sample":{"value":null,"text":"Required if hauling hazmat (Oregon DAS). Company sets the amount"}}],"sources":[{"code":"ODAS"}]},{"id":"umbrella","label":"Umbrella or excess (follow form)","requirement":"not-required","umbrellaCountsToward":["cgl","auto"],"underlyingMustList":["cgl","auto"],"limits":[{"key":"each-occurrence","label":"Each occurrence","target":null,"minimum":null,"sample":{"value":null,"text":"Company sets"}}],"sources":[],"note":"No public source requires a standalone umbrella. Listing EL as underlying is a company setting."}],"conditions":[{"id":"additional-insured-ongoing","label":"Additional insured","required":true,"appliesTo":["cgl","auto"],"sources":[{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"1 sources"}},{"id":"additional-insured-completed","label":"Additional insured, completed ops","required":false},{"id":"primary-noncontributory","label":"Primary and noncontributory","required":true,"appliesTo":["cgl","auto"],"sources":[{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"1 sources"}},{"id":"waiver-of-subrogation","label":"Waiver of subrogation","required":true,"appliesTo":["wc-el"],"sources":[{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"WC at minimum (DGS)"}},{"id":"notice-of-cancellation","label":"Notice of cancellation","required":true,"noticeDays":30,"sources":[{"code":"DGS"}],"score":{"authority":2,"currency":2,"consensus":0,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"DGS requires it on WC"}},{"id":"am-best","label":"AM Best rating floor","required":false},{"id":"deductible-disclosure","label":"Deductible or SIR disclosed","required":true},{"id":"flow-down-to-subs","label":"Same requirements flow down to subcontracted carriers","required":false}]},{"id":"broker-forwarder","vendorType":"broker-forwarder","tier":null,"label":"Broker or freight forwarder","status":"sample","mainCoverages":["professional"],"lines":[{"id":"professional","label":"Professional / E&O (claims-made)","requirement":"always","limits":[{"key":"each-claim","label":"Each claim","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"E&O $1M, market practice (Amwins)"}},{"key":"aggregate","label":"Aggregate","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"E&O $1M, market practice (Amwins)"}}],"sources":[{"code":"AMWINS"}],"score":{"authority":1,"currency":2,"consensus":0,"fit":2,"total":5,"band":"fair","checkedOn":"2026-12-09","why":"E&O $1M, market practice (Amwins)","capped":false}},{"id":"contingent-auto","label":"Contingent auto liability","requirement":"always","limits":[{"key":"combined-single-limit","label":"Combined single limit","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"Contingent auto $1M, market practice (AJG, DAT)"}}],"sources":[{"code":"AJG"},{"code":"DAT"}],"score":{"authority":1,"currency":2,"consensus":1,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"Contingent auto $1M, market practice (AJG, DAT)","capped":false}},{"id":"contingent-cargo","label":"Contingent cargo","requirement":"always","limits":[{"key":"cargo-per-load","label":"Per load","target":100000,"minimum":100000,"sample":{"value":100000,"text":"Contingent cargo $100k, market practice (FreightWaves, DAT)"}}],"sources":[{"code":"FW"},{"code":"DAT"}],"score":{"authority":1,"currency":2,"consensus":1,"fit":2,"total":6,"band":"fair","checkedOn":"2026-12-09","why":"Two industry sources","capped":false}},{"id":"cgl","label":"Commercial general liability","requirement":"always","limits":[{"key":"each-occurrence","label":"Each occurrence","target":1000000,"minimum":1000000,"sample":{"value":1000000,"text":"$1M / $2M, market practice"}},{"key":"general-aggregate","label":"General aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M / $2M, market practice"}},{"key":"products-completed-ops-aggregate","label":"Products-completed ops aggregate","target":2000000,"minimum":2000000,"sample":{"value":2000000,"text":"$1M / $2M, market practice"}}],"sources":[{"code":"DAT"}],"score":{"authority":1,"currency":2,"consensus":0,"fit":2,"total":5,"band":"fair","checkedOn":"2026-12-09","why":"1 public schedules agree","capped":false}},{"id":"broker-bond","label":"BMC-84 surety bond or BMC-85 trust fund","requirement":"always","limits":[{"key":"bond-amount","label":"Bond or trust amount","target":75000,"minimum":75000,"sample":{"value":75000,"text":"$75,000 BMC-84 or BMC-85 (49 CFR 387.307). A bond, not insurance"}}],"sources":[{"code":"CFR-387-307"}],"score":{"authority":4,"currency":2,"consensus":0,"fit":2,"total":8,"band":"good","checkedOn":"2026-12-09","why":"Federal regulation for FMCSA-registered brokers and forwarders"},"note":"Checked against FMCSA records when lookups are on."},{"id":"wc-el","label":"Workers' comp and employer's liability","requirement":"if-applicable","statutory":true,"limits":[{"key":"el-each-accident","label":"EL each accident","target":null,"minimum":null,"sample":{"value":null,"text":"Statutory / company sets EL"}},{"key":"el-disease-each-employee","label":"EL disease each employee","target":null,"minimum":null,"sample":{"value":null,"text":"Statutory / company sets EL"}},{"key":"el-disease-policy-limit","label":"EL disease policy limit","target":null,"minimum":null,"sample":{"value":null,"text":"Statutory / company sets EL"}}],"sources":[],"appliesWhen":"employees"},{"id":"cyber","label":"Cyber liability","requirement":"if-applicable","appliesWhen":"sensitive-data","limits":[{"key":"each-claim","label":"Each claim","target":null,"minimum":null,"sample":{"value":null,"text":"Company sets"}}],"sources":[]}],"conditions":[{"id":"additional-insured-ongoing","label":"Additional insured (GL), market practice","required":true,"appliesTo":["cgl"],"sources":[{"code":"DAT"}],"score":{"authority":1,"currency":2,"consensus":0,"fit":2,"total":5,"band":"fair","checkedOn":"2026-12-09","why":"1 sources","capped":false}},{"id":"additional-insured-completed","label":"Additional insured, completed ops","required":false},{"id":"primary-noncontributory","label":"Primary and noncontributory","required":true,"appliesTo":["cgl"],"sources":[{"code":"DAT"}],"score":{"authority":1,"currency":2,"consensus":0,"fit":2,"total":5,"band":"fair","checkedOn":"2026-12-09","why":"1 sources","capped":false}},{"id":"waiver-of-subrogation","label":"Waiver of subrogation","required":false},{"id":"notice-of-cancellation","label":"Notice of cancellation","required":true,"noticeDays":30},{"id":"am-best","label":"AM Best rating floor","required":false},{"id":"deductible-disclosure","label":"Deductible or SIR disclosed","required":true},{"id":"flow-down-to-subs","label":"Carriers the broker hires meet the motor carrier requirements","required":true}]}]}</script>
+<script>
+/* Vendor Intake rules: pure functions, no DOM, no files.
+   Runs in the browser (window.VIRules) and in Node tests (require). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VIRules = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const RESULT = { PASS: 'pass', BELOW: 'below-target', FAIL: 'fail', INFO: 'needs-info', NA: 'n-a' };
+
+  /* Compare one vendor limit to a requirement limit.
+     At or above target = pass. Between minimum and target = below target (business decision).
+     Under minimum = fail. Missing value = needs info. */
+  function evaluateLimit(vendorValue, req) {
+    if (!req || req.target == null) return RESULT.NA;
+    if (vendorValue == null || vendorValue === '' || Number.isNaN(Number(vendorValue))) return RESULT.INFO;
+    const v = Number(vendorValue);
+    const min = req.minimum == null ? req.target : req.minimum;
+    if (v >= req.target) return RESULT.PASS;
+    if (v >= min) return RESULT.BELOW;
+    return RESULT.FAIL;
+  }
+
+  /* Umbrella fill: an umbrella that counts toward a line adds its limit to the
+     line's per-occurrence or per-claim limits (follow form), not to aggregates of other lines. */
+  const FILLABLE = ['each-occurrence', 'combined-single-limit', 'el-each-accident'];
+  function withUmbrella(lineId, limitKey, primary, umbrellaLimit, countsToward) {
+    if (primary == null) return primary;
+    if (!umbrellaLimit || !Array.isArray(countsToward) || !countsToward.includes(lineId)) return Number(primary);
+    if (!FILLABLE.includes(limitKey)) return Number(primary);
+    return Number(primary) + Number(umbrellaLimit);
+  }
+
+  /* Worst result across many results, for a line or a whole review. */
+  const ORDER = [RESULT.FAIL, RESULT.INFO, RESULT.BELOW, RESULT.PASS, RESULT.NA];
+  function worst(results) {
+    let best = RESULT.NA;
+    for (const r of results) if (ORDER.indexOf(r) < ORDER.indexOf(best)) best = r;
+    return best;
+  }
+
+  /* AM Best: letter rating first, then financial size class. */
+  const RATINGS = ['B-', 'B', 'B+', 'B++', 'A-', 'A', 'A+', 'A++'];
+  const SIZES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
+  function amBestAtLeast(actual, floor) {
+    const ra = RATINGS.indexOf(actual.rating), rf = RATINGS.indexOf(floor.rating);
+    const sa = SIZES.indexOf(actual.size), sf = SIZES.indexOf(floor.size);
+    if (ra < 0 || rf < 0 || sa < 0 || sf < 0) return false;
+    return ra >= rf && sa >= sf;
+  }
+  function evaluateAmBest(actual, rule) {
+    if (!rule) return RESULT.NA;
+    if (!actual || !actual.rating || !actual.size) return RESULT.INFO;
+    if (amBestAtLeast(actual, rule.target)) return RESULT.PASS;
+    if (amBestAtLeast(actual, rule.minimum)) return RESULT.BELOW;
+    return RESULT.FAIL;
+  }
+
+  /* Scoring rubric, brief section 14. */
+  function band(total) {
+    if (total >= 9) return 'strong';
+    if (total >= 7) return 'good';
+    if (total >= 5) return 'fair';
+    if (total >= 3) return 'weak';
+    return 'dont-ship';
+  }
+  /* Recompute a score. Currency drops one point 12 months after checkedOn.
+     industryOnly caps the total at 6. */
+  function scoreTotal(score, opts) {
+    const o = opts || {};
+    const today = o.today ? new Date(o.today) : new Date();
+    let currency = score.currency;
+    if (score.checkedOn) {
+      const checked = new Date(score.checkedOn + 'T00:00:00Z');
+      const yearLater = new Date(checked); yearLater.setUTCFullYear(checked.getUTCFullYear() + 1);
+      if (today >= yearLater) currency = Math.max(0, currency - 1);
+    }
+    let total = score.authority + currency + score.consensus + score.fit;
+    const capped = !!o.industryOnly && total > 6;
+    if (capped) total = 6;
+    return { total, band: band(total), currency, capped };
+  }
+  const BAND_LABEL = { strong: 'Strong', good: 'Good', fair: 'Fair', weak: 'Weak', 'dont-ship': "Don't ship" };
+
+  /* Weak and below: sample value is not prefilled (brief 14). */
+  function prefillAllowed(score) {
+    if (!score) return false;
+    return ['strong', 'good', 'fair'].includes(band(score.total));
+  }
+
+  /* Checks JSON Schema can't express. Returns a list of plain-English problems. */
+  function checkVersion(doc) {
+    const problems = [];
+    if (!doc || !Array.isArray(doc.groups)) return ['No requirement groups found.'];
+    const seen = new Set();
+    for (const g of doc.groups) {
+      if (seen.has(g.id)) problems.push(`${g.label}: listed twice.`);
+      seen.add(g.id);
+      for (const l of g.lines || []) {
+        for (const lim of l.limits || []) {
+          if (lim.target != null && lim.minimum != null && lim.minimum > lim.target)
+            problems.push(`${g.label}, ${l.label}, ${lim.label}: minimum accepted is higher than the target.`);
+          if ((lim.target == null) !== (lim.minimum == null))
+            problems.push(`${g.label}, ${l.label}, ${lim.label}: set both target and minimum, or neither.`);
+          const live = g.status === 'accepted' || g.status === 'edited';
+          if (live && l.requirement !== 'not-required' && lim.target == null)
+            problems.push(`${g.label}, ${l.label}, ${lim.label}: needs a target before this group can be accepted.`);
+        }
+        for (const s of l.sources || [])
+          if (doc.sources && !doc.sources[s.code]) problems.push(`${g.label}, ${l.label}: unknown source ${s.code}.`);
+      }
+      for (const c of g.conditions || []) {
+        if (c.amBest && !amBestAtLeast(c.amBest.target, c.amBest.minimum))
+          problems.push(`${g.label}, AM Best: minimum accepted is higher than the target.`);
+      }
+    }
+    return problems;
+  }
+
+  /* Invites stay locked for a vendor type until every group of that type is decided. */
+  function inviteGate(doc, vendorType) {
+    const groups = (doc.groups || []).filter(g => g.vendorType === vendorType);
+    if (!groups.length) return { open: false, waiting: [], reason: 'No requirements for this vendor type.' };
+    const waiting = groups.filter(g => g.status === 'sample').map(g => g.label);
+    return { open: waiting.length === 0, waiting, reason: waiting.length ? 'Accept, edit or mark not required first.' : '' };
+  }
+
+  /* Next version from the current one. Decision fields come from the person saving. */
+  function nextVersion(current, groups, who, note, now) {
+    const at = (now || new Date()).toISOString();
+    return Object.assign({}, current, {
+      version: (current.version || 0) + 1,
+      previousVersion: current.version || 0,
+      savedAt: at,
+      savedBy: { name: who.name, title: who.title, at },
+      changeNote: note || '',
+      groups
+    });
+  }
+
+  /* Renewal date = earliest expiry among the vendor's main coverages (brief 9b). */
+  function renewalDate(group, policies, opts) {
+    const o = opts || {};
+    let lines = (group.mainCoverages || []).slice();
+    if (o.drivesForWork && group.mainCoveragesIfDrives) lines = lines.concat(group.mainCoveragesIfDrives);
+    if (o.trackAllPolicies) lines = Object.keys(policies || {});
+    const dates = lines.map(id => policies && policies[id]).filter(Boolean).sort();
+    return dates.length ? { date: dates[0], lines } : { date: null, lines };
+  }
+
+  function money(v) {
+    if (v == null || v === '') return '';
+    const n = Number(v);
+    if (n >= 1e6 && n % 1e5 === 0) return '$' + (n / 1e6).toString() + 'M';
+    if (n >= 1e3 && n % 1e3 === 0) return '$' + (n / 1e3).toString() + 'k';
+    return '$' + n.toLocaleString('en-US');
+  }
+  /* Accepts 1M, 1.5m, 500k, $250,000, 250000. Returns whole dollars or null. */
+  function parseMoney(text) {
+    if (text == null) return null;
+    const t = String(text).trim().replace(/[$,\s]/g, '').toLowerCase();
+    if (!t) return null;
+    const m = t.match(/^(\d+(?:\.\d+)?)([km]?)$/);
+    if (!m) return NaN;
+    const mult = m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1;
+    return Math.round(Number(m[1]) * mult);
+  }
+
+  return {
+    RESULT, evaluateLimit, withUmbrella, worst, amBestAtLeast, evaluateAmBest,
+    band, BAND_LABEL, scoreTotal, prefillAllowed, checkVersion, inviteGate, nextVersion,
+    renewalDate, money, parseMoney
+  };
+});
+
+</script>
+<script>
+/* Vendor Intake store: reads and writes the records folder.
+   Works with any File System Access directory handle: a folder the user picked
+   (showDirectoryPicker) or the browser's private storage in demo mode
+   (navigator.storage.getDirectory). JSON files are the source of truth. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VIStore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const STATUS_FOLDERS = ['1 New', '2 In Progress', '3 Failed', '4 Complete'];
+  const TOP_FOLDERS = ['rules', 'agreements', 'invites', '_locks'].concat(STATUS_FOLDERS);
+  const REQ_DIR = ['rules', 'insurance-requirements'];
+
+  function conflict(message) {
+    const e = new Error(message); e.code = 'conflict'; return e;
+  }
+
+  async function dir(root, parts, create) {
+    let d = root;
+    for (const p of parts) d = await d.getDirectoryHandle(p, { create: !!create });
+    return d;
+  }
+
+  async function exists(d, name) {
+    try { await d.getFileHandle(name); return true; }
+    catch (e) { if (e && (e.name === 'NotFoundError' || e.code === 'ENOENT')) return false; throw e; }
+  }
+
+  async function readJson(d, name) {
+    const fh = await d.getFileHandle(name);
+    const file = await fh.getFile();
+    return JSON.parse(await file.text());
+  }
+
+  async function writeJson(d, name, data) {
+    const fh = await d.getFileHandle(name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(JSON.stringify(data, null, 2) + '\n');
+    await w.close();
+  }
+
+  async function isRecordsFolder(root) {
+    return exists(root, 'settings.json');
+  }
+
+  /* Creates the folder tree. Never replaces an existing settings.json. */
+  async function initFolder(root, settings) {
+    for (const name of TOP_FOLDERS) await root.getDirectoryHandle(name, { create: true });
+    await dir(root, REQ_DIR, true);
+    if (await exists(root, 'settings.json')) return { created: false, settings: await readJson(root, 'settings.json') };
+    await writeJson(root, 'settings.json', settings);
+    return { created: true, settings };
+  }
+
+  async function readSettings(root) { return readJson(root, 'settings.json'); }
+
+  async function writeSettings(root, settings) {
+    const s = Object.assign({}, settings, { updatedAt: new Date().toISOString() });
+    await writeJson(root, 'settings.json', s);
+    return s;
+  }
+
+  function versionFile(n) { return 'v' + String(n).padStart(4, '0') + '.json'; }
+
+  async function listVersions(root) {
+    const d = await dir(root, REQ_DIR, true);
+    const out = [];
+    for await (const [name, handle] of d.entries()) {
+      const m = /^v(\d{4,})\.json$/.exec(name);
+      if (m && handle.kind === 'file') out.push(Number(m[1]));
+    }
+    return out.sort((a, b) => a - b);
+  }
+
+  /* Highest saved version, or the shipped sample when none is saved yet. */
+  async function loadCurrentRequirements(root, sample) {
+    const versions = await listVersions(root);
+    if (!versions.length) return JSON.parse(JSON.stringify(sample));
+    const d = await dir(root, REQ_DIR);
+    return readJson(d, versionFile(versions[versions.length - 1]));
+  }
+
+  async function loadRequirementsVersion(root, n) {
+    return readJson(await dir(root, REQ_DIR), versionFile(n));
+  }
+
+  /* Append-only. If someone else already saved this number, nothing is written. */
+  async function saveRequirementsVersion(root, doc) {
+    if (!Number.isInteger(doc.version) || doc.version < 1) throw new Error('Version must be 1 or higher.');
+    const d = await dir(root, REQ_DIR, true);
+    const name = versionFile(doc.version);
+    if (await exists(d, name)) throw conflict('Someone saved version ' + doc.version + ' first. Reload and try again.');
+    const versions = await listVersions(root);
+    const latest = versions.length ? versions[versions.length - 1] : 0;
+    if (doc.version !== latest + 1) throw conflict('Requirements changed since you opened them. Reload and try again.');
+    await writeJson(d, name, doc);
+    return name;
+  }
+
+  return {
+    STATUS_FOLDERS, TOP_FOLDERS, versionFile, isRecordsFolder, initFolder, readSettings, writeSettings,
+    listVersions, loadCurrentRequirements, loadRequirementsVersion, saveRequirementsVersion, readJson, writeJson
+  };
+});
+
+</script>
+<script>
+/* Vendor Intake reviewer app, build step 2 slice 1:
+   records folder, settings, insurance requirements editor and invite gate. */
+(function () {
+  'use strict';
+  const R = window.VIRules, S = window.VIStore;
+  const SAMPLE = JSON.parse(document.getElementById('sample-requirements').textContent);
+  const TYPE_LABEL = { 'service-provider': 'Service providers', 'motor-carrier': 'Motor carriers', 'broker-forwarder': 'Brokers and forwarders' };
+  const STATUS_CHIP = { sample: ['Sample', 'warn'], accepted: ['Accepted', 'ok'], edited: ['Edited', 'ok'], 'not-required': ['Not required', ''] };
+  const REQ_LABEL = { always: 'Always', 'if-applicable': 'If applicable', 'not-required': 'Not required' };
+  const WHEN_LABEL = { 'vehicles-on-site': 'vehicles on site', 'design-or-advice': 'design or advice', hazmat: 'hauls hazmat',
+    'environmental-work': 'hazmat or environmental work', 'sensitive-data': 'sensitive data or IT access', employees: 'has employees', 'drives-for-work': 'drives for work' };
+
+  const state = { root: null, mode: null, settings: null, req: null, versions: [], view: 'home', groupId: null, work: null, base: null, msg: null };
+  const app = document.getElementById('app');
+
+  /* ---------- tiny DOM helper (no innerHTML with data) ---------- */
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else if (k === 'checked') el.checked = !!v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+  function chip(text, cls) { return h('span', { class: 'chip ' + (cls || '') }, text); }
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function render(...nodes) { app.replaceChildren(...nodes.filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
+  function me() { try { return JSON.parse(localStorage.getItem('vi.me')) || { name: '', title: '' }; } catch { return { name: '', title: '' }; } }
+  function setMe(p) { localStorage.setItem('vi.me', JSON.stringify({ name: p.name, title: p.title })); }
+  function fmtDate(iso) { return iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
+
+  /* ---------- start ---------- */
+  function startScreen(error) {
+    document.getElementById('nav').hidden = true;
+    const canPick = typeof window.showDirectoryPicker === 'function';
+    render(h('div', { class: 'card', style: 'max-width:640px;margin:40px auto' },
+      h('h1', {}, 'Open your records folder'),
+      h('p', { class: 'mute' }, 'Vendor Intake keeps every record in a folder on your computer or shared drive. Nothing is sent anywhere. Several people can open the same folder.'),
+      error ? h('div', { class: 'banner bad' }, error) : null,
+      canPick ? null : h('div', { class: 'banner warn' }, 'This browser cannot open folders. Use Chrome or Edge on a computer, or try the demo.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn pri', id: 'pick', disabled: !canPick, onclick: pickFolder }, 'Choose records folder'),
+        h('button', { class: 'btn', id: 'demo', onclick: startDemo }, 'Try the demo')),
+      h('p', { class: 'small mute', style: 'margin-top:12px' }, 'Demo keeps made-up records in this browser only. Clearing site data erases them.')));
+  }
+
+  async function pickFolder() {
+    try {
+      const root = await window.showDirectoryPicker({ id: 'vendor-intake', mode: 'readwrite' });
+      const perm = await root.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') return startScreen('Vendor Intake needs permission to save in that folder.');
+      await openRoot(root, 'folder');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      startScreen('Could not open that folder: ' + e.message);
+    }
+  }
+
+  async function startDemo() {
+    const opfs = await navigator.storage.getDirectory();
+    const root = await opfs.getDirectoryHandle('Vendor Records (demo)', { create: true });
+    await openRoot(root, 'demo');
+  }
+
+  async function openRoot(root, mode) {
+    state.root = root; state.mode = mode;
+    document.getElementById('folder').textContent = mode === 'demo' ? 'Demo records (this browser only)' : 'Folder: ' + root.name;
+    if (await S.isRecordsFolder(root)) {
+      state.settings = await S.readSettings(root);
+      await reloadRequirements();
+      show('home');
+    } else {
+      setupScreen();
+    }
+  }
+
+  /* ---------- first-time setup (mockup C1) ---------- */
+  function setupScreen() {
+    const p = me();
+    const f = {
+      company: h('input', { type: 'text', id: 'company', autocomplete: 'organization' }),
+      state: h('input', { type: 'text', id: 'state', maxlength: '2', placeholder: 'CA' }),
+      name: h('input', { type: 'text', id: 'me-name', value: p.name }),
+      title: h('input', { type: 'text', id: 'me-title', value: p.title }),
+      types: Object.keys(TYPE_LABEL).map(t => h('input', { type: 'checkbox', value: t, checked: true, id: 'type-' + t })),
+      fmcsa: h('input', { type: 'checkbox', id: 'fmcsa' }),
+      track: h('input', { type: 'checkbox', id: 'track-all' })
+    };
+    const err = h('div');
+    render(h('div', { class: 'card', style: 'max-width:720px;margin:20px auto' },
+      h('h1', {}, 'Set up this records folder'),
+      h('p', { class: 'mute' }, 'This creates settings.json and the folders Vendor Intake uses. You can change all of it later in Settings.'),
+      err,
+      h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 'company' }, 'Company name'), f.company),
+        h('div', { class: 'field' }, h('label', { for: 'state' }, 'Home state (2 letters)'), f.state),
+        h('div', { class: 'field' }, h('label', { for: 'me-name' }, 'Your name'), f.name),
+        h('div', { class: 'field' }, h('label', { for: 'me-title' }, 'Your title'), f.title)),
+      h('span', { class: 'lbl' }, 'Vendor types you screen'),
+      f.types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
+      h('span', { class: 'lbl', style: 'margin-top:10px' }, 'Options (both off by default)'),
+      h('label', { class: 'check' }, f.fmcsa, h('span', {}, 'FMCSA lookups for carriers and brokers. The only time the app goes online.')),
+      h('label', { class: 'check' }, f.track, h('span', {}, 'Track all policies for renewals, not only main coverage.')),
+      h('div', { class: 'row', style: 'margin-top:12px' },
+        h('button', { class: 'btn pri', id: 'create', onclick: async () => {
+          const types = f.types.filter(c => c.checked).map(c => c.value);
+          const st = f.state.value.trim().toUpperCase();
+          const problems = [];
+          if (!f.company.value.trim()) problems.push('Enter the company name.');
+          if (!f.name.value.trim() || !f.title.value.trim()) problems.push('Enter your name and title. They go on every decision.');
+          if (!types.length) problems.push('Pick at least one vendor type.');
+          if (st && !/^[A-Z]{2}$/.test(st)) problems.push('State is two letters, like CA.');
+          if (problems.length) return err.replaceChildren(h('div', { class: 'banner bad' }, problems.join(' ')));
+          const person = { name: f.name.value.trim(), title: f.title.value.trim() };
+          setMe(person);
+          const settings = {
+            schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: new Date().toISOString(),
+            company: Object.assign({ name: f.company.value.trim() }, st ? { state: st } : {}),
+            vendorTypes: types, fmcsaLookups: f.fmcsa.checked, trackAllPolicies: f.track.checked,
+            approvals: { exceptionApprovers: 1, tier3SecondSignoff: false }, reviewers: [person]
+          };
+          const res = await S.initFolder(state.root, settings);
+          state.settings = res.settings;
+          await reloadRequirements();
+          state.msg = ['ok', 'Records folder is ready. Next: decide your insurance requirements so you can invite vendors.'];
+          show('requirements');
+        } }, 'Create records folder'))));
+  }
+
+  /* ---------- navigation ---------- */
+  document.getElementById('nav').addEventListener('click', e => {
+    const v = e.target.closest('button[data-view]');
+    if (v) guardLeave(() => show(v.dataset.view));
+  });
+  function guardLeave(go) {
+    if (state.work && dirty() && !confirm('You have unsaved changes to these requirements. Leave without saving?')) return;
+    state.work = null; go();
+  }
+  function show(view) {
+    state.view = view;
+    const nav = document.getElementById('nav'); nav.hidden = false;
+    for (const b of nav.querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === view);
+    if (view === 'home') homeScreen();
+    else if (view === 'requirements') requirementsScreen();
+    else settingsScreen();
+  }
+  function flash() {
+    if (!state.msg) return null;
+    const [cls, text] = state.msg; state.msg = null;
+    return h('div', { class: 'banner ' + cls, role: 'status' }, text);
+  }
+
+  async function reloadRequirements() {
+    state.req = await S.loadCurrentRequirements(state.root, SAMPLE);
+    state.versions = await S.listVersions(state.root);
+  }
+
+  /* ---------- home ---------- */
+  function homeScreen() {
+    const types = state.settings.vendorTypes;
+    render(
+      flash(),
+      h('h1', {}, state.settings.company.name),
+      h('p', { class: 'mute' }, 'Vendor folders, reviews and renewals come in the next build slices. For now: requirements and settings.'),
+      h('div', { class: 'grid2' }, types.map(t => {
+        const gate = R.inviteGate(state.req, t);
+        return h('div', { class: 'card', 'data-gate': t },
+          h('h3', {}, TYPE_LABEL[t]),
+          gate.open ? h('div', { class: 'banner ok' }, 'Invites unlocked.')
+            : h('div', {}, h('div', { class: 'banner warn' }, 'Invites locked. ' + gate.reason),
+                h('ul', { class: 'small' }, gate.waiting.map(w => h('li', {}, w)))),
+          h('button', { class: 'btn', onclick: () => { state.groupId = state.req.groups.find(g => g.vendorType === t).id; show('requirements'); } }, 'Open requirements'));
+      })),
+      h('div', { class: 'card' }, h('h3', {}, 'Status folders'),
+        h('p', { class: 'small mute' }, 'Each vendor gets a folder inside one of these. Moving between them is how status changes.'),
+        h('div', { class: 'row' }, S.STATUS_FOLDERS.map(n => chip(n, 'br')))));
+  }
+
+  /* ---------- requirements editor (mockup B1) ---------- */
+  function visibleGroups() { return state.req.groups.filter(g => state.settings.vendorTypes.includes(g.vendorType)); }
+
+  function dirty() { return state.work && JSON.stringify(state.work) !== JSON.stringify(state.base); }
+
+  function requirementsScreen() {
+    const groups = visibleGroups();
+    if (!state.groupId || !groups.some(g => g.id === state.groupId)) state.groupId = groups[0].id;
+    const g = state.req.groups.find(x => x.id === state.groupId);
+    state.base = clone(g);
+    state.work = clone(g);
+    /* Weak or worse samples are not prefilled (rubric, brief section 14). */
+    if (g.status === 'sample') for (const l of state.work.lines) if (l.score && !R.prefillAllowed(l.score))
+      for (const lim of l.limits) { lim.target = null; lim.minimum = null; }
+    state.base = clone(state.work);
+
+    const list = h('div', { class: 'groups' }, groups.map(x => {
+      const [t, c] = STATUS_CHIP[x.status];
+      return h('button', { class: x.id === g.id ? 'on' : '', 'data-group': x.id,
+        onclick: () => guardLeave(() => { state.groupId = x.id; requirementsScreen(); }) }, h('span', {}, x.label), chip(t, c));
+    }));
+
+    const ver = state.req.version;
+    render(
+      flash(),
+      h('h1', {}, 'Insurance requirements'),
+      h('div', { class: 'banner info' }, state.req.notice),
+      h('p', { class: 'small mute' }, ver ? `Version ${ver}, saved ${fmtDate(state.req.savedAt)} by ${state.req.savedBy.name}, ${state.req.savedBy.title}.` : 'Shipped samples. Nothing saved yet.'),
+      h('div', { class: 'split' },
+        h('div', {}, list, historyCard()),
+        groupEditor(g)));
+  }
+
+  function sourceLinks(refs) {
+    return h('span', { class: 'src' }, (refs || []).map(r => {
+      const s = state.req.sources[r.code];
+      return s ? h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', title: s.title + (r.note ? ' (' + r.note + ')' : '') }, r.code) : r.code;
+    }));
+  }
+
+  function scoreBadge(score) {
+    if (!score) return h('span', { class: 'score mute' }, 'Company sets');
+    const cls = { strong: 'ok', good: 'ok', fair: 'warn', weak: 'bad', 'dont-ship': 'bad' }[score.band || R.band(score.total)];
+    return h('span', { class: 'score', title: `Authority ${score.authority}/4, currency ${score.currency}/2, consensus ${score.consensus}/2, fit ${score.fit}/2${score.capped ? ', capped at 6 (industry sources only)' : ''}. Checked ${score.checkedOn}.` },
+      chip(`${score.total}/10 ${R.BAND_LABEL[score.band || R.band(score.total)]}`, cls));
+  }
+
+  function moneyInput(lim, field, id) {
+    const input = h('input', { type: 'text', class: 'money', id, inputmode: 'decimal', value: R.money(lim[field]), 'aria-label': lim.label + ' ' + field });
+    input.addEventListener('change', () => {
+      const v = R.parseMoney(input.value);
+      input.classList.toggle('bad', Number.isNaN(v));
+      if (Number.isNaN(v)) return;
+      /* Minimum follows the target while the two are the same (the default). */
+      const follow = field === 'target' && (lim.minimum == null || lim.minimum === lim.target);
+      lim[field] = v;
+      input.value = R.money(v);
+      if (follow) {
+        lim.minimum = v;
+        const m = document.getElementById(id.replace(/^t-/, 'm-'));
+        if (m) { m.value = R.money(v); m.classList.remove('bad'); }
+      }
+      refreshFooter();
+    });
+    return input;
+  }
+
+  let refreshFooter = () => {};
+
+  function groupEditor(g) {
+    const w = state.work;
+    const rows = [];
+    w.lines.forEach((l, li) => {
+      const reqSel = h('select', { 'aria-label': l.label + ' requirement', id: `req-${l.id}` },
+        Object.entries(REQ_LABEL).map(([v, t]) => h('option', { value: v, selected: l.requirement === v ? true : null }, t)));
+      reqSel.value = l.requirement;
+      reqSel.addEventListener('change', () => {
+        l.requirement = reqSel.value;
+        if (l.requirement === 'if-applicable' && !l.appliesWhen) l.appliesWhen = state.base.lines[li].appliesWhen || 'design-or-advice';
+        if (l.requirement !== 'if-applicable') delete l.appliesWhen;
+        refreshFooter();
+      });
+      rows.push(h('tr', { class: 'line', 'data-line': l.id },
+        h('td', { colspan: '2' }, l.label, l.appliesWhen ? h('span', { class: 'small mute' }, ' (when ' + WHEN_LABEL[l.appliesWhen] + ')') : null,
+          l.statutory ? h('span', { class: 'small mute' }, ' Statutory benefits plus:') : null),
+        h('td', {}, reqSel),
+        h('td', {}, sourceLinks(l.sources)),
+        h('td', {}, scoreBadge(l.score))));
+      l.limits.forEach(lim => {
+        rows.push(h('tr', { 'data-limit': `${l.id}.${lim.key}` },
+          h('td', { style: 'padding-left:22px' }, lim.label),
+          h('td', { class: 'small mute' }, lim.sample.text),
+          h('td', { class: 'num' }, moneyInput(lim, 'target', `t-${l.id}-${lim.key}`)),
+          h('td', { class: 'num' }, moneyInput(lim, 'minimum', `m-${l.id}-${lim.key}`)),
+          h('td', {})));
+      });
+      if (l.id === 'umbrella') {
+        rows.push(h('tr', {}, h('td', { colspan: '5', class: 'small mute', style: 'padding-left:22px' },
+          'Counts toward ', (l.umbrellaCountsToward || []).join(', ').toUpperCase() || 'nothing',
+          '. Underlying schedule must list ', (l.underlyingMustList || []).join(', ').toUpperCase() || 'nothing', '. ', l.note || '')));
+      }
+    });
+
+    const conds = w.conditions.map(c => {
+      const cb = h('input', { type: 'checkbox', checked: c.required, id: `cond-${c.id}` });
+      cb.addEventListener('change', () => { c.required = cb.checked; refreshFooter(); });
+      let extra = '';
+      if (c.noticeDays) extra = ` (${c.noticeDays} days)`;
+      if (c.amBest) extra = ` (target ${c.amBest.target.rating} ${c.amBest.target.size}, minimum ${c.amBest.minimum.rating} ${c.amBest.minimum.size})`;
+      return h('label', { class: 'check' }, cb, h('span', {}, c.label + extra, c.appliesTo ? h('span', { class: 'small mute' }, ' on ' + c.appliesTo.join(', ').toUpperCase()) : null,
+        ' ', sourceLinks(c.sources), ' ', c.score ? scoreBadge(c.score) : null));
+    });
+
+    const p = me();
+    const name = h('input', { type: 'text', id: 'dec-name', value: p.name });
+    const title = h('input', { type: 'text', id: 'dec-title', value: p.title });
+    const reason = h('input', { type: 'text', id: 'dec-reason', placeholder: 'Only for Not required' });
+    const note = h('input', { type: 'text', id: 'dec-note', placeholder: 'Optional' });
+    const problemsBox = h('div');
+    const acceptBtn = h('button', { class: 'btn pri', id: 'accept' });
+    const notReqBtn = h('button', { class: 'btn', id: 'not-required' }, 'Mark not required');
+
+    refreshFooter = () => {
+      const edited = dirty();
+      acceptBtn.textContent = edited ? 'Save edits' : (g.status === 'sample' ? 'Accept samples as is' : 'Accept again');
+      const tmp = Object.assign({}, state.req, { groups: [Object.assign({}, w, { status: 'accepted' })] });
+      const probs = R.checkVersion(tmp);
+      problemsBox.replaceChildren(...(probs.length ? [h('div', { class: 'banner bad', id: 'problems' }, h('b', {}, 'Fix before saving: '), probs.join(' '))] : []));
+      acceptBtn.disabled = probs.length > 0;
+    };
+
+    async function decide(status) {
+      const who = { name: name.value.trim(), title: title.value.trim() };
+      if (!who.name || !who.title) return problemsBox.replaceChildren(h('div', { class: 'banner bad' }, 'Enter your name and title. They are saved with this decision.'));
+      if (status === 'not-required' && !reason.value.trim()) return problemsBox.replaceChildren(h('div', { class: 'banner bad' }, 'Give a reason for marking this not required.'));
+      setMe(who);
+      const at = new Date();
+      const updated = clone(w);
+      updated.status = status === 'not-required' ? 'not-required' : (dirty() ? 'edited' : 'accepted');
+      updated.decidedBy = { name: who.name, title: who.title, at: at.toISOString() };
+      if (status === 'not-required') updated.notRequiredReason = reason.value.trim(); else delete updated.notRequiredReason;
+      const groups = state.req.groups.map(x => x.id === updated.id ? updated : x);
+      const label = { accepted: 'Accepted', edited: 'Edited', 'not-required': 'Marked not required' }[updated.status];
+      const doc = R.nextVersion(state.req, groups, who, note.value.trim() || `${label}: ${updated.label}`, at);
+      try {
+        await S.saveRequirementsVersion(state.root, doc);
+      } catch (e) {
+        if (e.code === 'conflict') { await reloadRequirements(); state.work = null; state.msg = ['bad', e.message + ' Your changes were not saved.']; return requirementsScreen(); }
+        throw e;
+      }
+      await reloadRequirements();
+      state.work = null;
+      const gate = R.inviteGate(state.req, updated.vendorType);
+      state.msg = ['ok', `${label}: ${updated.label}. Saved as version ${doc.version}.` + (gate.open ? ` Invites unlocked for ${TYPE_LABEL[updated.vendorType].toLowerCase()}.` : '')];
+      requirementsScreen();
+    }
+    acceptBtn.addEventListener('click', () => decide('accept'));
+    notReqBtn.addEventListener('click', () => decide('not-required'));
+
+    const [st, sc] = STATUS_CHIP[g.status];
+    const editor = h('div', { class: 'card', id: 'editor' },
+      h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', {}, g.label), chip(st, sc)),
+      g.decidedBy ? h('p', { class: 'small mute' }, `${st} by ${g.decidedBy.name}, ${g.decidedBy.title}, ${fmtDate(g.decidedBy.at)}.` + (g.notRequiredReason ? ' Reason: ' + g.notRequiredReason : '')) : null,
+      h('p', { class: 'small mute' }, 'Target is what you ask every vendor for. Minimum accepted is the lowest you take. Between the two, the approver signs a business decision. Under the minimum fails. Type amounts like 1M, 500k or 250,000.'),
+      h('p', { class: 'small mute' }, 'Main coverage for renewal dates: ', g.mainCoverages.join(', ').toUpperCase(),
+        g.mainCoveragesIfDrives ? ', plus AUTO when the vendor drives as a main part of the work' : ''),
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Coverage'), h('th', {}, 'Sample and sources'), h('th', {}, 'Target'), h('th', {}, 'Minimum accepted'), h('th', {}, 'Score'))),
+        h('tbody', {}, rows)),
+      h('h3', { style: 'margin-top:14px' }, 'Endorsements and conditions'),
+      conds,
+      problemsBox,
+      h('div', { class: 'foot' },
+        h('div', { class: 'field' }, h('label', { for: 'dec-name' }, 'Your name'), name),
+        h('div', { class: 'field' }, h('label', { for: 'dec-title' }, 'Your title'), title),
+        h('div', { class: 'field' }, h('label', { for: 'dec-note' }, 'Note'), note),
+        acceptBtn),
+      h('div', { class: 'foot' },
+        h('div', { class: 'field', style: 'flex:1' }, h('label', { for: 'dec-reason' }, 'Reason not required'), reason),
+        notReqBtn));
+    refreshFooter();
+    return editor;
+  }
+
+  function historyCard() {
+    return h('div', { class: 'card small', id: 'history' }, h('h3', {}, 'Saved versions'),
+      state.versions.length ? h('p', { class: 'mute' }, `${state.versions.length} saved. Older versions are kept and never changed.`)
+        : h('p', { class: 'mute' }, 'None yet. Each decision saves a new version.'),
+      h('p', { class: 'mute' }, 'Files: rules/insurance-requirements/'));
+  }
+
+  /* ---------- settings ---------- */
+  function settingsScreen() {
+    const s = state.settings;
+    const fmcsa = h('input', { type: 'checkbox', id: 's-fmcsa', checked: s.fmcsaLookups });
+    const track = h('input', { type: 'checkbox', id: 's-track', checked: s.trackAllPolicies });
+    const second = h('input', { type: 'checkbox', id: 's-second', checked: s.approvals.tier3SecondSignoff });
+    const types = Object.keys(TYPE_LABEL).map(t => h('input', { type: 'checkbox', value: t, checked: s.vendorTypes.includes(t) }));
+    const err = h('div');
+    render(flash(), h('div', { class: 'card', style: 'max-width:720px' },
+      h('h1', {}, 'Settings'),
+      h('p', { class: 'small mute' }, 'Saved in settings.json in the records folder, shared by everyone who opens it.'),
+      err,
+      h('span', { class: 'lbl' }, 'Vendor types'),
+      types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
+      h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (off by default)'),
+      h('label', { class: 'check' }, track, 'Track all policies for renewals (off by default)'),
+      h('label', { class: 'check' }, second, 'Tier 3 exceptions need a second sign-off'),
+      h('button', { class: 'btn pri', id: 'save-settings', onclick: async () => {
+        const vt = types.filter(c => c.checked).map(c => c.value);
+        if (!vt.length) return err.replaceChildren(h('div', { class: 'banner bad' }, 'Keep at least one vendor type.'));
+        state.settings = await S.writeSettings(state.root, Object.assign({}, s, {
+          vendorTypes: vt, fmcsaLookups: fmcsa.checked, trackAllPolicies: track.checked,
+          approvals: Object.assign({}, s.approvals, { tier3SecondSignoff: second.checked }) }));
+        state.msg = ['ok', 'Settings saved.'];
+        settingsScreen();
+      } }, 'Save settings')));
+  }
+
+  window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+  /* ?demo opens the demo directly (used by tests). */
+  if (new URLSearchParams(location.search).has('demo')) startDemo(); else startScreen();
+})();
+
+</script>
+</body>
+</html>
