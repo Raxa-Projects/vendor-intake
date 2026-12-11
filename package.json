@@ -1,0 +1,17 @@
+{
+  "name": "vendor-intake",
+  "version": "0.1.0",
+  "description": "Free, local-only vendor onboarding and screening for small companies. One HTML file.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test tests/unit/*.test.mjs && node tests/e2e.mjs",
+    "test:unit": "node --test tests/unit/*.test.mjs"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "playwright": "^1.63.0"
+  }
+}

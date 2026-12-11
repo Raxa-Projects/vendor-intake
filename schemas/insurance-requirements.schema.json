@@ -1,0 +1,690 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Raxa-Projects/vendor-intake/schemas/insurance-requirements.schema.json",
+  "title": "Vendor Intake insurance requirements (one saved version)",
+  "description": "One version of a company's insurance requirements. Each save writes a new file (rules/insurance-requirements/v0001.json, v0002.json ...). Files are never overwritten. Dollar amounts are whole US dollars.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "kind",
+    "version",
+    "savedAt",
+    "notice",
+    "sources",
+    "groups"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "vendor-intake/insurance-requirements"
+    },
+    "version": {
+      "description": "0 for the shipped samples. 1 and up for versions the company saved.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "previousVersion": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "savedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "savedBy": {
+      "$ref": "#/$defs/person"
+    },
+    "changeNote": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "notice": {
+      "description": "Shown on the requirements screen. Must say the samples are not insurance or legal advice.",
+      "type": "string",
+      "minLength": 20
+    },
+    "sources": {
+      "description": "Every public schedule or authority a sample cites, keyed by short code (SAN, UC, IU ...).",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Z0-9-]{2,16}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/source"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/group"
+      }
+    }
+  },
+  "$defs": {
+    "usd": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Whole US dollars."
+    },
+    "person": {
+      "type": "object",
+      "required": [
+        "name",
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "title",
+        "url",
+        "authority",
+        "checkedOn"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "revised": {
+          "type": "string",
+          "description": "Revision or publication date as the source states it."
+        },
+        "checkedOn": {
+          "type": "string",
+          "format": "date"
+        },
+        "authority": {
+          "description": "Scoring rubric points for source authority: 4 statute or regulation, 3 regulator or standards body, 2 public entity schedule, 1 industry or law firm.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "industryOnly": {
+          "type": "boolean",
+          "description": "True caps any score that relies only on this kind of source at 6."
+        }
+      }
+    },
+    "sourceRef": {
+      "type": "object",
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z0-9-]{2,16}$"
+        },
+        "note": {
+          "type": "string",
+          "description": "Where in the source, or what it actually says (e.g. 'Exhibit D p16, $5M CSL')."
+        }
+      }
+    },
+    "score": {
+      "description": "1 to 10 rubric (brief section 14). The app recomputes total and band from the parts and flags a mismatch.",
+      "type": "object",
+      "required": [
+        "authority",
+        "currency",
+        "consensus",
+        "fit",
+        "total",
+        "checkedOn"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "authority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "currency": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "consensus": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "fit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "capped": {
+          "type": "boolean",
+          "description": "True when an industry-only cap of 6 was applied."
+        },
+        "checkedOn": {
+          "type": "string",
+          "format": "date"
+        },
+        "why": {
+          "type": "string"
+        },
+        "band": {
+          "enum": [
+            "strong",
+            "good",
+            "fair",
+            "weak",
+            "dont-ship"
+          ]
+        }
+      }
+    },
+    "limit": {
+      "description": "One dollar limit on a line, e.g. GL each occurrence. Target is what the company asks for; minimum is the lowest it accepts. Between them is a signed business decision; under the minimum is a Fail.",
+      "type": "object",
+      "required": [
+        "key",
+        "label",
+        "target",
+        "minimum",
+        "sample"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "enum": [
+            "each-occurrence",
+            "general-aggregate",
+            "products-completed-ops-aggregate",
+            "combined-single-limit",
+            "each-claim",
+            "aggregate",
+            "el-each-accident",
+            "el-disease-each-employee",
+            "el-disease-policy-limit",
+            "cargo-per-load",
+            "bond-amount"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/usd"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the company asks every vendor for. Null only while the group is still a sample with no value to suggest (company sets)."
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/usd"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Lowest the company accepts. Must not exceed target. Null only while the group is still a sample with no value to suggest (company sets)."
+        },
+        "sample": {
+          "description": "The shipped market example. value is null when the sample is a rule, not a number (e.g. replacement value).",
+          "type": "object",
+          "required": [
+            "value",
+            "text"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/usd"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "line": {
+      "description": "One coverage line, e.g. commercial general liability.",
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "requirement",
+        "limits",
+        "sources"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "cgl",
+            "auto",
+            "wc-el",
+            "umbrella",
+            "professional",
+            "pollution",
+            "cyber",
+            "cargo",
+            "contingent-auto",
+            "contingent-cargo",
+            "broker-bond"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "requirement": {
+          "description": "always = every vendor in the group; if-applicable = only when appliesWhen is true for the vendor; not-required = off.",
+          "enum": [
+            "always",
+            "if-applicable",
+            "not-required"
+          ]
+        },
+        "appliesWhen": {
+          "description": "Trigger answered on the vendor form. Required when requirement is if-applicable.",
+          "enum": [
+            "vehicles-on-site",
+            "design-or-advice",
+            "hazmat",
+            "environmental-work",
+            "sensitive-data",
+            "employees",
+            "drives-for-work"
+          ]
+        },
+        "statutory": {
+          "type": "boolean",
+          "description": "WC only: statutory benefits required in addition to the EL limits."
+        },
+        "umbrellaCountsToward": {
+          "description": "Umbrella only. Primary lines this umbrella may fill up to their targets (follow form).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "cgl",
+              "auto",
+              "wc-el"
+            ]
+          }
+        },
+        "underlyingMustList": {
+          "description": "Umbrella only. Lines the umbrella's schedule of underlying insurance must show. A company setting; no public source requires EL.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "cgl",
+              "auto",
+              "wc-el"
+            ]
+          }
+        },
+        "claimsMadeTailYears": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/limit"
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceRef"
+          }
+        },
+        "score": {
+          "$ref": "#/$defs/score",
+          "description": "Omitted when no public or market source gives a value (the company sets it)."
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "requirement": {
+                "const": "if-applicable"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "appliesWhen"
+            ]
+          }
+        }
+      ]
+    },
+    "condition": {
+      "description": "Endorsements and policy conditions.",
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "required"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "additional-insured-ongoing",
+            "additional-insured-completed",
+            "primary-noncontributory",
+            "waiver-of-subrogation",
+            "notice-of-cancellation",
+            "am-best",
+            "deductible-disclosure",
+            "flow-down-to-subs"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "appliesTo": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "cgl",
+              "auto",
+              "wc-el",
+              "umbrella",
+              "professional",
+              "pollution",
+              "cyber",
+              "cargo"
+            ]
+          }
+        },
+        "noticeDays": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        },
+        "amBest": {
+          "type": "object",
+          "required": [
+            "target",
+            "minimum"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "target": {
+              "$ref": "#/$defs/amBestRating"
+            },
+            "minimum": {
+              "$ref": "#/$defs/amBestRating"
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sourceRef"
+          }
+        },
+        "score": {
+          "$ref": "#/$defs/score"
+        }
+      }
+    },
+    "amBestRating": {
+      "type": "object",
+      "required": [
+        "rating",
+        "size"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rating": {
+          "enum": [
+            "A++",
+            "A+",
+            "A",
+            "A-",
+            "B++",
+            "B+",
+            "B",
+            "B-"
+          ]
+        },
+        "size": {
+          "enum": [
+            "I",
+            "II",
+            "III",
+            "IV",
+            "V",
+            "VI",
+            "VII",
+            "VIII",
+            "IX",
+            "X",
+            "XI",
+            "XII",
+            "XIII",
+            "XIV",
+            "XV"
+          ]
+        }
+      }
+    },
+    "group": {
+      "description": "Requirements for one vendor type and tier.",
+      "type": "object",
+      "required": [
+        "id",
+        "vendorType",
+        "label",
+        "status",
+        "mainCoverages",
+        "lines",
+        "conditions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "enum": [
+            "service-provider-tier-1",
+            "service-provider-tier-2",
+            "service-provider-tier-3",
+            "motor-carrier",
+            "broker-forwarder"
+          ]
+        },
+        "vendorType": {
+          "enum": [
+            "service-provider",
+            "motor-carrier",
+            "broker-forwarder"
+          ]
+        },
+        "tier": {
+          "enum": [
+            1,
+            2,
+            3,
+            null
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "status": {
+          "description": "sample = shipped, not yet decided. Invites stay locked for this group until it is accepted, edited or not-required.",
+          "enum": [
+            "sample",
+            "accepted",
+            "edited",
+            "not-required"
+          ]
+        },
+        "decidedBy": {
+          "$ref": "#/$defs/person"
+        },
+        "notRequiredReason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mainCoverages": {
+          "description": "Lines whose earliest expiry sets the vendor's renewal date (brief 9b). Other lines are still checked at review.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "cgl",
+              "auto",
+              "wc-el",
+              "professional"
+            ]
+          }
+        },
+        "mainCoveragesIfDrives": {
+          "description": "Service providers only. Added to mainCoverages when the vendor says driving is a main part of the work.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "auto"
+            ]
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "accepted",
+                  "edited",
+                  "not-required"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "decidedBy"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "not-required"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "notRequiredReason"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "vendorType": {
+                "const": "service-provider"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "tier": {
+                "enum": [
+                  1,
+                  2,
+                  3
+                ]
+              }
+            },
+            "required": [
+              "tier"
+            ]
+          },
+          "else": {
+            "properties": {
+              "tier": {
+                "const": null
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
