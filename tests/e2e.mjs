@@ -27,7 +27,9 @@ async function downloaded(page, click) {
   const [dl] = await Promise.all([page.waitForEvent('download'), click()]);
   return { name: dl.suggestedFilename(), bytes: readFileSync(await dl.path()) };
 }
+let lastPage = null;
 function watch(page, label) {
+  lastPage = page;
   page.on('pageerror', e => errors.push(label + ': ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(label + ': ' + m.text()); });
   page.on('request', r => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push(label + ': unexpected network request: ' + r.url()); });
@@ -442,6 +444,7 @@ try {
   console.log(`\n${passed} browser checks passed`);
 } catch (e) {
   console.error('FAIL', e.message, errors.length ? '\nPage errors: ' + errors.join('\n') : '');
+  for (const pg of [lastPage]) if (pg && !pg.isClosed()) console.error('Page text at failure:\n' + (await pg.evaluate(() => document.body.innerText).catch(() => '(unreadable)')).slice(0, 3000));
   process.exitCode = 1;
 } finally {
   await browser.close();
