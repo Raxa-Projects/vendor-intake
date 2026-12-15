@@ -45,3 +45,43 @@ An umbrella set to count toward GL and auto adds its limit to their per-occurren
 ## Scores
 
 Brief section 14. Total = authority (0-4) + currency (0-2) + consensus (0-2) + fit (0-2). Authority is the lowest of the cited sources. Industry-only sources cap at 6. Currency drops a point 12 months after `checkedOn`. Weak (3-4) or lower samples are not prefilled. A unit test recomputes every stored score.
+
+# Data model: vendors (build step 2)
+
+```
+Vendor Records/
+  agreements/              Terms v1.pdf, Terms v2.pdf, index-v0001.json ... (append-only)
+  invites/                 V-0001 Sample HVAC Co vendor form.html
+  _locks/V-0001.json       {name, device, at}: who is reviewing; ends after 30 idle minutes
+  1 New/ 2 In Progress/ 3 Failed/ 4 Complete/
+    V-0001 Sample HVAC Co/
+      vendor.json          summary, rebuilt from log/ every time
+      log/                 one dated file per event, never changed
+      submissions/         the locked .visub file as received, plus submission.json
+      documents/           W-9 or W-8BEN-E, signed page, printable summary
+      Vendor File.html     printable, made on request
+  _set aside/              duplicate folders the reviewer chose not to keep
+  Vendor Register.xlsx
+```
+
+| Status | Folder |
+|---|---|
+| Invited, Submitted | 1 New |
+| In review, Needs info | 2 In Progress |
+| Not approved | 3 Failed |
+| Approved, Approved with exception, Inactive | 4 Complete |
+
+Log events (`schemas/vendor-event.schema.json`): `invited`, `form-reissued`, `submission-imported`, `review-started`, `status-fixed`, `bank-callback-logged`, `bank-change-approved`. Decisions come in build step 3.
+
+## The locked submission file (.visub)
+
+`VISUB1` + newline, a 4-byte header length, a small JSON header (vendor ID, form ID, salt, IV, rounds), then AES-256-GCM ciphertext. The header is bound to the ciphertext, so it can't be swapped. Inside is a plain zip:
+
+| File | What it is |
+|---|---|
+| `submission.json` | The answers (`schemas/submission.schema.json`). Tax ID and bank account: last 4 digits only |
+| `documents/w9.pdf` | Signed W-9 (or `w8`, `signed`) |
+| `summary.html` | Printable copy |
+| `manifest.json` | SHA-256 for every file. The check code is the first 16 hex digits of the manifest's own SHA-256 |
+
+The passphrase is 12 characters from an alphabet without I, O, 0 or 1. It is made at Invite, kept in the vendor's `invited` event, and given to the vendor by phone. Anyone who can open the records folder can read it; folder permissions are the access control.

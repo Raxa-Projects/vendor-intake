@@ -61,3 +61,37 @@ test('settings schema accepts the defaults the setup screen writes', () => {
   assert.equal(settingsSchema({ ...s, vendorTypes: [] }), false);
   assert.equal(settingsSchema({ ...s, company: { name: 'X', state: 'California' } }), false);
 });
+
+const subSchema = ajv.compile(require('../../schemas/submission.schema.json'));
+const eventSchema = ajv.compile(require('../../schemas/vendor-event.schema.json'));
+const subSample = require('../../samples/submission.sample.json');
+
+test('sample submission matches its schema; a full tax id or account number is refused', () => {
+  assert.ok(subSchema(subSample), errs(subSchema));
+  const a = structuredClone(subSample); a.tax.tinLast4 = '123456789';
+  assert.equal(subSchema(a), false);
+  const b = structuredClone(subSample); b.payment.last4 = '000123456789';
+  assert.equal(subSchema(b), false);
+  const c = structuredClone(subSample); c.tax.tin = '12-3456789';
+  assert.equal(subSchema(c), false, 'no field for a full tax id');
+});
+
+test('vendor events: invites carry a form and passphrase; callbacks use a number on file', () => {
+  const by = { name: 'Dana Ortiz', title: 'Office Manager' };
+  const inv = { schemaVersion: '1.0', kind: 'vendor-intake/event', type: 'invited', at: '2026-12-15T10:00:00Z', vendorId: 'V-0001',
+    vendorName: 'Sample HVAC Co', vendorType: 'service-provider', formId: 'V-0001-a1', passphrase: 'ABCD-EFGH-JKLM', by };
+  assert.ok(eventSchema(inv), errs(eventSchema));
+  assert.equal(eventSchema({ ...inv, passphrase: undefined }), false);
+  const cb = { schemaVersion: '1.0', kind: 'vendor-intake/event', type: 'bank-callback-logged', at: '2026-12-15T10:00:00Z', vendorId: 'V-0001', by,
+    number: '(555) 010-0111', numberSource: 'on-file', outcome: 'Confirmed' };
+  assert.ok(eventSchema(cb), errs(eventSchema));
+  assert.equal(eventSchema({ ...cb, numberSource: 'from-request' }), false);
+});
+
+test('settings accept the vendor contact and reviewer roles', () => {
+  const s = { schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: '2026-12-15T10:00:00Z',
+    company: { name: 'Sample Manufacturing Co', contactEmail: 'ap@samplemfg.example', contactPhone: '(555) 010-0142' },
+    vendorTypes: ['service-provider'], fmcsaLookups: false, trackAllPolicies: false, approvals: { exceptionApprovers: 1, tier3SecondSignoff: false },
+    reviewers: [{ name: 'Dana Ortiz', title: 'Office Manager', role: 'reviewer' }] };
+  assert.ok(settingsSchema(s), errs(settingsSchema));
+});

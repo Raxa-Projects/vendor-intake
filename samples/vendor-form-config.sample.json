@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "vendor-intake/form-config",
+  "formId": "SAMPLE-0001",
+  "formVersion": "0.2.0",
+  "createdAt": "2026-12-15T00:00:00Z",
+  "vendorId": "V-0001",
+  "vendorName": "Sample HVAC Co",
+  "vendorType": "service-provider",
+  "company": {
+    "name": "Sample Manufacturing Co",
+    "contactEmail": "ap@samplemfg.example",
+    "contactPhone": "(555) 010-0142"
+  },
+  "agreements": [
+    {
+      "id": "site-rules",
+      "name": "Site safety rules",
+      "kind": "text",
+      "version": 1,
+      "sha256": "made-up-sample-hash",
+      "text": "SAMPLE. Made-up text for trying the form.\n\n1. Check in at the front office.\n2. Wear the safety gear the job calls for.\n3. Report every injury or near miss the same day."
+    }
+  ]
+}
