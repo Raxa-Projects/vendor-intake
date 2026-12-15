@@ -409,7 +409,12 @@ try {
     await p.locator('[data-vendor=V-0003] button').first().click();
     await p.locator('#locked', { hasText: 'Lee Sample is reviewing' }).waitFor();
     await p.click('#locked button');
-    assert.equal(await p.locator('#locked').count(), 0, 'approver took over');
+    await p.locator('#locked').waitFor({ state: 'detached' });
+    const lockName = await p.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      return JSON.parse(await (await (await (await root.getDirectoryHandle('_locks')).getFileHandle('V-0003.json')).getFile()).text()).name;
+    });
+    assert.equal(lockName, 'Sam Reyes', 'approver took over the lock');
 
     /* A folder dragged by hand into 4 Complete gets a fix-it note. */
     await p.click('text=Back to vendors');
