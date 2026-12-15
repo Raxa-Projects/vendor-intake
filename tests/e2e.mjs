@@ -274,6 +274,7 @@ try {
           if (r.width && (r.width < 24 || r.height < 24)) out.push('small target: ' + (el.id || el.textContent.trim().slice(0, 20)));
         }
         if (document.documentElement.scrollWidth > window.innerWidth) out.push('sideways scroll');
+        if (document.body.innerText.includes('[object ')) out.push('stray object text');
         return out;
       });
       assert.deepEqual(problems, [], 'step ' + i);
@@ -293,6 +294,7 @@ try {
     await page.locator('h1', { hasText: 'V-0001 Sample HVAC Co' }).waitFor();
     await page.locator('.chip', { hasText: 'Submitted' }).first().waitFor();
     await page.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
+    assert.equal(await page.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
     const files = await page.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       const v = await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co');

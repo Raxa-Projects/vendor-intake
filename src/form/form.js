@@ -38,7 +38,7 @@
       else if (k === 'checked') el.checked = !!v;
       else el.setAttribute(k, v === true ? '' : v);
     }
-    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
     return el;
   }
   function initials(name) { return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); }
@@ -375,6 +375,7 @@
   }
   function render() {
     const step = steps[idx];
+    const keep = render.lastIdx === idx && document.activeElement ? document.activeElement.id : '';
     document.getElementById('errors').replaceChildren();
     document.getElementById('progress').replaceChildren(
       h('span', { class: 'lbl' }, 'Step ' + (idx + 1) + ' of ' + steps.length + ': ' + V.STEP_LABEL[step]),
@@ -386,9 +387,11 @@
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
       idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : null,
       idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+    /* Focus moves to the heading only when the step changes, not when a choice redraws the step. */
     const title = document.getElementById('step-title');
-    if (title && render.started) title.focus();
-    render.started = true;
+    if (title && render.lastIdx != null && render.lastIdx !== idx) title.focus();
+    else if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
+    render.lastIdx = idx;
   }
   render();
 })();
