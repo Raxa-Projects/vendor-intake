@@ -166,6 +166,7 @@
   function show(view) {
     if (state.view === 'vendor' && view !== 'vendor' && screens) { const leave = screens.leaveVendor; state.view = view; return leave(() => show(view)); }
     state.view = view;
+    state.seq = (state.seq || 0) + 1;   // screens that load files render only if no newer screen was asked for
     const nav = document.getElementById('nav'); nav.hidden = false;
     for (const b of nav.querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === view);
     const run = (p) => Promise.resolve(p).catch(e => render(h('div', { class: 'banner bad', role: 'alert' }, 'Something went wrong: ' + e.message), h('button', { class: 'btn', onclick: () => show('home') }, 'Back to vendors')));

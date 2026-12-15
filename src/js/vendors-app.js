@@ -64,7 +64,9 @@ window.VIScreens = function (api) {
 
   /* ---------- home: the four folders ---------- */
   async function home() {
+    const seq = state.seq;
     await loadVendors();
+    if (seq !== state.seq) return;
     const L = state.list;
     const tab = state.tab || '1 New';
     const q = (state.search || '').toLowerCase();
@@ -113,7 +115,7 @@ window.VIScreens = function (api) {
         h('div', { class: 'row', style: 'justify-content:space-between' },
           h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Status folders' }, S.STATUS_FOLDERS.map(f =>
             h('button', { role: 'tab', 'aria-selected': f === tab ? 'true' : 'false', class: f === tab ? 'on' : '', 'data-tab': f,
-              onclick: () => { state.tab = f; home(); } }, f, ' ', h('span', { class: 'count' }, String(counts[f]))))),
+              onclick: () => { state.tab = f; state.seq = (state.seq || 0) + 1; home(); } }, f, ' ', h('span', { class: 'count' }, String(counts[f]))))),
           h('div', { style: 'min-width:220px' }, search)),
         h('table', { id: 'vendors' }, h('thead', {}, h('tr', {}, h('th', {}, 'Vendor'), h('th', {}, 'Type'), h('th', {}, 'Status'), h('th', {}, 'Who has it'), h('th', {}, 'Updated'))), body),
         h('p', { class: 'small mute', style: 'margin-top:8px' }, 'The tool moves each vendor folder when its status changes. If someone drags a folder by hand, a fix-it note shows above.')),
@@ -170,7 +172,9 @@ window.VIScreens = function (api) {
 
   /* ---------- invite (mockup: Invite vendor) ---------- */
   async function invite() {
+    const seq = state.seq;
     await loadVendors();
+    if (seq !== state.seq) return;
     const s = state.settings;
     const open = s.vendorTypes.filter(t => R.inviteGate(state.req, t).open);
     const type = h('select', { id: 'inv-type' }, s.vendorTypes.map(t => h('option', { value: t, disabled: !open.includes(t) || null }, TYPE_LABEL[t] + (open.includes(t) ? '' : ' (requirements not decided)'))));
@@ -400,12 +404,15 @@ window.VIScreens = function (api) {
   }
 
   async function openVendor(id, opts) {
+    const seq = state.seq = (state.seq || 0) + 1;
     const v = await findVendor(id);
+    if (seq !== state.seq) return;
     if (!v) { state.msg = ['bad', id + ' is not in this records folder any more.']; return show('home'); }
     const ls = V.lockState(v.lock, person());
     const readOnly = ls.held && !(opts && opts.takeOver);
     if (!readOnly) { await S.writeLock(state.root, id, person()); openId = id; }
     await S.rebuildSummary(v.handle);
+    if (seq !== state.seq) { if (!readOnly) await S.clearLock(state.root, id, person()); openId = null; return; }
     state.view = 'vendor';
     vendorScreen(v, readOnly, ls);
   }
@@ -531,7 +538,9 @@ window.VIScreens = function (api) {
 
   /* ---------- agreements ---------- */
   async function agreements() {
+    const seq = state.seq;
     state.agreements = await S.loadAgreements(state.root);
+    if (seq !== state.seq) return;
     const A = state.agreements.agreements;
     const name = h('input', { type: 'text', id: 'ag-name', maxlength: '120' });
     const which = h('select', { id: 'ag-which' }, h('option', { value: '' }, 'A new document'), A.map(a => h('option', { value: a.id }, 'New version of ' + a.name)));

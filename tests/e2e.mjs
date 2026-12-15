@@ -418,6 +418,7 @@ try {
 
     /* A folder dragged by hand into 4 Complete gets a fix-it note. */
     await p.click('text=Back to vendors');
+    await p.locator('#vendors').waitFor();
     await p.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       const v = await (await root.getDirectoryHandle('4 Complete')).getDirectoryHandle('V-0005 Hand Moved Co', { create: true });
