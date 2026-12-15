@@ -431,6 +431,7 @@ try {
     });
     await p.click('nav button[data-view=home]');
     await p.locator('[data-mismatch=V-0005] button', { hasText: 'Move it to 1 New' }).click();
+    assert.equal(await p.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
     await p.locator('.banner.ok', { hasText: 'V-0005 moved back to 1 New' }).waitFor();
     await p.click('[data-tab="1 New"]');
     await p.locator('[data-vendor=V-0005]').waitFor();

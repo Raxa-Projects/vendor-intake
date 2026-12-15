@@ -31,7 +31,7 @@
   }
   function chip(text, cls) { return h('span', { class: 'chip ' + (cls || '') }, text); }
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
-  function render(...nodes) { app.replaceChildren(...nodes.filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
+  function render(...nodes) { app.replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
   /* Each person types their name once per computer. No accounts (brief 9b). */
   function device() {
     let d = localStorage.getItem('vi.device');
