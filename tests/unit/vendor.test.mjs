@@ -182,3 +182,12 @@ test('COI named insured vs W-9: spelling is forgiven, company type and other nam
   assert.equal(r('Sample HVAC Co', ''), 'no-w9');
   assert.equal(V.nameMatch('Sample HVAC Co', 'Sample HVAC Co').ok, true);
 });
+
+test('COI named insured: dba names and a missing company type are not called two companies', () => {
+  const r = (a, b, c) => V.nameMatch(a, b, c).result;
+  assert.equal(r('Sam Example dba Sample HVAC', 'Sam Example', 'Sample HVAC'), 'match');
+  assert.equal(r('Sam Example d/b/a Sample HVAC', 'Sam Example'), 'match');
+  assert.equal(r('Bluegate Freight', 'Bluegate Freight LLC'), 'suffix-missing');
+  assert.equal(r('Bluegate Freight LLC', 'Bluegate Freight'), 'suffix-missing');
+  assert.equal(r('Bluegate Freight Inc', 'Bluegate Freight LLC'), 'entity');
+});

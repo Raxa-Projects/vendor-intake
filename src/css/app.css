@@ -75,3 +75,4 @@ fieldset.coi-line legend{font-weight:600;font-size:13px;padding:0 4px}
 .coi-line .row{flex-wrap:nowrap}
 .coi-line .row select{width:auto;flex:1;min-width:0}
 .coi-line.off .coi-details{display:none}
+.warnnote{color:var(--warn)}

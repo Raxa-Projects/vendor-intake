@@ -187,6 +187,7 @@
               "result": {
                 "enum": [
                   "match",
+                  "suffix-missing",
                   "dba",
                   "entity",
                   "mismatch",

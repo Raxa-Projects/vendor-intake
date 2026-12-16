@@ -514,13 +514,13 @@ window.VIScreens = function (api) {
       rows.push(h('tr', {}, h('td', {}, c.label), h('td', {}, resultChip(c.result)), h('td', { class: 'small' }, c.reason)));
     }
     return [
-      nm ? h('div', { class: 'banner ' + (nm.ok ? 'ok' : nm.result === 'dba' ? 'warn' : nm.result === 'missing' || nm.result === 'no-w9' ? 'info' : 'bad'), id: 'coi-name' }, nm.text) : null,
+      nm ? h('div', { class: 'banner ' + (nm.ok ? 'ok' : nm.result === 'dba' || nm.result === 'suffix-missing' ? 'warn' : nm.result === 'missing' || nm.result === 'no-w9' ? 'info' : 'bad'), id: 'coi-name' }, nm.text) : null,
       h('table', { id: 'coi-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Requirement'), h('th', {}, 'Result'), h('th', {}, 'Why'))), h('tbody', {}, rows))];
   }
 
   function coiCard(v, readOnly) {
     const s = v.summary, l = s.latest || {};
-    const groups = state.req.groups.filter(g => g.vendorType === s.type);
+    const groups = state.req.groups.filter(g => g.vendorType === s.type && g.status !== 'not-required');
     if (!groups.length) return null;
     const last = v.events.filter(e => e.type === 'coi-checked').pop();
     const body = h('div');
@@ -540,12 +540,16 @@ window.VIScreens = function (api) {
     const prev = last ? last.coi : null;
     const insured = h('input', { type: 'text', id: 'coi-insured', value: prev ? prev.insuredName : '', placeholder: 'Exactly as printed under INSURED' });
     const checkedOn = h('input', { type: 'date', id: 'coi-date', value: today() });
-    const pick = h('select', { id: 'coi-group' }, groups.map(g => h('option', { value: g.id, selected: (last ? last.groupId === g.id : false) || null }, g.label)));
+    const pick = h('select', { id: 'coi-group' }, groups.length > 1 ? h('option', { value: '' }, 'Pick the tier for this vendor') : null,
+      groups.map(g => h('option', { value: g.id, selected: (last ? last.groupId === g.id : false) || null }, g.label)));
+    const sampleNote = h('div');
     const lineBox = h('div'), live = h('div', { id: 'coi-live' }), msg = h('div');
     let inputs = null;
 
     function buildLines() {
       const g = groups.find(x => x.id === pick.value);
+      sampleNote.replaceChildren(g && g.status === 'sample' ? h('p', { class: 'small warnnote' }, 'These are the shipped sample requirements. Nobody has accepted or edited them yet, so check them under Insurance requirements.') : '');
+      if (!g) { inputs = null; lineBox.replaceChildren(h('p', { class: 'mute' }, 'Pick the tier first. Each tier has different limits.')); live.replaceChildren(); return; }
       const old = prev && last.groupId === g.id ? prev : null;
       inputs = { policies: {}, conditions: {} };
       const blocks = [];
@@ -619,6 +623,7 @@ window.VIScreens = function (api) {
     }
 
     function update() {
+      if (!inputs) return null;
       const { g, coi } = read();
       const result = R.evaluateCoi(g, coi);
       const nm = V.nameMatch(coi.insuredName, l.legalName, l.dba);
@@ -628,7 +633,9 @@ window.VIScreens = function (api) {
 
     const save = h('button', { class: 'btn pri', id: 'coi-save', onclick: async () => {
       const nn = needName(); if (nn) return msg.replaceChildren(nn);
-      const { g, coi, result, nm } = update();
+      const u = update();
+      if (!u) return err(msg, 'Pick the tier for this vendor first.');
+      const { g, coi, result, nm } = u;
       if (!coi.insuredName) return err(msg, 'Enter the named insured from the COI.');
       await S.writeEvent(v.handle, { type: 'coi-checked', at: nowIso(), vendorId: v.id, by: by(), groupId: g.id, groupLabel: g.label,
         requirementsVersion: state.req.version || 0, coi, result, nameMatch: { result: nm.result, ok: nm.ok, text: nm.text, legalName: l.legalName || '', dba: l.dba || '' } });
@@ -645,7 +652,7 @@ window.VIScreens = function (api) {
         h('div', { class: 'field' }, h('label', { for: 'coi-date' }, 'Checked on'), checkedOn)),
       h('p', { class: 'small mute' }, 'W-9 legal name: ' + (l.legalName || 'none on file yet') + (l.dba ? '. DBA: ' + l.dba : '') +
         '. A COI has no tax ID box, so the check compares names. The full tax ID stays on the W-9.'),
-      lineBox, live, msg, h('div', { class: 'row' }, save));
+      sampleNote, lineBox, live, msg, h('div', { class: 'row' }, save));
     buildLines();
   }
 

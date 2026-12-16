@@ -421,7 +421,12 @@ try {
 
     /* COI check: limits, expiry and conditions against the tier, named insured against the W-9. */
     await p.click('#coi-open');
+    await p.locator('#coi-card p', { hasText: 'Pick the tier first' }).waitFor();
+    await p.fill('#coi-insured', 'Sample HVAC Co');
+    await p.click('#coi-save');
+    await p.locator('#coi-card .banner.bad', { hasText: 'Pick the tier for this vendor first' }).waitFor();
     await p.selectOption('#coi-group', 'service-provider-tier-1');
+    await p.locator('#coi-card .warnnote', { hasText: 'shipped sample requirements' }).waitFor();
     await p.fill('#coi-insured', 'Sample Heating and Air LLC');
     await p.locator('#coi-live .banner.bad', { hasText: "doesn't match the W-9 legal name" }).waitFor();
     const future = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10);

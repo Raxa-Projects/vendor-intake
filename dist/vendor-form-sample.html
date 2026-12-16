@@ -565,16 +565,32 @@ main a{display:inline-block;min-height:24px;line-height:24px}
     while (words.length > 1 && SUFFIX[words[words.length - 1]]) suffix.unshift(SUFFIX[words.pop()]);
     return { base: words.join(' '), suffix: suffix.join(' ') };
   }
+  /* "Sam Example dba Sample HVAC" names both the owner and the trade name. */
+  function splitDba(text) {
+    return String(text || '').split(/\s+(?:dba|d\/b\/a|d\.b\.a\.?|t\/a|aka|a\/k\/a)\s+/i).map(x => x.trim()).filter(Boolean);
+  }
+  function compareOne(name, legal, dba) {
+    const i = nameParts(name), l = nameParts(legal), d = dba ? nameParts(dba) : null;
+    if (i.base === l.base && i.suffix === l.suffix) return 'match';
+    if (d && d.base && i.base === d.base && (!d.suffix || !i.suffix || i.suffix === d.suffix)) return 'dba';
+    if (i.base === l.base && (!i.suffix || !l.suffix)) return 'suffix-missing';
+    if (i.base === l.base) return 'entity';
+    return 'mismatch';
+  }
   function nameMatch(insured, legalName, dba) {
     if (!String(insured || '').trim()) return { result: 'missing', ok: false, text: 'Enter the named insured from the COI.' };
     if (!String(legalName || '').trim()) return { result: 'no-w9', ok: false, text: 'No W-9 legal name on file yet, so the named insured can\'t be compared.' };
-    const i = nameParts(insured), l = nameParts(legalName), d = dba ? nameParts(dba) : null;
-    if (i.base === l.base && i.suffix === l.suffix) return { result: 'match', ok: true, text: 'Named insured matches the W-9 legal name.' };
-    if (d && d.base && i.base === d.base && (!d.suffix || i.suffix === d.suffix))
-      return { result: 'dba', ok: false, text: 'Named insured matches the DBA, not the W-9 legal name. Ask for a COI that names ' + legalName + ', or confirm the DBA is on the policy.' };
-    if (i.base === l.base)
-      return { result: 'entity', ok: false, text: 'Same name, different company type: the COI says ' + insured + ', the W-9 says ' + legalName + '. On paper those are two companies. Ask which one you\'re hiring.' };
-    return { result: 'mismatch', ok: false, text: 'Named insured (' + insured + ') doesn\'t match the W-9 legal name (' + legalName + ')' + (dba ? ' or DBA (' + dba + ')' : '') + '. This policy may cover a different company.' };
+    const names = splitDba(insured);
+    const results = names.map(n => compareOne(n, legalName, dba));
+    const rank = ['match', 'suffix-missing', 'dba', 'entity', 'mismatch'];
+    const best = results.sort((a, b) => rank.indexOf(a) - rank.indexOf(b))[0];
+    switch (best) {
+      case 'match': return { result: 'match', ok: true, text: 'Named insured matches the W-9 legal name.' };
+      case 'suffix-missing': return { result: 'suffix-missing', ok: false, text: 'Close: the COI says ' + insured + ', the W-9 says ' + legalName + '. One leaves off the company type. Confirm it\'s the same company.' };
+      case 'dba': return { result: 'dba', ok: false, text: 'Named insured matches the DBA, not the W-9 legal name. Ask for a COI that names ' + legalName + ', or confirm the DBA is on the policy.' };
+      case 'entity': return { result: 'entity', ok: false, text: 'Same name, different company type: the COI says ' + insured + ', the W-9 says ' + legalName + '. On paper those are two companies. Ask which one you\'re hiring.' };
+      default: return { result: 'mismatch', ok: false, text: 'Named insured (' + insured + ') doesn\'t match the W-9 legal name (' + legalName + ')' + (dba ? ' or DBA (' + dba + ')' : '') + '. This policy may cover a different company.' };
+    }
   }
 
   /* ---------- agreements changed since the vendor agreed (review fix 6) ---------- */
