@@ -334,7 +334,7 @@ try {
     await page.locator('#help-topic', { hasText: 'Getting started' }).waitFor();
     await page.fill('#help-search', 'subrogation');
     await page.locator('#help-topic', { hasText: 'Insurance terms' }).waitFor();
-    assert.deepEqual(await page.locator('#terms-table tbody th').allInnerTexts(), ['Waiver of subrogation']);
+    assert.deepEqual(await page.locator('#terms-table tbody th').allTextContents(), ['Waiver of subrogation']);
     await page.fill('#help-search', 'zzzz');
     await page.locator('#help-none').waitFor();
     await page.fill('#help-search', '');
