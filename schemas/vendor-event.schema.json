@@ -50,6 +50,13 @@
           "type": "string"
         }
       }
+    },
+    "requirementsGroup": {
+      "description": "invited, form-reissued: id of the insurance requirements group the vendor form's sample certificate was built from. Null when the vendor type asks for no insurance.",
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "allOf": [

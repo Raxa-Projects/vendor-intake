@@ -15,7 +15,9 @@
 <header class="top">
   <span class="logo" id="logo" aria-hidden="true"></span>
   <span><b id="company"></b><br><span class="small">Vendor setup form</span></span>
+  <button type="button" id="help-btn" class="helpbtn" hidden>What this means</button>
 </header>
+<dialog id="help" aria-labelledby="help-title"></dialog>
 <main>
   <div id="progress" class="progress"></div>
   <div id="errors" tabindex="-1"></div>
@@ -34,7 +36,13 @@
 /*@inline js/vendor.js*/
 </script>
 <script>
+/*@inline js/coi.js*/
+</script>
+<script>
 /*@inline form/form.js*/
+</script>
+<script>
+/*@inline form/help.js*/
 </script>
 </body>
 </html>

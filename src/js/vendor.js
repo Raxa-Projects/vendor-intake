@@ -59,12 +59,12 @@
     const s = {
       schemaVersion: '1.0', kind: 'vendor-intake/vendor', id: first.vendorId, name: first.vendorName,
       type: first.vendorType, email: first.vendorEmail || '', status: 'invited',
-      invitedAt: first.at, invitedBy: first.by, lastInviteAt: first.at, submissions: [], latest: null,
+      invitedAt: first.at, invitedBy: first.by, lastInviteAt: first.at, requirementsGroup: first.requirementsGroup || null, submissions: [], latest: null,
       bank: { flagged: false, callbacks: [], approved: null }, acknowledged: [], history: []
     };
     for (const e of ev) {
       if (EVENT_STATUS[e.type] && !e.keepStatus) s.status = EVENT_STATUS[e.type];
-      if (e.type === 'form-reissued') s.lastInviteAt = e.at;
+      if (e.type === 'form-reissued') { s.lastInviteAt = e.at; if (e.requirementsGroup) s.requirementsGroup = e.requirementsGroup; }
       if (e.type === 'submission-imported') {
         s.submissions.push({ at: e.at, file: e.file, checkCode: e.checkCode, received: e.received || null });
         s.latest = e.summary || null;

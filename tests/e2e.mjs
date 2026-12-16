@@ -186,6 +186,8 @@ try {
     assert.equal(await page.locator('#inv-type option[value=motor-carrier]').isDisabled(), true, 'locked types can not be invited');
     await page.click('#create-form');
     await page.locator('.banner.bad', { hasText: 'Enter the vendor name' }).waitFor();
+    assert.deepEqual(await page.locator('#inv-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-1', 'service-provider-tier-2'], 'only decided groups that ask for insurance');
+    await page.selectOption('#inv-group', 'service-provider-tier-2');
     await page.fill('#inv-name', 'Sample HVAC Co');
     await page.fill('#inv-email', 'office@samplehvac.example');
     await page.click('#create-form');
@@ -196,6 +198,8 @@ try {
     formHtml = form.bytes.toString('utf8');
     assert.ok(formHtml.includes('Sample HVAC Co') && formHtml.includes('Site safety rules'));
     assert.equal(formHtml.includes(passphrase), false, 'the passphrase is never in the form');
+    assert.ok(formHtml.includes('Sample Facilities Co, its officers and employees are additional insureds on general liability (ongoing and completed work) and auto liability'), 'sample certificate wording built from Tier 2');
+    assert.ok(formHtml.includes('$5M each occ.'), 'the edited umbrella target is on the sample');
     const t = await page.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       const n = []; for await (const [k] of (await root.getDirectoryHandle('1 New')).entries()) n.push(k);
@@ -203,6 +207,12 @@ try {
       return { n, i };
     });
     assert.deepEqual(t.n, ['V-0001 Sample HVAC Co']);
+    const group = await page.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const log = await (await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co')).getDirectoryHandle('log');
+      for await (const [, fh] of log.entries()) { const e = JSON.parse(await (await fh.getFile()).text()); if (e.type === 'invited') return e.requirementsGroup; }
+    });
+    assert.equal(group, 'service-provider-tier-2', 'the invite records which requirements the sample came from');
     assert.deepEqual(t.i, ['V-0001 Sample HVAC Co vendor form.html']);
   });
 
@@ -283,6 +293,60 @@ try {
       await f.click('#next').catch(() => {});
     }
     await ctx.close();
+  });
+
+  await step('vendor help on a phone: plain terms, the sample certificate and a download for the agent', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    const f = await ctx.newPage(); watch(f, 'vendor help');
+    await f.goto(url + 'form.html');
+    await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+    const box = await f.locator('#help-btn').boundingBox();
+    assert.ok(box.height >= 24 && box.width >= 24, 'help button is a 24px target');
+    await f.click('#help-btn');
+    await f.locator('dialog#help[open]').waitFor();
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'help-title', 'focus moves to the help heading');
+    await f.locator('#help h2', { hasText: 'Additional insured' }).waitFor();
+    await f.getByText('Adds Sample Facilities Co to your policy').waitFor();
+    await f.click('#help-sample');
+    await f.locator('#help-title', { hasText: 'Sample certificate' }).waitFor();
+    const coi = await f.locator('#help .coi').innerText();
+    assert.match(coi, /PROOF OF INSURANCE/);
+    assert.match(coi, /Sample Facilities Co, its officers and employees are additional insureds/);
+    assert.match(coi, /\$5M each occ\./);
+    assert.match(coi, /not an ACORD form/);
+    await f.getByText('Attach these with the certificate').waitFor();
+    await f.getByText('Usually sent back').waitFor();
+    const over = await f.evaluate(() => { const d = document.querySelector('#help'); return d.scrollWidth > d.clientWidth + 1; });
+    assert.equal(over, false, 'sample fits a phone without sideways scrolling');
+    const dl = await downloaded(f, () => f.click('#help-download'));
+    assert.equal(dl.name, 'Sample certificate for Sample Facilities Co.html');
+    const text = dl.bytes.toString('utf8');
+    assert.ok(text.includes('additional insureds') && text.includes('SAMPLE') && !/<script/i.test(text));
+    await f.keyboard.press('Escape');
+    await f.locator('dialog#help[open]').waitFor({ state: 'detached' });
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'help-btn', 'focus goes back to the help button');
+    await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+    await ctx.close();
+  });
+
+  await step('reviewer help: topics, search and a sample certificate preview from the accepted requirements', async () => {
+    await page.click('nav button[data-view=help]');
+    await page.locator('#help-topic', { hasText: 'Getting started' }).waitFor();
+    await page.fill('#help-search', 'subrogation');
+    await page.locator('#help-topic', { hasText: 'Insurance terms' }).waitFor();
+    assert.deepEqual(await page.locator('#terms-table tbody th').allTextContents(), ['Waiver of subrogation']);
+    await page.fill('#help-search', 'zzzz');
+    await page.locator('#help-none').waitFor();
+    await page.fill('#help-search', '');
+    await page.getByRole('button', { name: 'Sample certificate', exact: true }).click();
+    assert.deepEqual(await page.locator('#sample-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-1', 'service-provider-tier-2']);
+    await page.selectOption('#sample-group', 'service-provider-tier-2');
+    await page.locator('#sample-preview', { hasText: '$5M each occ.' }).waitFor();
+    await page.locator('#sample-preview', { hasText: 'Sample Facilities Co, its officers' }).waitFor();
+    const dl = await downloaded(page, () => page.click('#sample-download'));
+    assert.equal(dl.name, 'Sample certificate service-provider-tier-2.html');
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(over, false, 'help fits a laptop screen');
   });
 
   await step('save your spot: progress stays on the device, reopens on Welcome back, and Start over erases it', async () => {

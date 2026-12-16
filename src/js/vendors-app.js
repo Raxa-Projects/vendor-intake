@@ -5,7 +5,7 @@
 window.VIScreens = function (api) {
   'use strict';
   const { state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL } = api;
-  const R = window.VIRules, S = window.VIStore, V = window.VIVendor, Z = window.VIZip, SEAL = window.VISeal, X = window.VIXlsx;
+  const R = window.VIRules, S = window.VIStore, V = window.VIVendor, Z = window.VIZip, SEAL = window.VISeal, X = window.VIXlsx, C = window.VICoi;
   const FORM = JSON.parse(document.getElementById('form-template').textContent);
   const FORM_VERSION = (document.querySelector('meta[name=generator]') || {}).content || 'Vendor Intake';
 
@@ -179,6 +179,14 @@ window.VIScreens = function (api) {
     const open = s.vendorTypes.filter(t => R.inviteGate(state.req, t).open);
     const type = h('select', { id: 'inv-type' }, s.vendorTypes.map(t => h('option', { value: t, disabled: !open.includes(t) || null }, TYPE_LABEL[t] + (open.includes(t) ? '' : ' (requirements not decided)'))));
     if (open.length) type.value = open[0];
+    const group = h('select', { id: 'inv-group' });
+    const fillGroups = () => {
+      const live = groupsFor(type.value);
+      group.replaceChildren(...(live.length ? live.map(g => h('option', { value: g.id }, g.label)) : [h('option', { value: '' }, 'No insurance asked for this vendor type')]));
+      group.disabled = live.length < 2;
+    };
+    type.addEventListener('change', fillGroups);
+    fillGroups();
     const name = h('input', { type: 'text', id: 'inv-name', maxlength: '120' });
     const email = h('input', { type: 'email', id: 'inv-email', maxlength: '200' });
     const box = h('div');
@@ -194,6 +202,7 @@ window.VIScreens = function (api) {
       box,
       h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 'inv-type' }, 'Vendor type'), type),
+        h('div', { class: 'field' }, h('label', { for: 'inv-group' }, 'Insurance requirements (the vendor sees a sample certificate built from these)'), group),
         h('div', { class: 'field' }, h('label', { for: 'inv-name' }, 'Vendor name'), name),
         h('div', { class: 'field' }, h('label', { for: 'inv-email' }, 'Vendor email (for your records only; nothing is sent)'), email)),
       h('p', { class: 'small mute' }, state.agreements.agreements.length + ' agreement(s) go in the form. ', h('button', { class: 'linkish', onclick: () => show('agreements') }, 'Manage agreements')),
@@ -202,12 +211,19 @@ window.VIScreens = function (api) {
           if (!name.value.trim()) return err(box, 'Enter the vendor name.');
           if (email.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value)) return err(box, 'That email address does not look right.');
           if (!R.inviteGate(state.req, type.value).open) return err(box, 'Requirements for this vendor type are not decided yet.');
-          try { await createInvite(type.value, name.value.trim(), email.value.trim()); }
+          try { await createInvite(type.value, name.value.trim(), email.value.trim(), group.value || null); }
           catch (e) { err(box, e.message); }
         } }, 'Create vendor form'))));
   }
 
-  async function formConfig(id, vendorName, vendorType, formId) {
+  /* Decided requirement groups for a vendor type. Groups marked not required ask for no insurance. */
+  function groupsFor(vendorType) { return ((state.req && state.req.groups) || []).filter(g => g.vendorType === vendorType && C.live(g)); }
+  function pickGroup(vendorType, wanted) {
+    const live = groupsFor(vendorType);
+    return live.find(g => g.id === wanted) || live[0] || null;
+  }
+
+  async function formConfig(id, vendorName, vendorType, formId, groupId) {
     const agreements = [];
     for (const a of state.agreements.agreements) {
       const data = await S.readAgreementFile(state.root, a);
@@ -217,7 +233,8 @@ window.VIScreens = function (api) {
     }
     const c = state.settings.company;
     return { schemaVersion: '1.0', kind: 'vendor-intake/form-config', formId, formVersion: FORM_VERSION, createdAt: nowIso(),
-      vendorId: id, vendorName, vendorType, company: { name: c.name, contactEmail: c.contactEmail || '', contactPhone: c.contactPhone || '' }, agreements };
+      vendorId: id, vendorName, vendorType, company: { name: c.name, contactEmail: c.contactEmail || '', contactPhone: c.contactPhone || '' }, agreements,
+      insurance: C.sampleSpec(pickGroup(vendorType, groupId), c, { vendorName }) };
   }
   function formHtml(config) {
     const json = JSON.stringify(config).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -225,30 +242,32 @@ window.VIScreens = function (api) {
   }
   function newFormId(id) { const r = crypto.getRandomValues(new Uint8Array(4)); return id + '-' + Array.from(r, b => b.toString(16).padStart(2, '0')).join(''); }
 
-  async function writeForm(id, vendorName, vendorType) {
+  async function writeForm(id, vendorName, vendorType, groupId) {
     const formId = newFormId(id);
     const passphrase = SEAL.newPassphrase();
-    const html = formHtml(await formConfig(id, vendorName, vendorType, formId));
+    const group = pickGroup(vendorType, groupId);
+    const html = formHtml(await formConfig(id, vendorName, vendorType, formId, group ? group.id : null));
     const invites = await state.root.getDirectoryHandle('invites', { create: true });
     const file = await S.freeName(invites, V.safeName(id + ' ' + vendorName, 70) + ' vendor form.html');
     await S.writeBytes(invites, file, new TextEncoder().encode(html));
-    return { formId, passphrase, html, file };
+    return { formId, passphrase, html, file, requirementsGroup: group ? group.id : null };
   }
 
-  async function createInvite(type, vendorName, vendorEmail) {
+  async function createInvite(type, vendorName, vendorEmail, groupId) {
     const names = state.list.vendors.map(v => v.dirName);
     for await (const [n] of (await state.root.getDirectoryHandle('invites', { create: true })).entries()) names.push(n);
     const id = V.nextId(names);
-    const f = await writeForm(id, vendorName, type);
+    const f = await writeForm(id, vendorName, type, groupId);
     await S.createVendor(state.root, { type: 'invited', at: nowIso(), vendorId: id, vendorName, vendorType: type, vendorEmail, by: by(),
-      formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version });
+      formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version,
+      requirementsGroup: f.requirementsGroup });
     inviteDone(id, vendorName, f);
   }
 
   async function reissue(v) {
-    const f = await writeForm(v.id, v.summary.name, v.summary.type);
+    const f = await writeForm(v.id, v.summary.name, v.summary.type, v.summary.requirementsGroup);
     await S.writeEvent(v.handle, { type: 'form-reissued', at: nowIso(), vendorId: v.id, by: by(), formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase,
-      agreementsVersion: state.agreements.version });
+      agreementsVersion: state.agreements.version, requirementsGroup: f.requirementsGroup });
     await S.rebuildSummary(v.handle);
     inviteDone(v.id, v.summary.name, f, true);
   }
