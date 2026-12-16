@@ -32,7 +32,7 @@ flowchart LR
 | Insurance requirements | Sourced samples with a target and a minimum accepted. A vendor type stays locked for invites until each of its groups is accepted, edited or marked not required |
 | Agreements | Your own PDF or text documents, versioned. Changing one flags vendors who agreed to the old version (review fix 6) |
 | Invite | Makes one vendor form (`invites/V-0001 ... vendor form.html`) and a 12-character passphrase you give the vendor by phone. Post the form on your website or a share link |
-| Vendor form | Welcome, Business, Contacts, Tax (W-9), Payment, Agreements, Review and sign, Download. Phone first, WCAG 2.2 AA target (review fix 8). The tax ID is never autosaved and only the last 4 digits go in the file; saved progress clears after download (review fix 2) |
+| Vendor form | Welcome, Business, Contacts, Tax (W-9), Payment, Agreements, Review and sign, Download. Phone first, WCAG 2.2 AA target (review fix 8). The tax ID is never autosaved and only the last 4 digits go in the file; saved progress clears after download (review fix 2). Answers save on the device as the vendor types; coming back opens Welcome back with Continue or Start over |
 | Locked file | AES-256-GCM with a key from the passphrase (PBKDF2-SHA256, 600,000 rounds). Each file inside has a SHA-256 check code; the vendor and the reviewer see the same short code |
 | Import | Unlocks the file, checks every code, shows what changed since the last submission, saves the original file and the documents in the vendor folder |
 | Vendor folders | Every change is a new dated file in `log/` with the person's name. `vendor.json` is rebuilt from the log. Moving a folder copies it, checks every hash, then removes the original |

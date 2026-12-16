@@ -349,6 +349,27 @@ try {
     assert.equal(over, false, 'help fits a laptop screen');
   });
 
+  await step('save your spot: progress stays on the device, reopens on Welcome back, and Start over erases it', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const f = await ctx.newPage(); watch(f, 'save your spot');
+    await f.goto(url + 'form.html');
+    await f.click('#next');
+    await f.fill('#legalName', 'Sample Plumbing LLC');
+    await f.locator('#saved-note', { hasText: 'Saved on this device' }).waitFor();
+    await f.reload();
+    await f.locator('h1', { hasText: 'Welcome back, Sample HVAC Co' }).waitFor();
+    await f.locator('#resume', { hasText: 'step 2 of 8, Your business' }).waitFor();
+    assert.equal((await f.textContent('#next')).trim(), 'Continue where I left off');
+    await f.click('#next');
+    assert.equal(await f.inputValue('#legalName'), 'Sample Plumbing LLC');
+    await f.reload();
+    f.once('dialog', d => d.accept());
+    await f.click('#start-over');
+    await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+    assert.equal(await f.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('vi.form.')).length), 0, 'start over erases the saved answers');
+    await ctx.close();
+  });
+
   await step('import unlocks the file, matches every check code and saves to the vendor folder', async () => {
     await page.click('nav button[data-view=import]');
     await page.setInputFiles('#imp-file', { name: submission.name, mimeType: 'application/octet-stream', buffer: submission.bytes });
