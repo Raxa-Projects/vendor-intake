@@ -148,6 +148,114 @@
     return dates.length ? { date: dates[0], lines } : { date: null, lines };
   }
 
+  /* ---------- COI check: one certificate against one requirement group ----------
+     coi = {
+       checkedOn: 'YYYY-MM-DD',
+       policies: { <lineId>: { applies: true|false (if-applicable lines), carrier, amBest: {rating, size},
+                               expires: 'YYYY-MM-DD', limits: { <limitKey>: dollars } } },
+       conditions: { <conditionId>: true|false, 'notice-of-cancellation': days }
+     }
+     Returns per-line and per-condition results with plain-English reasons, and the worst of them. */
+  const SOON_DAYS = 30;
+  function dayNum(iso) { return Math.floor(Date.parse(String(iso).slice(0, 10) + 'T00:00:00Z') / 86400000); }
+  function hasPolicy(p) {
+    return !!p && (!!p.expires || !!p.carrier || Object.values(p.limits || {}).some(v => v != null && v !== ''));
+  }
+  function lineApplies(line, p) {
+    if (line.requirement === 'always') return true;
+    if (line.requirement === 'if-applicable') return p && typeof p.applies === 'boolean' ? p.applies : null;
+    return false;
+  }
+  function evaluateCoi(group, coi) {
+    const c = coi || {};
+    const today = dayNum(c.checkedOn || new Date().toISOString());
+    const pols = c.policies || {};
+    const amRule = (group.conditions || []).find(x => x.amBest && x.required);
+    const umbLine = (group.lines || []).find(l => l.id === 'umbrella');
+    const umbPol = pols.umbrella;
+    const umbLive = hasPolicy(umbPol) && umbPol.expires && dayNum(umbPol.expires) >= today;
+    const umbLimit = umbLive ? Number((umbPol.limits || {})['each-occurrence']) || 0 : 0;
+    const countsToward = umbLine ? umbLine.umbrellaCountsToward || [] : [];
+
+    const lines = (group.lines || []).map(line => {
+      const p = pols[line.id];
+      const applies = lineApplies(line, p);
+      const row = { id: line.id, label: line.label, requirement: line.requirement, applies, limits: [], reasons: [] };
+      if (applies === false) {
+        row.result = RESULT.NA;
+        row.reasons.push(line.requirement === 'not-required' ? 'Not required for this vendor type.' : 'Marked as not applying to this vendor.');
+        return row;
+      }
+      if (applies === null) {
+        row.result = RESULT.INFO;
+        row.reasons.push('Say whether this coverage applies to this vendor.');
+        return row;
+      }
+      if (!hasPolicy(p)) {
+        row.result = RESULT.INFO;
+        row.reasons.push('Not shown on the COI.');
+        return row;
+      }
+      const parts = [];
+      for (const lim of line.limits || []) {
+        const raw = (p.limits || {})[lim.key];
+        const value = raw == null || raw === '' ? null : Number(raw);
+        const filled = line.id === 'umbrella' ? value : withUmbrella(line.id, lim.key, value, umbLimit, countsToward);
+        const result = evaluateLimit(filled, lim);
+        row.limits.push({ key: lim.key, label: lim.label, value, filled, target: lim.target, minimum: lim.minimum, result });
+        parts.push(result);
+        if (result === RESULT.FAIL) row.reasons.push(`${lim.label}: ${money(filled)} is under the ${money(lim.minimum == null ? lim.target : lim.minimum)} minimum.`);
+        if (result === RESULT.BELOW) row.reasons.push(`${lim.label}: ${money(filled)} is under the ${money(lim.target)} target but meets the minimum. Needs a business decision.`);
+        if (result === RESULT.INFO) row.reasons.push(`${lim.label}: not shown on the COI.`);
+        if (filled != null && value != null && filled !== value && result !== RESULT.NA) row.reasons.push(`${lim.label}: counts the ${money(umbLimit)} umbrella on top of ${money(value)}.`);
+      }
+      if (!p.expires) { parts.push(RESULT.INFO); row.reasons.push('No expiration date entered.'); }
+      else {
+        const left = dayNum(p.expires) - today;
+        row.expires = p.expires;
+        if (left < 0) { parts.push(RESULT.FAIL); row.reasons.push(`Expired ${p.expires}.`); }
+        else if (left <= SOON_DAYS) row.reasons.push(`Expires in ${left} day${left === 1 ? '' : 's'} (${p.expires}). Ask for the renewal.`);
+      }
+      if (amRule) {
+        const am = evaluateAmBest(p.amBest, amRule.amBest);
+        row.amBest = am;
+        parts.push(am);
+        const floor = amRule.amBest.minimum || amRule.amBest.target;
+        if (am === RESULT.INFO) row.reasons.push('Carrier AM Best rating not entered.');
+        if (am === RESULT.FAIL) row.reasons.push(`Carrier rated ${p.amBest.rating} ${p.amBest.size}, under the ${floor.rating} ${floor.size} floor.`);
+        if (am === RESULT.BELOW) row.reasons.push(`Carrier rated ${p.amBest.rating} ${p.amBest.size}, under the ${amRule.amBest.target.rating} ${amRule.amBest.target.size} target. Needs a business decision.`);
+      }
+      row.result = parts.length ? worst(parts) : RESULT.PASS;
+      if (row.result === RESULT.NA) row.result = RESULT.PASS;
+      return row;
+    });
+
+    const liveIds = new Set(lines.filter(l => l.applies === true).map(l => l.id));
+    const answers = c.conditions || {};
+    const conditions = (group.conditions || []).filter(x => !x.amBest).map(cond => {
+      const row = { id: cond.id, label: cond.label, required: !!cond.required };
+      const on = (cond.appliesTo || []).filter(id => liveIds.has(id));
+      if (!cond.required) { row.result = RESULT.NA; row.reason = 'Not required.'; return row; }
+      if (cond.appliesTo && !on.length) { row.result = RESULT.NA; row.reason = 'None of the lines it covers apply.'; return row; }
+      row.appliesTo = on;
+      const a = answers[cond.id];
+      if (cond.noticeDays != null) {
+        if (a == null || a === '' || Number.isNaN(Number(a))) { row.result = RESULT.INFO; row.reason = `Enter the notice days. Required: ${cond.noticeDays}.`; }
+        else if (Number(a) >= cond.noticeDays) { row.result = RESULT.PASS; row.reason = `${Number(a)} days. Required: ${cond.noticeDays}.`; }
+        else { row.result = RESULT.FAIL; row.reason = `${Number(a)} days is under the ${cond.noticeDays} required.`; }
+        return row;
+      }
+      if (a === true) { row.result = RESULT.PASS; row.reason = 'Shown.'; }
+      else if (a === false) { row.result = RESULT.FAIL; row.reason = 'Required but not shown on the COI or an endorsement.'; }
+      else { row.result = RESULT.INFO; row.reason = 'Check the COI or endorsement and answer yes or no.'; }
+      return row;
+    });
+
+    const overall = worst(lines.map(l => l.result).concat(conditions.map(x => x.result)));
+    return { overall: overall === RESULT.NA ? RESULT.INFO : overall, lines, conditions };
+  }
+  const RESULT_LABEL = { pass: 'Meets', 'below-target': 'Below target', fail: 'Does not meet', 'needs-info': 'Needs info', 'n-a': 'N/A' };
+
   function money(v) {
     if (v == null || v === '') return '';
     const n = Number(v);
@@ -169,6 +277,6 @@
   return {
     RESULT, evaluateLimit, withUmbrella, worst, amBestAtLeast, evaluateAmBest,
     band, BAND_LABEL, scoreTotal, prefillAllowed, checkVersion, inviteGate, nextVersion,
-    renewalDate, money, parseMoney
+    renewalDate, money, parseMoney, evaluateCoi, RESULT_LABEL, SOON_DAYS
   };
 });

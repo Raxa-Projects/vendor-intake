@@ -26,7 +26,8 @@
         "review-started",
         "status-fixed",
         "bank-callback-logged",
-        "bank-change-approved"
+        "bank-change-approved",
+        "coi-checked"
       ]
     },
     "at": {
@@ -106,6 +107,94 @@
         "properties": {
           "numberSource": {
             "const": "on-file"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "coi-checked"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "groupId",
+          "requirementsVersion",
+          "coi",
+          "result",
+          "nameMatch",
+          "by"
+        ],
+        "properties": {
+          "groupId": {
+            "type": "string"
+          },
+          "requirementsVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "coi": {
+            "type": "object",
+            "required": [
+              "insuredName",
+              "checkedOn",
+              "policies"
+            ],
+            "properties": {
+              "insuredName": {
+                "type": "string"
+              },
+              "checkedOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "policies": {
+                "type": "object"
+              },
+              "conditions": {
+                "type": "object"
+              }
+            }
+          },
+          "result": {
+            "type": "object",
+            "required": [
+              "overall",
+              "lines",
+              "conditions"
+            ],
+            "properties": {
+              "overall": {
+                "enum": [
+                  "pass",
+                  "below-target",
+                  "fail",
+                  "needs-info"
+                ]
+              }
+            }
+          },
+          "nameMatch": {
+            "type": "object",
+            "required": [
+              "result",
+              "ok"
+            ],
+            "properties": {
+              "result": {
+                "enum": [
+                  "match",
+                  "dba",
+                  "entity",
+                  "mismatch",
+                  "missing",
+                  "no-w9"
+                ]
+              }
+            }
           }
         }
       }

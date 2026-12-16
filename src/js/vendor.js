@@ -60,7 +60,7 @@
       schemaVersion: '1.0', kind: 'vendor-intake/vendor', id: first.vendorId, name: first.vendorName,
       type: first.vendorType, email: first.vendorEmail || '', status: 'invited',
       invitedAt: first.at, invitedBy: first.by, lastInviteAt: first.at, submissions: [], latest: null,
-      bank: { flagged: false, callbacks: [], approved: null }, acknowledged: [], history: []
+      bank: { flagged: false, callbacks: [], approved: null }, coi: null, acknowledged: [], history: []
     };
     for (const e of ev) {
       if (EVENT_STATUS[e.type] && !e.keepStatus) s.status = EVENT_STATUS[e.type];
@@ -73,6 +73,8 @@
       }
       if (e.type === 'bank-callback-logged') s.bank.callbacks.push({ at: e.at, by: e.by, number: e.number, numberSource: e.numberSource, outcome: e.outcome });
       if (e.type === 'bank-change-approved') s.bank.approved = { at: e.at, by: e.by };
+      if (e.type === 'coi-checked') s.coi = { at: e.at, by: e.by, groupId: e.groupId, requirementsVersion: e.requirementsVersion,
+        insuredName: e.coi && e.coi.insuredName, overall: e.result && e.result.overall, nameMatch: e.nameMatch && e.nameMatch.result };
       s.history.push({ at: e.at, type: e.type, by: e.by ? e.by.name : '', text: e.text || describe(e) });
     }
     s.updatedAt = ev[ev.length - 1].at;
@@ -87,6 +89,9 @@
       case 'status-fixed': return 'Folder fixed: moved from ' + e.from + ' to ' + e.to + '.';
       case 'bank-callback-logged': return 'Bank change callback on ' + e.number + ' (' + e.numberSource + '): ' + e.outcome + '.';
       case 'bank-change-approved': return 'Bank change approved by a second person.';
+      case 'coi-checked': return 'COI checked against ' + (e.groupLabel || e.groupId) + ' (requirements version ' + e.requirementsVersion + '): ' +
+        ({ pass: 'meets requirements', 'below-target': 'below target, needs a business decision', fail: 'does not meet requirements', 'needs-info': 'needs info' }[e.result && e.result.overall] || 'checked') +
+        '.' + (e.nameMatch && !e.nameMatch.ok ? ' Named insured doesn\'t match the W-9.' : '');
       default: return e.type;
     }
   }
@@ -257,6 +262,32 @@
     return { ok: true };
   }
 
+  /* ---------- COI named insured vs the W-9 legal name and DBA ----------
+     Spelling and punctuation don't count. The entity type does: Bluegate Freight LLC and
+     Bluegate Freight Inc are two different companies on paper. */
+  const SUFFIX = { company: 'co', co: 'co', corporation: 'corp', corp: 'corp', incorporated: 'inc', inc: 'inc',
+    limited: 'ltd', ltd: 'ltd', llc: 'llc', llp: 'llp', lp: 'lp', pllc: 'pllc', pc: 'pc', pa: 'pa' };
+  function nameParts(text) {
+    let t = String(text || '').normalize('NFKC').toLowerCase().replace(/&/g, ' and ')
+      .replace(/\b(l)\.?\s?(l)\.?\s?(c)\.?(?=\s|$|,)/g, 'llc').replace(/[.,'’"()]/g, ' ').replace(/[^a-z0-9 ]+/g, ' ')
+      .replace(/\s+/g, ' ').trim().replace(/^the /, '');
+    const words = t ? t.split(' ') : [];
+    const suffix = [];
+    while (words.length > 1 && SUFFIX[words[words.length - 1]]) suffix.unshift(SUFFIX[words.pop()]);
+    return { base: words.join(' '), suffix: suffix.join(' ') };
+  }
+  function nameMatch(insured, legalName, dba) {
+    if (!String(insured || '').trim()) return { result: 'missing', ok: false, text: 'Enter the named insured from the COI.' };
+    if (!String(legalName || '').trim()) return { result: 'no-w9', ok: false, text: 'No W-9 legal name on file yet, so the named insured can\'t be compared.' };
+    const i = nameParts(insured), l = nameParts(legalName), d = dba ? nameParts(dba) : null;
+    if (i.base === l.base && i.suffix === l.suffix) return { result: 'match', ok: true, text: 'Named insured matches the W-9 legal name.' };
+    if (d && d.base && i.base === d.base && (!d.suffix || i.suffix === d.suffix))
+      return { result: 'dba', ok: false, text: 'Named insured matches the DBA, not the W-9 legal name. Ask for a COI that names ' + legalName + ', or confirm the DBA is on the policy.' };
+    if (i.base === l.base)
+      return { result: 'entity', ok: false, text: 'Same name, different company type: the COI says ' + insured + ', the W-9 says ' + legalName + '. On paper those are two companies. Ask which one you\'re hiring.' };
+    return { result: 'mismatch', ok: false, text: 'Named insured (' + insured + ') doesn\'t match the W-9 legal name (' + legalName + ')' + (dba ? ' or DBA (' + dba + ')' : '') + '. This policy may cover a different company.' };
+  }
+
   /* ---------- agreements changed since the vendor agreed (review fix 6) ---------- */
   function agreementsToReack(acknowledged, current) {
     const ack = new Map((acknowledged || []).map(a => [a.id, a]));
@@ -302,7 +333,7 @@
   return {
     TYPE_LABEL, STATUS_LABEL, STATUS_FOLDER, STATUS_CHIP, folderFor, EVENT_STATUS, formatId, parseId, nextId, safeName, vendorFolderName, stamp,
     sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, ENTITY, contactRoles, checkStep, phoneOk,
-    submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, agreementsToReack, LOCK_MINUTES, lockState,
+    submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, nameParts, nameMatch, agreementsToReack, LOCK_MINUTES, lockState,
     isConflictCopy, REGISTER_HEAD, registerRows
   };
 });

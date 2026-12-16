@@ -1,7 +1,8 @@
 /* Vendor Intake reviewer app, build step 2 slice 2: vendor screens.
    Home (four folders), Invite, Import, vendor file, agreements, register, demo vendors.
    app.js calls window.VIScreens(api) once and routes to the screens returned here.
-   No renewal or certificate tracking here: that waits on review fix 10. */
+   COI check: one certificate against the vendor type's requirements, and the named insured against the W-9.
+   No renewal tracking or register coverage columns yet: that waits on review fix 10. */
 window.VIScreens = function (api) {
   'use strict';
   const { state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL } = api;
@@ -445,6 +446,7 @@ window.VIScreens = function (api) {
             ['Payment', l.paymentMethod + (l.bankLast4 ? ', ' + l.bankName + ' ending ' + l.bankLast4 : '')],
             ['Signed', l.signedBy + ', ' + fmtDate(l.signedAt)]].filter(r => r[1]).map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))
           : h('p', { class: 'mute' }, 'No submission yet. Invited ' + short(s.invitedAt) + ' by ' + s.invitedBy.name + '.')),
+      coiCard(v, readOnly),
       bankCard(v, readOnly),
       reack.length ? h('div', { class: 'banner warn', id: 'reack' }, h('b', {}, 'Agreement changed since this vendor agreed. '),
         reack.map(r => r.name + ' (agreed v' + r.agreed + ', now v' + r.current + ')').join('; '), '. Ask them to agree again at their next requalification.') : null,
@@ -492,6 +494,159 @@ window.VIScreens = function (api) {
         } }, 'Approve bank change')));
     }
     return h('div', { class: 'card', id: 'bank-card' }, parts);
+  }
+
+  /* ---------- COI check: limits and conditions against the vendor type's requirements, and the named insured against the W-9 ---------- */
+  const RESULT_CHIP = { pass: 'ok', 'below-target': 'warn', fail: 'bad', 'needs-info': 'warn', 'n-a': '' };
+  const AM_RATINGS = ['A++', 'A+', 'A', 'A-', 'B++', 'B+', 'B', 'B-'];
+  const AM_SIZES = ['XV', 'XIV', 'XIII', 'XII', 'XI', 'X', 'IX', 'VIII', 'VII', 'VI', 'V', 'IV', 'III', 'II', 'I'];
+  function resultChip(r) { return chip(R.RESULT_LABEL[r] || r, RESULT_CHIP[r]); }
+  function today() { return new Date().toISOString().slice(0, 10); }
+
+  function coiResults(result, nm) {
+    const rows = [];
+    for (const l of result.lines) {
+      if (l.result === 'n-a') continue;
+      rows.push(h('tr', {}, h('td', {}, l.label), h('td', {}, resultChip(l.result)), h('td', { class: 'small' }, l.reasons.join(' ') || 'Meets every limit.')));
+    }
+    for (const c of result.conditions) {
+      if (c.result === 'n-a') continue;
+      rows.push(h('tr', {}, h('td', {}, c.label), h('td', {}, resultChip(c.result)), h('td', { class: 'small' }, c.reason)));
+    }
+    return [
+      nm ? h('div', { class: 'banner ' + (nm.ok ? 'ok' : nm.result === 'dba' ? 'warn' : nm.result === 'missing' || nm.result === 'no-w9' ? 'info' : 'bad'), id: 'coi-name' }, nm.text) : null,
+      h('table', { id: 'coi-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Requirement'), h('th', {}, 'Result'), h('th', {}, 'Why'))), h('tbody', {}, rows))];
+  }
+
+  function coiCard(v, readOnly) {
+    const s = v.summary, l = s.latest || {};
+    const groups = state.req.groups.filter(g => g.vendorType === s.type);
+    if (!groups.length) return null;
+    const last = v.events.filter(e => e.type === 'coi-checked').pop();
+    const body = h('div');
+    const head = h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Insurance (COI)'),
+      last ? resultChip(last.result.overall) : chip('Not checked'));
+    const parts = [head];
+    if (last) parts.push(h('p', { class: 'small mute' }, 'Checked ' + fmtDate(last.at) + ' by ' + last.by.name + ' against ' + (last.groupLabel || last.groupId) +
+      ', requirements version ' + last.requirementsVersion + '. Named insured: ' + last.coi.insuredName + '.'), coiResults(last.result, last.nameMatch));
+    else parts.push(h('p', { class: 'small mute' }, 'Enter what the certificate shows. Each line is checked against the requirements for this vendor type, and the named insured against the W-9.'));
+    if (!readOnly) parts.push(h('button', { class: 'btn' + (last ? '' : ' pri'), id: 'coi-open', onclick: () => coiForm(v, groups, last, body) }, last ? 'Check a new COI' : 'Check a COI'));
+    parts.push(body);
+    return h('div', { class: 'card', id: 'coi-card' }, parts);
+  }
+
+  function coiForm(v, groups, last, box) {
+    const s = v.summary, l = s.latest || {};
+    const prev = last ? last.coi : null;
+    const insured = h('input', { type: 'text', id: 'coi-insured', value: prev ? prev.insuredName : '', placeholder: 'Exactly as printed under INSURED' });
+    const checkedOn = h('input', { type: 'date', id: 'coi-date', value: today() });
+    const pick = h('select', { id: 'coi-group' }, groups.map(g => h('option', { value: g.id, selected: (last ? last.groupId === g.id : false) || null }, g.label)));
+    const lineBox = h('div'), live = h('div', { id: 'coi-live' }), msg = h('div');
+    let inputs = null;
+
+    function buildLines() {
+      const g = groups.find(x => x.id === pick.value);
+      const old = prev && last.groupId === g.id ? prev : null;
+      inputs = { policies: {}, conditions: {} };
+      const blocks = [];
+      for (const line of g.lines) {
+        if (line.requirement === 'not-required' && line.id !== 'umbrella') continue;
+        const o = (old && old.policies[line.id]) || {};
+        const p = inputs.policies[line.id] = { limits: {} };
+        const kids = [];
+        if (line.requirement === 'if-applicable' || line.id === 'umbrella') {
+          p.applies = h('select', { id: 'coi-applies-' + line.id },
+            h('option', { value: '' }, line.id === 'umbrella' ? 'Is there an umbrella?' : 'Does this apply to this vendor?'),
+            h('option', { value: 'yes', selected: o.applies === true || null }, line.id === 'umbrella' ? 'Yes, on the COI' : 'Yes, it applies'),
+            h('option', { value: 'no', selected: o.applies === false || null }, line.id === 'umbrella' ? 'No umbrella' : 'No, it doesn\'t apply'));
+          kids.push(h('div', { class: 'field' }, h('label', { for: 'coi-applies-' + line.id }, line.id === 'umbrella' ? 'Umbrella' : 'Applies?'), p.applies));
+        }
+        const details = h('div', { class: 'coi-details' });
+        p.carrier = h('input', { type: 'text', id: 'coi-carrier-' + line.id, value: o.carrier || '' });
+        p.rating = h('select', { id: 'coi-rating-' + line.id }, h('option', { value: '' }, 'Rating'), AM_RATINGS.map(r => h('option', { value: r, selected: (o.amBest && o.amBest.rating === r) || null }, r)));
+        p.size = h('select', { id: 'coi-size-' + line.id }, h('option', { value: '' }, 'Size'), AM_SIZES.map(r => h('option', { value: r, selected: (o.amBest && o.amBest.size === r) || null }, r)));
+        p.expires = h('input', { type: 'date', id: 'coi-exp-' + line.id, value: o.expires || '' });
+        details.append(h('div', { class: 'grid2' },
+          h('div', { class: 'field' }, h('label', { for: 'coi-carrier-' + line.id }, 'Carrier'), p.carrier),
+          h('div', { class: 'field' }, h('label', { for: 'coi-rating-' + line.id }, 'AM Best rating and size'), h('div', { class: 'row' }, p.rating, p.size)),
+          h('div', { class: 'field' }, h('label', { for: 'coi-exp-' + line.id }, 'Policy expires'), p.expires)));
+        const lims = [];
+        for (const lim of line.limits) {
+          const id = 'coi-lim-' + line.id + '-' + lim.key;
+          const val = o.limits && o.limits[lim.key] != null ? R.money(o.limits[lim.key]) : '';
+          const inp = p.limits[lim.key] = h('input', { type: 'text', class: 'money', id, inputmode: 'decimal', value: val });
+          inp.addEventListener('change', () => { const n = R.parseMoney(inp.value); inp.classList.toggle('bad', Number.isNaN(n)); if (n != null && !Number.isNaN(n)) inp.value = R.money(n); });
+          lims.push(h('div', { class: 'field' }, h('label', { for: id }, lim.label + (lim.target != null ? ' (required ' + R.money(lim.target) + ')' : '')), inp));
+        }
+        details.append(h('div', { class: 'grid2' }, lims));
+        kids.push(details);
+        const fs = h('fieldset', { class: 'coi-line' + (o.applies === false ? ' off' : '') }, h('legend', {}, line.label + (line.requirement === 'always' ? '' : line.requirement === 'if-applicable' ? ' (if it applies)' : ' (optional)')), kids);
+        if (p.applies) p.applies.addEventListener('change', () => fs.classList.toggle('off', p.applies.value === 'no'));
+        blocks.push(fs);
+      }
+      const conds = [];
+      for (const c of g.conditions || []) {
+        if (c.amBest || !c.required) continue;
+        const was = old && old.conditions ? old.conditions[c.id] : undefined;
+        const id = 'coi-cond-' + c.id;
+        if (c.noticeDays != null) inputs.conditions[c.id] = h('input', { type: 'number', min: 0, id, value: was == null ? '' : String(was), placeholder: 'days' });
+        else inputs.conditions[c.id] = h('select', { id }, h('option', { value: '' }, 'Pick one'),
+          h('option', { value: 'yes', selected: was === true || null }, 'Yes, shown'), h('option', { value: 'no', selected: was === false || null }, 'No, not shown'));
+        conds.push(h('div', { class: 'field' }, h('label', { for: id }, c.label + (c.noticeDays != null ? ' (days, required ' + c.noticeDays + ')' : '')), inputs.conditions[c.id]));
+      }
+      lineBox.replaceChildren(...blocks, h('h3', {}, 'Endorsements and conditions'), h('div', { class: 'grid2' }, conds));
+      update();
+    }
+
+    function read() {
+      const g = groups.find(x => x.id === pick.value);
+      const coi = { insuredName: insured.value.trim(), checkedOn: checkedOn.value || today(), policies: {}, conditions: {} };
+      for (const [id, p] of Object.entries(inputs.policies)) {
+        const out = { limits: {} };
+        if (p.applies) { if (p.applies.value === 'yes') out.applies = true; if (p.applies.value === 'no') out.applies = false; }
+        if (p.carrier.value.trim()) out.carrier = p.carrier.value.trim();
+        if (p.rating.value || p.size.value) out.amBest = { rating: p.rating.value, size: p.size.value };
+        if (p.expires.value) out.expires = p.expires.value;
+        for (const [k, inp] of Object.entries(p.limits)) { const n = R.parseMoney(inp.value); if (n != null && !Number.isNaN(n)) out.limits[k] = n; }
+        if (id === 'umbrella' && out.applies === false) { out.limits = {}; delete out.expires; }
+        coi.policies[id] = out;
+      }
+      for (const [id, inp] of Object.entries(inputs.conditions)) {
+        if (inp.type === 'number') { if (inp.value !== '') coi.conditions[id] = Number(inp.value); }
+        else if (inp.value) coi.conditions[id] = inp.value === 'yes';
+      }
+      return { g, coi };
+    }
+
+    function update() {
+      const { g, coi } = read();
+      const result = R.evaluateCoi(g, coi);
+      const nm = V.nameMatch(coi.insuredName, l.legalName, l.dba);
+      live.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Result so far'), resultChip(result.overall)), ...coiResults(result, nm).filter(Boolean));
+      return { g, coi, result, nm };
+    }
+
+    const save = h('button', { class: 'btn pri', id: 'coi-save', onclick: async () => {
+      const nn = needName(); if (nn) return msg.replaceChildren(nn);
+      const { g, coi, result, nm } = update();
+      if (!coi.insuredName) return err(msg, 'Enter the named insured from the COI.');
+      await S.writeEvent(v.handle, { type: 'coi-checked', at: nowIso(), vendorId: v.id, by: by(), groupId: g.id, groupLabel: g.label,
+        requirementsVersion: state.req.version || 0, coi, result, nameMatch: { result: nm.result, ok: nm.ok, text: nm.text, legalName: l.legalName || '', dba: l.dba || '' } });
+      state.msg = [result.overall === 'pass' && nm.ok ? 'ok' : 'warn', 'COI check saved: ' + R.RESULT_LABEL[result.overall].toLowerCase() + (nm.ok ? '.' : '. Named insured doesn\'t match the W-9.')];
+      openVendor(v.id);
+    } }, 'Save COI check');
+
+    box.addEventListener('input', update);
+    box.addEventListener('change', update);
+    pick.addEventListener('change', buildLines);
+    box.replaceChildren(h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 'coi-insured' }, 'Named insured on the COI'), insured),
+        h('div', { class: 'field' }, h('label', { for: 'coi-group' }, 'Requirements to check against'), pick),
+        h('div', { class: 'field' }, h('label', { for: 'coi-date' }, 'Checked on'), checkedOn)),
+      h('p', { class: 'small mute' }, 'W-9 legal name: ' + (l.legalName || 'none on file yet') + (l.dba ? '. DBA: ' + l.dba : '') +
+        '. A COI has no tax ID box, so the check compares names. The full tax ID stays on the W-9.'),
+      lineBox, live, msg, h('div', { class: 'row' }, save));
+    buildLines();
   }
 
   /* Numbers from earlier records only: the invite, earlier submissions. Never the newest submission. */
@@ -631,6 +786,21 @@ window.VIScreens = function (api) {
     v = await findVendor('V-0003');
     await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(4), vendorId: 'V-0003', by: who, file: '', jsonFile: '', checkCode: '2222 2222 2222 2222', filesMatched: 2, received: daysAgo(4).slice(0, 10), summary: sub('Bluegate Freight LLC', 'Sample Bank', '1200', '(555) 010-0150') });
     await S.writeEvent(v.handle, { type: 'review-started', at: daysAgo(2), vendorId: 'V-0003', by: who });
+    /* A made-up COI with a cargo limit under the minimum and a named insured that's a different company type than the W-9. */
+    const mc = state.req.groups.find(g => g.id === 'motor-carrier');
+    if (mc) {
+      const yr = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10), am = { rating: 'A', size: 'VIII' };
+      const coi = { insuredName: 'Bluegate Freight Inc', checkedOn: daysAgo(1).slice(0, 10), policies: {
+        auto: { carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'combined-single-limit': 1000000 } },
+        cgl: { carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'each-occurrence': 1000000, 'general-aggregate': 2000000, 'products-completed-ops-aggregate': 2000000 } },
+        'wc-el': { carrier: 'Sample Comp Co', amBest: am, expires: yr, limits: { 'el-each-accident': 1000000, 'el-disease-each-employee': 1000000, 'el-disease-policy-limit': 1000000 } },
+        cargo: { carrier: 'Sample Cargo Co', amBest: am, expires: yr, limits: { 'cargo-per-load': 50000 } },
+        pollution: { applies: false }, umbrella: { applies: false, limits: {} } },
+        conditions: Object.fromEntries((mc.conditions || []).filter(c => c.required && !c.amBest).map(c => [c.id, c.noticeDays != null ? c.noticeDays : true])) };
+      const nm = V.nameMatch(coi.insuredName, 'Bluegate Freight LLC', '');
+      await S.writeEvent(v.handle, { type: 'coi-checked', at: daysAgo(1), vendorId: 'V-0003', by: who, groupId: mc.id, groupLabel: mc.label, requirementsVersion: state.req.version || 0,
+        coi, result: R.evaluateCoi(mc, coi), nameMatch: { result: nm.result, ok: nm.ok, text: nm.text, legalName: 'Bluegate Freight LLC', dba: '' } });
+    }
     await settle(await findVendor('V-0003'));
     await make('V-0004', 'Ridgeline Brokerage', 'broker-forwarder', 2);
     state.msg = ['ok', 'Added four made-up vendors.'];
