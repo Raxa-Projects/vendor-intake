@@ -32,6 +32,7 @@ p{margin:0 0 12px}
 .progress .lbl{font-size:14px;color:var(--mute)}
 .bar{height:8px;background:#dfe4e9;border-radius:4px;overflow:hidden;margin-top:4px}
 .bar span{display:block;height:100%;background:var(--brand)}
+.saved{display:block;margin-top:4px;min-height:1.2em}
 .field{margin-bottom:16px}
 .field>label,.lbl{display:block;font-weight:600;margin-bottom:4px}
 .hint{display:block;font-size:14px;color:var(--mute);margin:-2px 0 6px}
@@ -619,8 +620,11 @@ main a{display:inline-block;min-height:24px;line-height:24px}
   const ctxFiles = {};          // attachments live in memory only
   let tin = '';                 // never stored
   let built = null;             // last download, for the check code
+  let storageOk = true;         // false in private mode or when storage is full
   let F = load();
-  let idx = Math.min(F._step || 0, steps.length - 1);
+  /* Saved progress opens on Welcome with a Continue button, never straight into a step. */
+  let resume = F._step > 0 ? { step: Math.min(F._step, steps.length - 2), at: F._savedAt || '' } : null;
+  let idx = 0;
 
   document.getElementById('company').textContent = CFG.company.name;
   document.getElementById('logo').textContent = initials(CFG.company.name);
@@ -657,10 +661,24 @@ main a{display:inline-block;min-height:24px;line-height:24px}
     return blank();
   }
   function save() {
-    try { const copy = Object.assign({}, F, { _step: idx }); delete copy.tin; localStorage.setItem(KEY, JSON.stringify(copy)); }
-    catch (e) { /* private mode: progress is not saved, the form still works */ }
+    F._savedAt = new Date().toISOString();
+    try {
+      const copy = Object.assign({}, F, { _step: idx }); delete copy.tin;
+      localStorage.setItem(KEY, JSON.stringify(copy));
+      storageOk = true;
+    } catch (e) { storageOk = false; /* private mode or full: progress is not saved, the form still works */ }
+    showSaved();
   }
   function clearSaved() { try { localStorage.removeItem(KEY); } catch (e) { /* nothing saved */ } }
+  function clock(iso) { return iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
+  /* A quiet line under the progress bar, so people know their spot is kept. */
+  function showSaved() {
+    const el = document.getElementById('saved-note');
+    if (!el) return;
+    el.textContent = idx === 0 ? '' : storageOk
+      ? 'Saved on this device at ' + clock(F._savedAt).replace(/^.*?, /, '') + '. Tax ID and attachments are not saved.'
+      : 'This browser is not saving your progress. Use Save a copy to finish later.';
+  }
 
   function ctx() { return { vendorType: CFG.vendorType, tin, files: ctxFiles, agreements: CFG.agreements }; }
 
@@ -723,6 +741,18 @@ main a{display:inline-block;min-height:24px;line-height:24px}
       const need = ['Signed W-9 (PDF or photo). Foreign vendors: W-8BEN-E.', 'Your bank name and the last 4 digits of the account. Never the full number.',
         'Names and phone numbers for your contacts'];
       if (CFG.agreements.length) need.push('Time to read ' + CFG.agreements.length + ' agreement' + (CFG.agreements.length > 1 ? 's' : ''));
+      if (resume) return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Welcome back, ' + CFG.vendorName),
+        h('div', { class: 'banner info', id: 'resume' }, h('p', {}, h('b', {}, 'Your answers are saved on this device.')),
+          h('p', { style: 'margin:0' }, 'You stopped at step ' + (resume.step + 1) + ' of ' + steps.length + ', ' + V.STEP_LABEL[steps[resume.step]] + '.' + (resume.at ? ' Last saved ' + clock(resume.at) + '.' : ''))),
+        h('div', { class: 'banner warn' }, 'Two things are never saved, to keep them off shared devices: your tax ID number and your attached files. You add them again before you download.'),
+        h('button', { class: 'btn', type: 'button', id: 'start-over', onclick: () => {
+          if (!window.confirm('Erase your saved answers on this device and start over?')) return;
+          clearSaved(); F = blank(); resume = null; render();
+        } }, 'Start over and erase my answers'),
+        h('p', { class: 'small mute' }, 'Switching devices? Use Save a copy at the bottom of any step. It downloads a small file you can open on another computer. It never holds your tax ID.'),
+        h('p', { class: 'small mute' }, 'Saved answers erase themselves after you download the finished file.')
+      ];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Welcome, ' + CFG.vendorName),
         h('p', {}, CFG.company.name + ' asked you to fill in this vendor setup form. It takes about 15 minutes.'),
@@ -875,7 +905,7 @@ main a{display:inline-block;min-height:24px;line-height:24px}
       try {
         const data = JSON.parse(await f.text());
         if (data.kind !== 'vendor-intake/form-progress' || data.formId !== CFG.formId) throw new Error('That copy is from a different form.');
-        F = Object.assign(blank(), data.form); delete F.tin; save(); idx = 1; render();
+        F = Object.assign(blank(), data.form); delete F.tin; resume = null; idx = 1; save(); render();
       } catch (e) { msg.textContent = e.message; }
     });
     return h('details', {}, h('summary', {}, 'Continue from a saved copy'),
@@ -979,13 +1009,16 @@ main a{display:inline-block;min-height:24px;line-height:24px}
     document.getElementById('progress').replaceChildren(
       h('span', { class: 'lbl' }, 'Step ' + (idx + 1) + ' of ' + steps.length + ': ' + V.STEP_LABEL[step]),
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Form progress', 'aria-valuemin': '1', 'aria-valuemax': String(steps.length), 'aria-valuenow': String(idx + 1) },
-        h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })));
+        h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })),
+      h('span', { class: 'small mute saved', id: 'saved-note' }));
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
     const nav = document.getElementById('nav');
     nav.replaceChildren(
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
       idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : null,
-      idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+      idx === 0 && resume ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: () => { const to = resume.step; resume = null; go(to); } }, 'Continue where I left off')
+        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+    showSaved();
     /* Focus moves to the heading only when the step changes, not when a choice redraws the step. */
     const title = document.getElementById('step-title');
     if (title && render.lastIdx != null && render.lastIdx !== idx) title.focus();

@@ -22,6 +22,7 @@ p{margin:0 0 12px}
 .progress .lbl{font-size:14px;color:var(--mute)}
 .bar{height:8px;background:#dfe4e9;border-radius:4px;overflow:hidden;margin-top:4px}
 .bar span{display:block;height:100%;background:var(--brand)}
+.saved{display:block;margin-top:4px;min-height:1.2em}
 .field{margin-bottom:16px}
 .field>label,.lbl{display:block;font-weight:600;margin-bottom:4px}
 .hint{display:block;font-size:14px;color:var(--mute);margin:-2px 0 6px}
