@@ -4,27 +4,73 @@
   "title": "Vendor Intake settings",
   "description": "settings.json at the top of the records folder. One file, shared by everyone who opens the folder.",
   "type": "object",
-  "required": ["schemaVersion", "kind", "createdAt", "company", "vendorTypes", "fmcsaLookups", "trackAllPolicies", "approvals"],
+  "required": [
+    "schemaVersion",
+    "kind",
+    "createdAt",
+    "company",
+    "vendorTypes",
+    "fmcsaLookups",
+    "trackAllPolicies",
+    "approvals"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "const": "1.0" },
-    "kind": { "const": "vendor-intake/settings" },
-    "createdAt": { "type": "string", "format": "date-time" },
-    "updatedAt": { "type": "string", "format": "date-time" },
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "vendor-intake/settings"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
     "company": {
       "type": "object",
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
-        "state": { "type": "string", "pattern": "^[A-Z]{2}$", "description": "Home state, two letters." },
-        "contactEmail": { "type": "string", "maxLength": 200 }
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "state": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$",
+          "description": "Home state, two letters."
+        },
+        "contactEmail": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Shown on vendor forms: where vendors email their locked file."
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Shown on vendor forms: the number vendors call for the passphrase."
+        }
       }
     },
     "vendorTypes": {
       "description": "Vendor types this company screens. Types left out are hidden.",
-      "type": "array", "minItems": 1, "uniqueItems": true,
-      "items": { "enum": ["service-provider", "motor-carrier", "broker-forwarder"] }
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "service-provider",
+          "motor-carrier",
+          "broker-forwarder"
+        ]
+      }
     },
     "fmcsaLookups": {
       "description": "Off by default. When on, the app asks FMCSA for carrier and broker records, the only network call it makes.",
@@ -36,11 +82,20 @@
     },
     "approvals": {
       "type": "object",
-      "required": ["exceptionApprovers", "tier3SecondSignoff"],
+      "required": [
+        "exceptionApprovers",
+        "tier3SecondSignoff"
+      ],
       "additionalProperties": false,
       "properties": {
-        "exceptionApprovers": { "type": "integer", "minimum": 1, "maximum": 3 },
-        "tier3SecondSignoff": { "type": "boolean" }
+        "exceptionApprovers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "tier3SecondSignoff": {
+          "type": "boolean"
+        }
       }
     },
     "reviewers": {
@@ -48,11 +103,29 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "title"],
+        "required": [
+          "name",
+          "title"
+        ],
         "additionalProperties": false,
         "properties": {
-          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-          "title": { "type": "string", "minLength": 1, "maxLength": 120 }
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "role": {
+            "enum": [
+              "reviewer",
+              "approver"
+            ],
+            "description": "Approvers sign exceptions and can take over a review lock."
+          }
         }
       }
     }

@@ -2,7 +2,7 @@
 
 Free, MIT-licensed vendor onboarding and screening for companies that can't afford a paid prequalification service. One HTML file. No server, no account. Records stay in a folder on your own computer or shared drive.
 
-Status: early build (v0.1.0). Slice 1 of build step 2 is in: records folder, settings and the insurance requirements editor. Vendor forms, reviews and renewals come next.
+Status: early build (v0.2.0). Build step 2, the foundation, is in: records folder, settings, insurance requirements editor, agreements, Invite, the vendor form, Import, the vendor file and the vendor register. Review checklists, decisions and the insurance step come in build step 3.
 
 ![Insurance requirements editor](docs/screenshot-requirements.png)
 
@@ -10,17 +10,38 @@ Status: early build (v0.1.0). Slice 1 of build step 2 is in: records folder, set
 
 1. Download `dist/vendor-intake.html`.
 2. Open it in Chrome or Edge on a computer.
-3. Click Choose records folder, or Try the demo (made-up records kept in this browser only).
+3. Click Choose records folder, or Try the demo (made-up records kept in this browser only). In the demo, Add sample vendors fills the four folders with made-up vendors.
+
+To see the vendor side, open `dist/vendor-form-sample.html` in any browser, phone included. It uses made-up company settings.
 
 ## What works now
 
+```mermaid
+flowchart LR
+    A[Requirements accepted] --> B[Invite: vendor form + passphrase]
+    B --> C[Vendor fills the form on any device]
+    C --> D[Locked .visub file comes back by email]
+    D --> E[Import: unlock, check codes, compare]
+    E --> F[Vendor folder in 1 New]
+    F --> G[Start review: moves to 2 In Progress]
+```
+
 | Area | What it does |
 |---|---|
-| Records folder | Creates `settings.json`, `rules/`, `agreements/`, `invites/`, `_locks/` and the four status folders: `1 New`, `2 In Progress`, `3 Failed`, `4 Complete` |
-| Settings | Company, vendor types, FMCSA lookups (off), track all policies (off), Tier 3 second sign-off |
-| Insurance requirements | Sourced samples for five vendor groups. Each limit has a target and a minimum accepted. Each line shows its public sources and a 1 to 10 score |
-| Invite gate | A vendor type stays locked until each of its groups is accepted, edited or marked not required, with a name, title and date |
-| Versions | Every decision saves a new file in `rules/insurance-requirements/` (`v0001.json`, `v0002.json` ...). Nothing is overwritten. If two people save at once, the second gets a warning and nothing is lost |
+| Records folder | `settings.json`, `rules/`, `agreements/`, `invites/`, `_locks/` and the four status folders: `1 New`, `2 In Progress`, `3 Failed`, `4 Complete` |
+| Insurance requirements | Sourced samples with a target and a minimum accepted. A vendor type stays locked for invites until each of its groups is accepted, edited or marked not required |
+| Agreements | Your own PDF or text documents, versioned. Changing one flags vendors who agreed to the old version (review fix 6) |
+| Invite | Makes one vendor form (`invites/V-0001 ... vendor form.html`) and a 12-character passphrase you give the vendor by phone. Post the form on your website or a share link |
+| Vendor form | Welcome, Business, Contacts, Tax (W-9), Payment, Agreements, Review and sign, Download. Phone first, WCAG 2.2 AA target (review fix 8). The tax ID is never autosaved and only the last 4 digits go in the file; saved progress clears after download (review fix 2) |
+| Locked file | AES-256-GCM with a key from the passphrase (PBKDF2-SHA256, 600,000 rounds). Each file inside has a SHA-256 check code; the vendor and the reviewer see the same short code |
+| Import | Unlocks the file, checks every code, shows what changed since the last submission, saves the original file and the documents in the vendor folder |
+| Vendor folders | Every change is a new dated file in `log/` with the person's name. `vendor.json` is rebuilt from the log. Moving a folder copies it, checks every hash, then removes the original |
+| Shared folder | Review locks in `_locks/` (30 minutes idle; an approver can take over), sync conflict copies flagged, duplicate folders set aside (never deleted), hand-moved folders fixed |
+| Invite aging | A chip at 30 days in 1 New, with Make a new form (review fix 5) |
+| Bank changes | A new account or remit-to address is flagged. Log the callback on a number already on file; a second person approves (review fix 7) |
+| Vendor Register.xlsx | Rebuilt from the vendor folders. Last 4 digits only. No coverage or renewal columns yet |
+
+Not in this build on purpose: renewal tracking, Expiring Items and the Renewals panel. They wait on the open boundary question (brief open decision 6).
 
 The samples are not insurance or legal advice. The company chooses its own limits and the record shows who chose them.
 
@@ -35,11 +56,12 @@ npm test
 
 | Path | What it is |
 |---|---|
-| `src/` | App source: `index.html`, `css/app.css`, `js/rules.js` (pure logic), `js/store.js` (folder reads and writes), `js/app.js` (screens) |
-| `build.mjs` | Inlines everything into one HTML file |
-| `schemas/` | JSON Schemas for `settings.json` and each requirements version |
-| `samples/insurance-requirements.sample.json` | The shipped samples (version 0) |
-| `tests/` | `unit/*.test.mjs` (node:test) and `e2e.mjs` (Playwright) |
+| `src/` | Reviewer app: `index.html`, `css/app.css`, `js/rules.js` and `js/vendor.js` (pure logic), `js/zip.js`, `js/seal.js`, `js/xlsx.js`, `js/store.js` (folder reads and writes), `js/app.js` and `js/vendors-app.js` (screens) |
+| `src/form/` | The vendor form: `index.html`, `form.css`, `form.js` |
+| `build.mjs` | Inlines everything into one HTML file per app. The reviewer app carries the vendor form inside it |
+| `schemas/` | JSON Schemas for `settings.json`, requirements versions, `submission.json` and vendor log events |
+| `samples/` | Shipped requirement samples, a made-up submission and the sample form settings |
+| `tests/` | `unit/*.test.mjs` (node:test) and `e2e.mjs` (Playwright: reviewer app, vendor form on a phone, import, demo vendors) |
 | `docs/schema.md` | The data model in plain English |
 
 ## License

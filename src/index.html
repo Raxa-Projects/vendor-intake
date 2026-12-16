@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <title>Vendor Intake</title>
 <style>
 /*@inline css/app.css*/
@@ -13,7 +13,10 @@
 <header class="top">
   <b>Vendor Intake</b>
   <nav id="nav" hidden>
-    <button data-view="home">Home</button>
+    <button data-view="home">Vendors</button>
+    <button data-view="invite">Invite</button>
+    <button data-view="import">Import</button>
+    <button data-view="agreements">Agreements</button>
     <button data-view="requirements">Insurance requirements</button>
     <button data-view="settings">Settings</button>
   </nav>
@@ -21,11 +24,27 @@
 </header>
 <main id="app" aria-live="polite"></main>
 <script type="application/json" id="sample-requirements">/*@inline-json ../samples/insurance-requirements.sample.json*/</script>
+<script type="application/json" id="form-template">/*@form-template*/</script>
 <script>
 /*@inline js/rules.js*/
 </script>
 <script>
+/*@inline js/zip.js*/
+</script>
+<script>
+/*@inline js/seal.js*/
+</script>
+<script>
+/*@inline js/vendor.js*/
+</script>
+<script>
+/*@inline js/xlsx.js*/
+</script>
+<script>
 /*@inline js/store.js*/
+</script>
+<script>
+/*@inline js/vendors-app.js*/
 </script>
 <script>
 /*@inline js/app.js*/

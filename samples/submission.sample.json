@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "vendor-intake/submission",
+  "formId": "V-0001-a1b2c3d4",
+  "formVersion": "Vendor Intake 0.2.0",
+  "vendorId": "V-0001",
+  "vendorType": "service-provider",
+  "companyName": "Sample Manufacturing Co",
+  "createdAt": "2026-12-15T17:14:00.000Z",
+  "business": {
+    "legalName": "Sample HVAC Co LLC",
+    "entityType": "llc",
+    "stateOfFormation": "CA",
+    "physicalAddress": "100 Sample Way, Anytown, CA 90000",
+    "remitSame": true
+  },
+  "contacts": {
+    "primary": {
+      "name": "Sam Example",
+      "phone": "(555) 010-0110",
+      "email": "sam@samplehvac.example"
+    },
+    "ar": {
+      "name": "Sam Example",
+      "phone": "(555) 010-0110"
+    },
+    "safety": {
+      "name": "Sam Example",
+      "phone": "(555) 010-0110"
+    },
+    "emergency": {
+      "name": "Sam Example",
+      "phone": "(555) 010-0110"
+    },
+    "banking": {
+      "name": "Sam Example",
+      "phone": "(555) 010-0111"
+    }
+  },
+  "tax": {
+    "foreign": false,
+    "nameOnReturn": "Sample HVAC Co LLC",
+    "classification": "llc",
+    "tinType": "ein",
+    "tinLast4": "6789",
+    "w9Revision": "March 2024"
+  },
+  "payment": {
+    "method": "ach",
+    "bankName": "Sample Bank",
+    "last4": "4417"
+  },
+  "agreements": [
+    {
+      "id": "site-safety-rules",
+      "name": "Site safety rules",
+      "version": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "agreedAt": "2026-12-15T17:14:00.000Z"
+    }
+  ],
+  "signature": {
+    "name": "Sam Example",
+    "title": "Owner",
+    "paper": false,
+    "consent": true,
+    "intent": true,
+    "at": "2026-12-15T17:14:00.000Z"
+  },
+  "documents": [
+    {
+      "role": "w9",
+      "file": "documents/w9.pdf",
+      "originalName": "w9 signed.pdf",
+      "size": 1024,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ]
+}

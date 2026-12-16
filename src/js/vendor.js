@@ -1,0 +1,308 @@
+/* Vendor Intake vendor logic: pure functions, no DOM, no files.
+   Statuses and folders, the event log, the vendor form's checks,
+   submission comparison, bank change controls, locks and sync conflict names.
+   Runs in the browser (window.VIVendor) and in Node tests (require). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VIVendor = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const TYPE_LABEL = { 'service-provider': 'Service provider', 'motor-carrier': 'Motor carrier', 'broker-forwarder': 'Broker or forwarder' };
+
+  /* ---------- statuses and the four folders (brief 9b) ---------- */
+  const STATUS_LABEL = {
+    invited: 'Invited', submitted: 'Submitted', 'in-review': 'In review', 'needs-info': 'Needs info',
+    'not-approved': 'Not approved', approved: 'Approved', 'approved-exception': 'Approved with exception', inactive: 'Inactive'
+  };
+  const STATUS_FOLDER = {
+    invited: '1 New', submitted: '1 New', 'in-review': '2 In Progress', 'needs-info': '2 In Progress',
+    'not-approved': '3 Failed', approved: '4 Complete', 'approved-exception': '4 Complete', inactive: '4 Complete'
+  };
+  const STATUS_CHIP = { invited: '', submitted: 'br', 'in-review': 'br', 'needs-info': 'warn', 'not-approved': 'bad', approved: 'ok', 'approved-exception': 'ok', inactive: '' };
+  function folderFor(status) {
+    const f = STATUS_FOLDER[status];
+    if (!f) throw new Error('Unknown status: ' + status);
+    return f;
+  }
+
+  /* Events that change status. Others (bank callbacks, notes) leave it alone. */
+  const EVENT_STATUS = { invited: 'invited', 'submission-imported': 'submitted', 'review-started': 'in-review' };
+
+  /* ---------- ids ---------- */
+  function formatId(n) { return 'V-' + String(n).padStart(4, '0'); }
+  function parseId(text) { const m = /^V-(\d{4,})\b/.exec(String(text || '')); return m ? Number(m[1]) : null; }
+  function nextId(names) {
+    let max = 0;
+    for (const n of names) { const v = parseId(n); if (v != null && v > max) max = v; }
+    return formatId(max + 1);
+  }
+
+  /* Folder and file names that work on Windows, macOS, OneDrive and Google Drive. */
+  function safeName(text, max) {
+    const t = String(text || '').normalize('NFKC')
+      .replace(/[\u0000-\u001f<>:"/\\|?*\u007f]/g, ' ')
+      .replace(/\s+/g, ' ').trim().replace(/^\.+/, '').replace(/[. ]+$/, '');
+    return (t || 'Unnamed').slice(0, max || 60).trim();
+  }
+  function vendorFolderName(id, name) { return id + ' ' + safeName(name, 50); }
+  function stamp(iso) { return String(iso).replace(/:/g, '-').replace(/\.\d+Z$/, 'Z'); }
+
+  /* ---------- event log -> vendor summary (vendor.json) ---------- */
+  function sortEvents(events) {
+    return events.slice().sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  }
+  function summarize(events) {
+    const ev = sortEvents(events);
+    if (!ev.length || ev[0].type !== 'invited') throw new Error('A vendor log must start with the invite.');
+    const first = ev[0];
+    const s = {
+      schemaVersion: '1.0', kind: 'vendor-intake/vendor', id: first.vendorId, name: first.vendorName,
+      type: first.vendorType, email: first.vendorEmail || '', status: 'invited',
+      invitedAt: first.at, invitedBy: first.by, lastInviteAt: first.at, submissions: [], latest: null,
+      bank: { flagged: false, callbacks: [], approved: null }, acknowledged: [], history: []
+    };
+    for (const e of ev) {
+      if (EVENT_STATUS[e.type] && !e.keepStatus) s.status = EVENT_STATUS[e.type];
+      if (e.type === 'form-reissued') s.lastInviteAt = e.at;
+      if (e.type === 'submission-imported') {
+        s.submissions.push({ at: e.at, file: e.file, checkCode: e.checkCode, received: e.received || null });
+        s.latest = e.summary || null;
+        s.acknowledged = (e.summary && e.summary.agreements) || [];
+        if (e.bankChanged) s.bank = { flagged: true, callbacks: [], approved: null, from: e.bankFrom, to: e.bankTo, flaggedAt: e.at };
+      }
+      if (e.type === 'bank-callback-logged') s.bank.callbacks.push({ at: e.at, by: e.by, number: e.number, numberSource: e.numberSource, outcome: e.outcome });
+      if (e.type === 'bank-change-approved') s.bank.approved = { at: e.at, by: e.by };
+      s.history.push({ at: e.at, type: e.type, by: e.by ? e.by.name : '', text: e.text || describe(e) });
+    }
+    s.updatedAt = ev[ev.length - 1].at;
+    return s;
+  }
+  function describe(e) {
+    switch (e.type) {
+      case 'invited': return 'Invited. Vendor form made.';
+      case 'form-reissued': return 'New vendor form made.';
+      case 'submission-imported': return 'Submission imported. ' + (e.filesMatched || 0) + ' file check codes matched.' + (e.bankChanged ? ' Payment details changed: call back before paying.' : '');
+      case 'review-started': return 'Review started.';
+      case 'status-fixed': return 'Folder fixed: moved from ' + e.from + ' to ' + e.to + '.';
+      case 'bank-callback-logged': return 'Bank change callback on ' + e.number + ' (' + e.numberSource + '): ' + e.outcome + '.';
+      case 'bank-change-approved': return 'Bank change approved by a second person.';
+      default: return e.type;
+    }
+  }
+
+  /* ---------- invite aging (review fix 5) ---------- */
+  const STALE_DAYS = 30;
+  function daysBetween(fromIso, now) { return Math.floor(((now ? new Date(now) : new Date()) - new Date(fromIso)) / 86400000); }
+  function inviteAge(summary, now) {
+    const days = daysBetween(summary.lastInviteAt || summary.invitedAt, now);
+    return { days, stale: summary.status === 'invited' && days >= STALE_DAYS };
+  }
+
+  /* ---------- tax id format check (offline, no IRS matching) ---------- */
+  const EIN_PREFIXES = new Set(('01 02 03 04 05 06 10 11 12 13 14 15 16 20 21 22 23 24 25 26 27 30 31 32 33 34 35 36 37 38 39 ' +
+    '40 41 42 43 44 45 46 47 48 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 71 72 73 74 75 76 77 80 81 82 83 84 85 86 87 88 ' +
+    '90 91 92 93 94 95 98 99').split(' '));
+  function digitsOnly(t) { return String(t || '').replace(/\D/g, ''); }
+  function checkTin(kind, value) {
+    const d = digitsOnly(value);
+    if (!d) return { ok: false, problem: 'Enter your tax ID number.' };
+    if (d.length !== 9) return { ok: false, problem: 'A tax ID number has 9 digits.' };
+    if (/^(\d)\1{8}$/.test(d)) return { ok: false, problem: 'That number is not a valid tax ID.' };
+    if (kind === 'ssn') {
+      const area = d.slice(0, 3), group = d.slice(3, 5), serial = d.slice(5);
+      if (area === '000' || area === '666' || area[0] === '9' || group === '00' || serial === '0000')
+        return { ok: false, problem: 'That is not a valid Social Security number format.' };
+    } else if (kind === 'ein') {
+      if (!EIN_PREFIXES.has(d.slice(0, 2))) return { ok: true, last4: d.slice(5), warning: 'The first two digits are unusual for an EIN. Check it against your W-9.' };
+    } else return { ok: false, problem: 'Pick SSN or EIN.' };
+    return { ok: true, last4: d.slice(5) };
+  }
+
+  /* ---------- vendor form steps for build step 2 ---------- */
+  const STEPS = ['welcome', 'business', 'contacts', 'tax', 'payment', 'agreements', 'sign', 'download'];
+  const STEP_LABEL = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', agreements: 'Agreements', sign: 'Review and sign', download: 'Download' };
+  const ENTITY = { 'sole-prop': 'Sole proprietor or single-member LLC', partnership: 'Partnership', 'c-corp': 'C corporation', 's-corp': 'S corporation', llc: 'LLC taxed as partnership or corporation', other: 'Other' };
+
+  function contactRoles(type) {
+    const roles = [
+      { id: 'primary', label: 'Main contact', required: true },
+      { id: 'ar', label: 'Accounts receivable', required: true },
+      { id: 'banking', label: 'Person who can confirm banking details', required: true }
+    ];
+    if (type === 'service-provider' || type === 'motor-carrier') {
+      roles.splice(2, 0, { id: 'safety', label: 'Safety contact', required: true }, { id: 'emergency', label: '24-hour emergency', required: true });
+    }
+    return roles;
+  }
+
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function phoneOk(p) { const d = digitsOnly(p); return d.length >= 10 && d.length <= 15; }
+  function req(errors, data, key, message) { if (!String((data || {})[key] || '').trim()) errors.push({ field: key, message }); }
+
+  /* Returns [{field, message}] for one step. Field ids match the form's input ids. */
+  function checkStep(step, form, ctx) {
+    const e = [];
+    const type = (ctx && ctx.vendorType) || 'service-provider';
+    if (step === 'business') {
+      const b = form.business || {};
+      req(e, b, 'legalName', 'Enter your legal name as it appears on your tax return.');
+      req(e, b, 'entityType', 'Pick your business type.');
+      req(e, b, 'physicalAddress', 'Enter your physical address.');
+      if (!b.remitSame) req(e, b, 'remitAddress', 'Enter your remit-to address, or check that it is the same.');
+      if (b.yearsInBusiness && !/^\d{1,3}$/.test(String(b.yearsInBusiness).trim())) e.push({ field: 'yearsInBusiness', message: 'Years in business is a whole number.' });
+      if (b.employees && !/^\d{1,6}$/.test(String(b.employees).trim())) e.push({ field: 'employees', message: 'Employee count is a whole number.' });
+      if (b.stateOfFormation && !/^[A-Za-z]{2}$/.test(String(b.stateOfFormation).trim())) e.push({ field: 'stateOfFormation', message: 'State is two letters, like CA.' });
+    }
+    if (step === 'contacts') {
+      for (const r of contactRoles(type)) {
+        const c = (form.contacts || {})[r.id] || {};
+        if (!String(c.name || '').trim()) e.push({ field: 'c-' + r.id + '-name', message: r.label + ': enter a name.' });
+        if (!phoneOk(c.phone)) e.push({ field: 'c-' + r.id + '-phone', message: r.label + ': enter a phone number with area code.' });
+        if (c.email && !EMAIL.test(c.email)) e.push({ field: 'c-' + r.id + '-email', message: r.label + ': that email address does not look right.' });
+        if (r.id === 'primary' && !EMAIL.test(c.email || '')) e.push({ field: 'c-primary-email', message: 'Main contact: enter an email address.' });
+      }
+    }
+    if (step === 'tax') {
+      const t = form.tax || {};
+      if (t.foreign) {
+        if (!(ctx && ctx.files && ctx.files.w8)) e.push({ field: 'w8-file', message: 'Attach your signed W-8BEN-E.' });
+      } else {
+        req(e, t, 'nameOnReturn', 'Enter the name on your W-9, line 1.');
+        req(e, t, 'classification', 'Pick your federal tax classification.');
+        const tin = checkTin(t.tinType, ctx && ctx.tin);
+        if (!tin.ok) e.push({ field: 'tin', message: tin.problem });
+        if (!(ctx && ctx.files && ctx.files.w9)) e.push({ field: 'w9-file', message: 'Attach your signed W-9 (PDF or photo).' });
+      }
+    }
+    if (step === 'payment') {
+      const p = form.payment || {};
+      req(e, p, 'method', 'Pick how you want to be paid.');
+      if (p.method === 'ach' || p.method === 'wire') {
+        req(e, p, 'bankName', 'Enter your bank name.');
+        if (!/^\d{4}$/.test(String(p.last4 || ''))) e.push({ field: 'last4', message: 'Enter only the last 4 digits of the account number.' });
+      }
+    }
+    if (step === 'agreements') {
+      for (const a of (ctx && ctx.agreements) || []) {
+        if (!(form.agreements || {})[a.id]) e.push({ field: 'ag-' + a.id, message: a.name + ': check that you have read and agree, or contact the company.' });
+      }
+    }
+    if (step === 'sign') {
+      const s = form.sign || {};
+      req(e, s, 'name', 'Type your full name.');
+      req(e, s, 'title', 'Type your title.');
+      if (s.paper) {
+        if (!(ctx && ctx.files && ctx.files.signed)) e.push({ field: 'signed-file', message: 'Attach a photo or scan of the signed page.' });
+      } else {
+        if (!s.consent) e.push({ field: 'consent', message: 'Agree to use electronic records and signatures, or sign on paper instead.' });
+        if (!s.intent) e.push({ field: 'intent', message: 'Check that you intend your typed name to be your signature.' });
+      }
+    }
+    return e;
+  }
+
+  /* What the reviewer app stores from a submission: no full tax id, no full bank number. */
+  function submissionSummary(sub) {
+    const b = sub.business || {}, p = sub.payment || {}, t = sub.tax || {};
+    return {
+      legalName: b.legalName || '', dba: b.dba || '', entityType: b.entityType || '', stateOfFormation: b.stateOfFormation || '',
+      email: ((sub.contacts || {}).primary || {}).email || '', phone: ((sub.contacts || {}).primary || {}).phone || '',
+      bankingPhone: ((sub.contacts || {}).banking || {}).phone || '',
+      tinType: t.foreign ? 'foreign' : (t.tinType || ''), tinLast4: t.tinLast4 || '',
+      paymentMethod: p.method || '', bankName: p.bankName || '', bankLast4: p.last4 || '',
+      agreements: (sub.agreements || []).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, agreedAt: a.agreedAt })),
+      signedBy: (sub.signature || {}).name || '', signedAt: (sub.signature || {}).at || ''
+    };
+  }
+
+  /* ---------- comparing a re-submission to the last one ---------- */
+  const COMPARE = [
+    ['Business', b => b.business && [b.business.legalName, b.business.dba, b.business.entityType, b.business.stateOfFormation, b.business.physicalAddress, b.business.mailingAddress, b.business.remitSame ? 'same' : b.business.remitAddress].join('|')],
+    ['Contacts', b => JSON.stringify(b.contacts || {})],
+    ['Tax', b => [b.tax && b.tax.tinType, b.tax && b.tax.tinLast4, b.tax && b.tax.classification, b.tax && b.tax.foreign].join('|')],
+    ['Payment', b => [b.payment && b.payment.method, b.payment && b.payment.bankName, b.payment && b.payment.last4].join('|')],
+    ['Agreements', b => (b.agreements || []).map(a => a.id + '@' + a.version + ':' + a.sha256).join('|')]
+  ];
+  function diffSubmissions(prev, next) {
+    if (!prev) return COMPARE.map(([section]) => ({ section, change: 'new' }));
+    return COMPARE.map(([section, key]) => ({ section, change: key(prev) === key(next) ? 'same' : 'changed' }));
+  }
+  function bankKey(p) { return p ? [String(p.bankName || '').trim().toLowerCase(), p.last4 || '', p.method || ''].join('|') : ''; }
+  /* A change to remit-to or payment details, compared with the last submission (brief 7). */
+  function bankChanged(prev, next) {
+    if (!prev) return false;
+    const remit = x => x.business ? (x.business.remitSame ? x.business.physicalAddress : x.business.remitAddress) : '';
+    return bankKey(prev.payment) !== bankKey(next.payment) || String(remit(prev) || '').trim() !== String(remit(next) || '').trim();
+  }
+
+  /* ---------- bank change controls (review fix 7) ---------- */
+  function samePerson(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
+  /* The number must come from the file, never from the new request. */
+  function checkCallback(cb) {
+    const e = [];
+    if (!cb.by || !String(cb.by.name || '').trim()) e.push('Enter your name.');
+    if (!phoneOk(cb.number)) e.push('Enter the number you called.');
+    if (cb.numberSource !== 'on-file') e.push('Call back only on a number already on file, never one in the new submission.');
+    if (!String(cb.outcome || '').trim()) e.push('Say what the vendor confirmed.');
+    return e;
+  }
+  function canApproveBankChange(bank, approver) {
+    if (!bank || !bank.flagged) return { ok: false, reason: 'No bank change to approve.' };
+    if (bank.approved) return { ok: false, reason: 'Already approved.' };
+    if (!bank.callbacks.length) return { ok: false, reason: 'Log the callback first.' };
+    if (!approver || !String(approver.name || '').trim()) return { ok: false, reason: 'Enter your name.' };
+    if (bank.callbacks.some(c => samePerson(c.by && c.by.name, approver.name)))
+      return { ok: false, reason: 'A second person approves the change. The person who made the callback can\'t approve it.' };
+    return { ok: true };
+  }
+
+  /* ---------- agreements changed since the vendor agreed (review fix 6) ---------- */
+  function agreementsToReack(acknowledged, current) {
+    const ack = new Map((acknowledged || []).map(a => [a.id, a]));
+    return (current || []).filter(c => {
+      const a = ack.get(c.id);
+      return a && (a.version !== c.version || a.sha256 !== c.sha256);
+    }).map(c => ({ id: c.id, name: c.name, agreed: ack.get(c.id).version, current: c.version }));
+  }
+
+  /* ---------- who is reviewing what (brief 9b) ---------- */
+  const LOCK_MINUTES = 30;
+  function lockState(lock, me, now) {
+    if (!lock) return { held: false };
+    const age = ((now ? new Date(now) : new Date()) - new Date(lock.at)) / 60000;
+    const stale = age >= LOCK_MINUTES;
+    const mine = samePerson(lock.name, me && me.name) && (!lock.device || !me.device || lock.device === me.device);
+    return { held: !stale && !mine, stale, mine, name: lock.name, at: lock.at };
+  }
+
+  /* Sync tools leave copies with these names when two computers save the same file. */
+  function isConflictCopy(name) {
+    return /conflicted copy/i.test(name) ||
+      /-(DESKTOP|LAPTOP|PC|MACBOOK|IMAC)[-\w]*(\.\w+)?$/i.test(name) ||
+      /\((Case Conflict|conflict)[^)]*\)/i.test(name) ||
+      /\s\(\d+\)(\.\w+)?$/.test(name);
+  }
+
+  /* ---------- Vendor Register.xlsx rows. No coverage or renewal columns (review fix 10 is open). ---------- */
+  const REGISTER_HEAD = ['Vendor ID', 'Vendor', 'DBA', 'Type', 'Status', 'Folder', 'Email', 'Phone', 'Business type', 'State formed',
+    'TIN type', 'TIN last 4', 'Payment', 'Bank', 'Account last 4', 'Bank change open', 'Invited', 'Last submission', 'Submissions', 'Agreements to re-acknowledge'];
+  function registerRows(summaries, currentAgreements) {
+    return summaries.slice().sort((a, b) => (a.id < b.id ? -1 : 1)).map(s => {
+      const l = s.latest || {};
+      const reack = agreementsToReack(s.acknowledged, currentAgreements).map(r => r.name).join('; ');
+      return [s.id, l.legalName || s.name, l.dba || '', TYPE_LABEL[s.type] || s.type, STATUS_LABEL[s.status], STATUS_FOLDER[s.status],
+        l.email || s.email || '', l.phone || '', ENTITY[l.entityType] || '', l.stateOfFormation || '', (l.tinType || '').toUpperCase(), l.tinLast4 || '',
+        l.paymentMethod || '', l.bankName || '', l.bankLast4 || '', s.bank && s.bank.flagged && !s.bank.approved ? 'Yes' : '',
+        String(s.invitedAt || '').slice(0, 10), s.submissions.length ? String(s.submissions[s.submissions.length - 1].at).slice(0, 10) : '',
+        s.submissions.length, reack];
+    });
+  }
+
+  return {
+    TYPE_LABEL, STATUS_LABEL, STATUS_FOLDER, STATUS_CHIP, folderFor, EVENT_STATUS, formatId, parseId, nextId, safeName, vendorFolderName, stamp,
+    sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, ENTITY, contactRoles, checkStep, phoneOk,
+    submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, agreementsToReack, LOCK_MINUTES, lockState,
+    isConflictCopy, REGISTER_HEAD, registerRows
+  };
+});

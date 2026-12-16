@@ -1,5 +1,6 @@
-/* Vendor Intake reviewer app, build step 2 slice 1:
-   records folder, settings, insurance requirements editor and invite gate. */
+/* Vendor Intake reviewer app, build step 2:
+   records folder, settings, insurance requirements editor and invite gate (slice 1),
+   plus vendor screens from vendors-app.js (slice 2). */
 (function () {
   'use strict';
   const R = window.VIRules, S = window.VIStore;
@@ -10,7 +11,8 @@
   const WHEN_LABEL = { 'vehicles-on-site': 'vehicles on site', 'design-or-advice': 'design or advice', hazmat: 'hauls hazmat',
     'environmental-work': 'hazmat or environmental work', 'sensitive-data': 'sensitive data or IT access', employees: 'has employees', 'drives-for-work': 'drives for work' };
 
-  const state = { root: null, mode: null, settings: null, req: null, versions: [], view: 'home', groupId: null, work: null, base: null, msg: null };
+  const state = { root: null, mode: null, settings: null, req: null, versions: [], view: 'home', groupId: null, work: null, base: null, msg: null,
+    list: null, agreements: { version: 0, agreements: [] }, tab: '1 New', search: '' };
   const app = document.getElementById('app');
 
   /* ---------- tiny DOM helper (no innerHTML with data) ---------- */
@@ -24,14 +26,23 @@
       else if (k === 'checked') el.checked = !!v;
       else el.setAttribute(k, v === true ? '' : v);
     }
-    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
     return el;
   }
   function chip(text, cls) { return h('span', { class: 'chip ' + (cls || '') }, text); }
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
-  function render(...nodes) { app.replaceChildren(...nodes.filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
-  function me() { try { return JSON.parse(localStorage.getItem('vi.me')) || { name: '', title: '' }; } catch { return { name: '', title: '' }; } }
-  function setMe(p) { localStorage.setItem('vi.me', JSON.stringify({ name: p.name, title: p.title })); }
+  function render(...nodes) { app.replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
+  /* Each person types their name once per computer. No accounts (brief 9b). */
+  function device() {
+    let d = localStorage.getItem('vi.device');
+    if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('vi.device', d); }
+    return d;
+  }
+  function me() {
+    let p; try { p = JSON.parse(localStorage.getItem('vi.me')) || {}; } catch { p = {}; }
+    return { name: p.name || '', title: p.title || '', role: p.role || 'reviewer', device: device() };
+  }
+  function setMe(p) { const cur = me(); localStorage.setItem('vi.me', JSON.stringify({ name: p.name, title: p.title, role: p.role || cur.role })); }
   function fmtDate(iso) { return iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
 
   /* ---------- start ---------- */
@@ -72,6 +83,7 @@
     document.getElementById('folder').textContent = mode === 'demo' ? 'Demo records (this browser only)' : 'Folder: ' + root.name;
     if (await S.isRecordsFolder(root)) {
       state.settings = await S.readSettings(root);
+      await S.initFolder(root, state.settings);
       await reloadRequirements();
       show('home');
     } else {
@@ -87,6 +99,9 @@
       state: h('input', { type: 'text', id: 'state', maxlength: '2', placeholder: 'CA' }),
       name: h('input', { type: 'text', id: 'me-name', value: p.name }),
       title: h('input', { type: 'text', id: 'me-title', value: p.title }),
+      role: h('select', { id: 'me-role' }, h('option', { value: 'reviewer' }, 'Reviewer'), h('option', { value: 'approver' }, 'Approver (signs exceptions, can take over a review)')),
+      cEmail: h('input', { type: 'email', id: 'contact-email', placeholder: 'ap@yourcompany.com' }),
+      cPhone: h('input', { type: 'tel', id: 'contact-phone', placeholder: '(555) 010-0100' }),
       types: Object.keys(TYPE_LABEL).map(t => h('input', { type: 'checkbox', value: t, checked: true, id: 'type-' + t })),
       fmcsa: h('input', { type: 'checkbox', id: 'fmcsa' }),
       track: h('input', { type: 'checkbox', id: 'track-all' })
@@ -100,7 +115,10 @@
         h('div', { class: 'field' }, h('label', { for: 'company' }, 'Company name'), f.company),
         h('div', { class: 'field' }, h('label', { for: 'state' }, 'Home state (2 letters)'), f.state),
         h('div', { class: 'field' }, h('label', { for: 'me-name' }, 'Your name'), f.name),
-        h('div', { class: 'field' }, h('label', { for: 'me-title' }, 'Your title'), f.title)),
+        h('div', { class: 'field' }, h('label', { for: 'me-title' }, 'Your title'), f.title),
+        h('div', { class: 'field' }, h('label', { for: 'me-role' }, 'Your role'), f.role),
+        h('div', { class: 'field' }, h('label', { for: 'contact-email' }, 'Email vendors send their file to'), f.cEmail),
+        h('div', { class: 'field' }, h('label', { for: 'contact-phone' }, 'Phone vendors call for the passphrase'), f.cPhone)),
       h('span', { class: 'lbl' }, 'Vendor types you screen'),
       f.types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
       h('span', { class: 'lbl', style: 'margin-top:10px' }, 'Options (both off by default)'),
@@ -116,11 +134,15 @@
           if (!types.length) problems.push('Pick at least one vendor type.');
           if (st && !/^[A-Z]{2}$/.test(st)) problems.push('State is two letters, like CA.');
           if (problems.length) return err.replaceChildren(h('div', { class: 'banner bad' }, problems.join(' ')));
-          const person = { name: f.name.value.trim(), title: f.title.value.trim() };
+          if (f.cEmail.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.cEmail.value.trim())) return err.replaceChildren(h('div', { class: 'banner bad' }, 'That email address does not look right.'));
+          const person = { name: f.name.value.trim(), title: f.title.value.trim(), role: f.role.value };
           setMe(person);
+          const company = Object.assign({ name: f.company.value.trim() }, st ? { state: st } : {});
+          if (f.cEmail.value.trim()) company.contactEmail = f.cEmail.value.trim();
+          if (f.cPhone.value.trim()) company.contactPhone = f.cPhone.value.trim();
           const settings = {
             schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: new Date().toISOString(),
-            company: Object.assign({ name: f.company.value.trim() }, st ? { state: st } : {}),
+            company,
             vendorTypes: types, fmcsaLookups: f.fmcsa.checked, trackAllPolicies: f.track.checked,
             approvals: { exceptionApprovers: 1, tier3SecondSignoff: false }, reviewers: [person]
           };
@@ -142,10 +164,16 @@
     state.work = null; go();
   }
   function show(view) {
+    if (state.view === 'vendor' && view !== 'vendor' && screens) { const leave = screens.leaveVendor; state.view = view; return leave(() => show(view)); }
     state.view = view;
+    state.seq = (state.seq || 0) + 1;   // screens that load files render only if no newer screen was asked for
     const nav = document.getElementById('nav'); nav.hidden = false;
     for (const b of nav.querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === view);
-    if (view === 'home') homeScreen();
+    const run = (p) => Promise.resolve(p).catch(e => render(h('div', { class: 'banner bad', role: 'alert' }, 'Something went wrong: ' + e.message), h('button', { class: 'btn', onclick: () => show('home') }, 'Back to vendors')));
+    if (view === 'home') run(screens.home());
+    else if (view === 'invite') run(screens.invite());
+    else if (view === 'import') run(screens.import());
+    else if (view === 'agreements') run(screens.agreements());
     else if (view === 'requirements') requirementsScreen();
     else settingsScreen();
   }
@@ -158,27 +186,6 @@
   async function reloadRequirements() {
     state.req = await S.loadCurrentRequirements(state.root, SAMPLE);
     state.versions = await S.listVersions(state.root);
-  }
-
-  /* ---------- home ---------- */
-  function homeScreen() {
-    const types = state.settings.vendorTypes;
-    render(
-      flash(),
-      h('h1', {}, state.settings.company.name),
-      h('p', { class: 'mute' }, 'Vendor folders, reviews and renewals come in the next build slices. For now: requirements and settings.'),
-      h('div', { class: 'grid2' }, types.map(t => {
-        const gate = R.inviteGate(state.req, t);
-        return h('div', { class: 'card', 'data-gate': t },
-          h('h3', {}, TYPE_LABEL[t]),
-          gate.open ? h('div', { class: 'banner ok' }, 'Invites unlocked.')
-            : h('div', {}, h('div', { class: 'banner warn' }, 'Invites locked. ' + gate.reason),
-                h('ul', { class: 'small' }, gate.waiting.map(w => h('li', {}, w)))),
-          h('button', { class: 'btn', onclick: () => { state.groupId = state.req.groups.find(g => g.vendorType === t).id; show('requirements'); } }, 'Open requirements'));
-      })),
-      h('div', { class: 'card' }, h('h3', {}, 'Status folders'),
-        h('p', { class: 'small mute' }, 'Each vendor gets a folder inside one of these. Moving between them is how status changes.'),
-        h('div', { class: 'row' }, S.STATUS_FOLDERS.map(n => chip(n, 'br')))));
   }
 
   /* ---------- requirements editor (mockup B1) ---------- */
@@ -378,11 +385,28 @@
     const track = h('input', { type: 'checkbox', id: 's-track', checked: s.trackAllPolicies });
     const second = h('input', { type: 'checkbox', id: 's-second', checked: s.approvals.tier3SecondSignoff });
     const types = Object.keys(TYPE_LABEL).map(t => h('input', { type: 'checkbox', value: t, checked: s.vendorTypes.includes(t) }));
+    const cEmail = h('input', { type: 'email', id: 's-contact-email', value: s.company.contactEmail || '' });
+    const cPhone = h('input', { type: 'tel', id: 's-contact-phone', value: s.company.contactPhone || '' });
+    const p = me();
+    const myName = h('input', { type: 'text', id: 's-me-name', value: p.name });
+    const myTitle = h('input', { type: 'text', id: 's-me-title', value: p.title });
+    const myRole = h('select', { id: 's-me-role' }, h('option', { value: 'reviewer' }, 'Reviewer'), h('option', { value: 'approver' }, 'Approver'));
+    myRole.value = p.role;
     const err = h('div');
     render(flash(), h('div', { class: 'card', style: 'max-width:720px' },
       h('h1', {}, 'Settings'),
       h('p', { class: 'small mute' }, 'Saved in settings.json in the records folder, shared by everyone who opens it.'),
       err,
+      h('h3', {}, 'You, on this computer'),
+      h('p', { class: 'small mute' }, 'Saved in this browser only. Your name goes on every record you make.'),
+      h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 's-me-name' }, 'Your name'), myName),
+        h('div', { class: 'field' }, h('label', { for: 's-me-title' }, 'Your title'), myTitle),
+        h('div', { class: 'field' }, h('label', { for: 's-me-role' }, 'Your role'), myRole)),
+      h('h3', {}, 'Shown on vendor forms'),
+      h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 's-contact-email' }, 'Email vendors send their file to'), cEmail),
+        h('div', { class: 'field' }, h('label', { for: 's-contact-phone' }, 'Phone vendors call for the passphrase'), cPhone)),
       h('span', { class: 'lbl' }, 'Vendor types'),
       types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
       h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (off by default)'),
@@ -391,8 +415,13 @@
       h('button', { class: 'btn pri', id: 'save-settings', onclick: async () => {
         const vt = types.filter(c => c.checked).map(c => c.value);
         if (!vt.length) return err.replaceChildren(h('div', { class: 'banner bad' }, 'Keep at least one vendor type.'));
+        if (cEmail.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmail.value.trim())) return err.replaceChildren(h('div', { class: 'banner bad' }, 'That email address does not look right.'));
+        if (myName.value.trim() || myTitle.value.trim()) setMe({ name: myName.value.trim(), title: myTitle.value.trim(), role: myRole.value });
+        const company = Object.assign({}, s.company);
+        if (cEmail.value.trim()) company.contactEmail = cEmail.value.trim(); else delete company.contactEmail;
+        if (cPhone.value.trim()) company.contactPhone = cPhone.value.trim(); else delete company.contactPhone;
         state.settings = await S.writeSettings(state.root, Object.assign({}, s, {
-          vendorTypes: vt, fmcsaLookups: fmcsa.checked, trackAllPolicies: track.checked,
+          company, vendorTypes: vt, fmcsaLookups: fmcsa.checked, trackAllPolicies: track.checked,
           approvals: Object.assign({}, s.approvals, { tier3SecondSignoff: second.checked }) }));
         state.msg = ['ok', 'Settings saved.'];
         settingsScreen();
@@ -400,6 +429,8 @@
   }
 
   window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+
+  const screens = window.VIScreens({ state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL });
 
   /* ?demo opens the demo directly (used by tests). */
   if (new URLSearchParams(location.search).has('demo')) startDemo(); else startScreen();

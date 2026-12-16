@@ -8,7 +8,11 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 const html = readFileSync(new URL('../dist/vendor-intake.html', import.meta.url));
-const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(html); });
+let formHtml = '';   // the vendor form the reviewer app made, served at /form.html
+const server = createServer((req, res) => {
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  res.end(req.url.startsWith('/form.html') ? formHtml : html);
+});
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
 
@@ -19,12 +23,24 @@ catch { browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chro
 const errors = [];
 let passed = 0;
 async function step(name, fn) { await fn(); passed++; console.log('ok  ' + name); }
+async function downloaded(page, click) {
+  const [dl] = await Promise.all([page.waitForEvent('download'), click()]);
+  return { name: dl.suggestedFilename(), bytes: readFileSync(await dl.path()) };
+}
+let lastPage = null;
+function watch(page, label) {
+  lastPage = page;
+  page.on('pageerror', e => errors.push(label + ': ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(label + ': ' + m.text()); });
+  page.on('request', r => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push(label + ': unexpected network request: ' + r.url()); });
+}
+const fakePdf = Buffer.from('%PDF-1.4\n% made-up W-9 for tests\n%%EOF\n');
 
 try {
   const page = await browser.newPage();
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('request', r => { if (!r.url().startsWith(url)) errors.push('Unexpected network request: ' + r.url()); });
+  page.on('request', r => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push('Unexpected network request: ' + r.url()); });
 
   await step('start screen offers folder and demo', async () => {
     await page.goto(url);
@@ -146,10 +162,290 @@ try {
     assert.equal(over, false);
   });
 
+  /* ---------- build step 2 slice 2: agreements, invite, vendor form, import ---------- */
+  await step('settings take the contact shown on vendor forms', async () => {
+    await page.click('nav button[data-view=settings]');
+    await page.fill('#s-contact-email', 'ap@samplefacilities.example');
+    await page.fill('#s-contact-phone', '(555) 010-0142');
+    await page.click('#save-settings');
+    await page.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+  });
+
+  await step('an agreement saves as version 1 with a check code', async () => {
+    await page.click('nav button[data-view=agreements]');
+    await page.fill('#ag-name', 'Site safety rules');
+    await page.fill('#ag-text', 'SAMPLE. Made-up rules.\n1. Check in at the front office.');
+    await page.click('#ag-save');
+    await page.locator('.banner.ok', { hasText: 'Site safety rules saved as version 1' }).waitFor();
+    await page.locator('#ag-list td', { hasText: 'Site safety rules' }).waitFor();
+  });
+
+  let passphrase;
+  await step('invite makes a vendor form, a passphrase and a folder in 1 New', async () => {
+    await page.click('nav button[data-view=invite]');
+    assert.equal(await page.locator('#inv-type option[value=motor-carrier]').isDisabled(), true, 'locked types can not be invited');
+    await page.click('#create-form');
+    await page.locator('.banner.bad', { hasText: 'Enter the vendor name' }).waitFor();
+    await page.fill('#inv-name', 'Sample HVAC Co');
+    await page.fill('#inv-email', 'office@samplehvac.example');
+    await page.click('#create-form');
+    passphrase = (await page.textContent('#passphrase')).trim();
+    assert.match(passphrase, /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    const form = await downloaded(page, () => page.click('#download-form'));
+    assert.equal(form.name, 'V-0001 Sample HVAC Co vendor form.html');
+    formHtml = form.bytes.toString('utf8');
+    assert.ok(formHtml.includes('Sample HVAC Co') && formHtml.includes('Site safety rules'));
+    assert.equal(formHtml.includes(passphrase), false, 'the passphrase is never in the form');
+    const t = await page.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const n = []; for await (const [k] of (await root.getDirectoryHandle('1 New')).entries()) n.push(k);
+      const i = []; for await (const [k] of (await root.getDirectoryHandle('invites')).entries()) i.push(k);
+      return { n, i };
+    });
+    assert.deepEqual(t.n, ['V-0001 Sample HVAC Co']);
+    assert.deepEqual(t.i, ['V-0001 Sample HVAC Co vendor form.html']);
+  });
+
+  let submission, vendorCode;
+  await step('vendor form on a phone: checks each step, never saves the tax id, downloads a locked file', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    const f = await ctx.newPage(); watch(f, 'vendor form');
+    await f.goto(url + 'form.html');
+    await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+    await f.locator('.banner.info p', { hasText: 'Call Sample Facilities Co at (555) 010-0142' }).waitFor();
+    await f.click('#next');
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'Fix these 4 before you go on' }).waitFor();
+    assert.equal(await f.getAttribute('#legalName', 'aria-invalid'), 'true');
+    await f.fill('#legalName', 'Sample HVAC Co LLC');
+    await f.selectOption('#entityType', 'llc');
+    await f.fill('#physicalAddress', '100 Sample Way, Anytown, CA 90000');
+    await f.check('#remitSame');
+    await f.click('#next');
+    for (const r of ['primary', 'ar', 'safety', 'emergency', 'banking']) {
+      await f.fill(`#c-${r}-name`, 'Sam Example');
+      await f.fill(`#c-${r}-phone`, '(555) 010-0110');
+    }
+    await f.fill('#c-primary-email', 'sam@samplehvac.example');
+    await f.click('#next');
+    await f.fill('#nameOnReturn', 'Sample HVAC Co LLC');
+    await f.selectOption('#classification', 'llc');
+    await f.fill('#tin', '12-3456789');
+    await f.setInputFiles('#w9-file', { name: 'w9 signed.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#w9-file-status', { hasText: 'Attached' }).waitFor();
+    await f.click('#next');
+    const stored = await f.evaluate(() => Object.values(localStorage).join(' '));
+    assert.equal(stored.includes('3456789'), false, 'tax id never autosaved');
+    await f.click('#method-ach');
+    await f.fill('#bankName', 'Sample Bank');
+    await f.fill('#last4', '4417');
+    await f.click('#next');
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'Site safety rules' }).waitFor();
+    await f.check('#ag-site-safety-rules');
+    await f.click('#next');
+    await f.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
+    await f.fill('#sign-name', 'Sam Example');
+    await f.fill('#sign-title', 'Owner');
+    await f.check('#consent');
+    await f.check('#intent');
+    await f.click('#next');
+    await f.fill('#passphrase', 'WRONG');
+    await f.click('#build');
+    await f.locator('#passphrase-err', { hasText: '12-character' }).waitFor();
+    await f.fill('#passphrase', passphrase.toLowerCase());
+    submission = await downloaded(f, () => f.click('#build'));
+    assert.equal(submission.name, 'V-0001 Sample HVAC Co LLC submission.visub');
+    assert.equal(submission.bytes.subarray(0, 7).toString(), 'VISUB1\n');
+    assert.equal(submission.bytes.includes(Buffer.from('Sample Bank')), false, 'contents are locked');
+    vendorCode = (await f.textContent('#check-code')).trim();
+    assert.equal(await f.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('vi.form.')).length), 0, 'saved progress cleared after download');
+
+    /* Accessibility basics (review fix 8, WCAG 2.2 AA target): labels, target size, no sideways scroll. */
+    await f.goto(url + 'form.html');
+    for (let i = 0; i < 3; i++) {
+      const problems = await f.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll('input,select,textarea')) {
+          if (el.type === 'hidden') continue;
+          const named = (el.labels && el.labels.length) || el.getAttribute('aria-label') || el.closest('label');
+          if (!named) out.push('no label: ' + (el.id || el.name));
+        }
+        for (const el of document.querySelectorAll('button,a[href],input[type=checkbox],input[type=radio]')) {
+          const r = el.getBoundingClientRect();
+          if (r.width && (r.width < 24 || r.height < 24)) out.push('small target: ' + (el.id || el.textContent.trim().slice(0, 20)));
+        }
+        if (document.documentElement.scrollWidth > window.innerWidth) out.push('sideways scroll');
+        if (document.body.innerText.includes('[object ')) out.push('stray object text');
+        return out;
+      });
+      assert.deepEqual(problems, [], 'step ' + i);
+      await f.click('#next').catch(() => {});
+    }
+    await ctx.close();
+  });
+
+  await step('import unlocks the file, matches every check code and saves to the vendor folder', async () => {
+    await page.click('nav button[data-view=import]');
+    await page.setInputFiles('#imp-file', { name: submission.name, mimeType: 'application/octet-stream', buffer: submission.bytes });
+    await page.locator('.banner.info', { hasText: 'Passphrase filled in' }).waitFor();
+    await page.click('#unlock');
+    await page.locator('.banner.ok', { hasText: 'file check codes match' }).waitFor();
+    assert.equal((await page.textContent('#imp-code')).trim(), vendorCode, 'reviewer sees the same check code as the vendor');
+    await page.click('#save-import');
+    await page.locator('h1', { hasText: 'V-0001 Sample HVAC Co' }).waitFor();
+    await page.locator('.chip', { hasText: 'Submitted' }).first().waitFor();
+    await page.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
+    assert.equal(await page.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
+    const files = await page.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const v = await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co');
+      const list = async (d) => { const n = []; for await (const [k] of d.entries()) n.push(k); return n.sort(); };
+      const docs = await list(await v.getDirectoryHandle('documents'));
+      const subs = await list(await v.getDirectoryHandle('submissions'));
+      const vj = await (await (await v.getFileHandle('vendor.json')).getFile()).text();
+      const top = await list(root);
+      return { docs, subs, vj, top };
+    });
+    assert.ok(files.docs.some(n => /w9\.pdf$/.test(n)), files.docs.join(','));
+    assert.ok(files.subs.some(n => /submission\.visub$/.test(n)));
+    assert.equal(files.vj.includes('3456789'), false, 'vendor.json keeps the last 4 only');
+    assert.ok(files.top.includes('Vendor Register.xlsx'));
+  });
+
+  await step('import refuses a wrong passphrase', async () => {
+    await page.click('nav button[data-view=import]');
+    await page.setInputFiles('#imp-file', { name: submission.name, mimeType: 'application/octet-stream', buffer: submission.bytes });
+    await page.locator('.banner.info').waitFor();
+    await page.fill('#imp-pass', 'AAAA-BBBB-CCCC');
+    await page.click('#unlock');
+    await page.locator('.banner.bad', { hasText: 'does not open this file' }).waitFor();
+  });
+
+  await step('start review moves the vendor folder to 2 In Progress', async () => {
+    await page.click('nav button[data-view=home]');
+    await page.locator('[data-vendor=V-0001] button').first().click();
+    await page.click('#start-review');
+    await page.locator('.banner.ok', { hasText: 'moved to 2 In Progress' }).waitFor();
+    const where = await page.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const n = async f => { const a = []; for await (const [k] of (await root.getDirectoryHandle(f)).entries()) a.push(k); return a; };
+      return { neu: await n('1 New'), prog: await n('2 In Progress'), locks: await n('_locks') };
+    });
+    assert.deepEqual(where.neu, []);
+    assert.deepEqual(where.prog, ['V-0001 Sample HVAC Co']);
+    assert.deepEqual(where.locks, ['V-0001.json'], 'opening the vendor took the review lock');
+    await page.click('text=Back to vendors');
+    await page.click('[data-tab="2 In Progress"]');
+    await page.locator('[data-vendor=V-0001]').waitFor();
+  });
+
+  await step('changing an agreement flags vendors who agreed to the old version', async () => {
+    await page.click('nav button[data-view=agreements]');
+    await page.selectOption('#ag-which', 'site-safety-rules');
+    await page.fill('#ag-text', 'SAMPLE. Made-up rules, version 2.');
+    await page.click('#ag-save');
+    await page.locator('.banner.ok', { hasText: 'saved as version 2' }).waitFor();
+    await page.click('nav button[data-view=home]');
+    await page.click('[data-tab="2 In Progress"]');
+    await page.locator('[data-vendor=V-0001] .chip', { hasText: 'Agreement changed' }).waitFor();
+  });
+
+  /* ---------- a second, fresh demo: sample vendors, aging, bank change, locks, hand-moved folders ---------- */
+  await step('sample vendors, stale invite chip, bank change callback and second-person approval', async () => {
+    const ctx = await browser.newContext({ acceptDownloads: true });
+    const p = await ctx.newPage(); watch(p, 'demo 2');
+    await p.goto(url + '?demo');
+    await p.fill('#company', 'Sample Manufacturing Co');
+    await p.fill('#me-name', 'Dana Ortiz');
+    await p.fill('#me-title', 'Office Manager');
+    await p.click('#create');
+    await p.click('nav button[data-view=home]');
+    await p.click('#seed');
+    await p.locator('.banner.ok', { hasText: 'four made-up vendors' }).waitFor();
+    await p.locator('[data-tab="1 New"] .count', { hasText: '3' }).waitFor();
+    await p.locator('[data-tab="2 In Progress"] .count', { hasText: '1' }).waitFor();
+    await p.locator('[data-vendor=V-0002] .chip', { hasText: /Invited 4\d days ago/ }).waitFor();
+    await p.locator('[data-vendor=V-0001] .chip', { hasText: 'Bank change' }).waitFor();
+    assert.equal(await p.locator('[data-vendor=V-0004] .chip', { hasText: 'days ago' }).count(), 0, 'recent invites have no aging chip');
+
+    await p.click('[data-reissue=V-0002]');
+    await p.locator('h1', { hasText: 'New vendor form for V-0002' }).waitFor();
+    await p.click('text=Back to vendors');
+    assert.equal(await p.locator('[data-vendor=V-0002] .chip', { hasText: 'days ago' }).count(), 0, 'a new form resets the aging');
+
+    await p.locator('[data-vendor=V-0001] button').first().click();
+    await p.locator('#bank-card').waitFor();
+    assert.equal(await p.locator('#cb-number option', { hasText: '(555) 010-0199' }).count(), 0, 'numbers from the new submission are not offered');
+    await p.selectOption('#cb-number', '(555) 010-0111');
+    await p.fill('#cb-outcome', 'Owner confirmed the new account by phone.');
+    await p.click('#log-callback');
+    await p.locator('.banner.bad', { hasText: 'number already on file' }).waitFor();
+    await p.check('#cb-onfile');
+    await p.click('#log-callback');
+    await p.locator('.banner.ok', { hasText: 'Callback logged' }).waitFor();
+    await p.click('#approve-bank');
+    await p.locator('.banner.bad', { hasText: 'second person' }).waitFor();
+
+    await p.click('nav button[data-view=settings]');
+    await p.fill('#s-me-name', 'Sam Reyes');
+    await p.fill('#s-me-title', 'Controller');
+    await p.selectOption('#s-me-role', 'approver');
+    await p.click('#save-settings');
+    await p.click('nav button[data-view=home]');
+    await p.locator('[data-vendor=V-0001] button').first().click();
+    await p.click('#approve-bank');
+    await p.locator('.banner.ok', { hasText: 'Bank change approved' }).waitFor();
+    await p.locator('#bank-card .banner.ok', { hasText: 'Approved by Sam Reyes' }).waitFor();
+
+    /* Someone else is reviewing V-0003: read-only, approver can take over. */
+    await p.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const d = await root.getDirectoryHandle('_locks');
+      const w = await (await d.getFileHandle('V-0003.json', { create: true })).createWritable();
+      await w.write(JSON.stringify({ vendorId: 'V-0003', name: 'Lee Sample', device: 'other', at: new Date().toISOString() })); await w.close();
+    });
+    await p.click('text=Back to vendors');
+    await p.click('[data-tab="2 In Progress"]');
+    await p.locator('[data-vendor=V-0003] td', { hasText: 'Lee Sample is reviewing' }).waitFor();
+    await p.locator('[data-vendor=V-0003] button').first().click();
+    await p.locator('#locked', { hasText: 'Lee Sample is reviewing' }).waitFor();
+    await p.click('#locked button');
+    await p.locator('#locked').waitFor({ state: 'detached' });
+    const lockName = await p.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      return JSON.parse(await (await (await (await root.getDirectoryHandle('_locks')).getFileHandle('V-0003.json')).getFile()).text()).name;
+    });
+    assert.equal(lockName, 'Sam Reyes', 'approver took over the lock');
+
+    /* A folder dragged by hand into 4 Complete gets a fix-it note. */
+    await p.click('text=Back to vendors');
+    await p.locator('#vendors').waitFor();
+    await p.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const v = await (await root.getDirectoryHandle('4 Complete')).getDirectoryHandle('V-0005 Hand Moved Co', { create: true });
+      const log = await v.getDirectoryHandle('log', { create: true });
+      const w = await (await log.getFileHandle('2026-12-01T00-00-00Z invited.json', { create: true })).createWritable();
+      await w.write(JSON.stringify({ type: 'invited', at: '2026-12-01T00:00:00.000Z', vendorId: 'V-0005', vendorName: 'Hand Moved Co', vendorType: 'service-provider', by: { name: 'Dana Ortiz', title: 'Office Manager' } }));
+      await w.close();
+    });
+    await p.click('nav button[data-view=home]');
+    await p.locator('[data-mismatch=V-0005] button', { hasText: 'Move it to 1 New' }).click();
+    assert.equal(await p.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
+    await p.locator('.banner.ok', { hasText: 'V-0005 moved back to 1 New' }).waitFor();
+    await p.click('[data-tab="1 New"]');
+    await p.locator('[data-vendor=V-0005]').waitFor();
+
+    const reg = await downloaded(p, () => p.click('#register'));
+    assert.equal(reg.bytes.subarray(0, 2).toString(), 'PK');
+    await ctx.close();
+  });
+
   assert.deepEqual(errors, [], 'no page errors or network requests');
   console.log(`\n${passed} browser checks passed`);
 } catch (e) {
   console.error('FAIL', e.message, errors.length ? '\nPage errors: ' + errors.join('\n') : '');
+  for (const pg of [lastPage]) if (pg && !pg.isClosed()) console.error('Page text at failure:\n' + (await pg.evaluate(() => document.body.innerText).catch(() => '(unreadable)')).slice(0, 3000));
   process.exitCode = 1;
 } finally {
   await browser.close();

@@ -1,0 +1,397 @@
+/* Vendor Intake vendor form, build step 2 shell:
+   Welcome, Business, Contacts, Tax, Payment, Agreements, Sign, Download.
+   Runs in any browser, phones included. Never opens a folder, never goes online.
+   The tax ID is never autosaved or saved in a copy (review fix 2). */
+(function () {
+  'use strict';
+  const Z = window.VIZip, SEAL = window.VISeal, V = window.VIVendor;
+  const CFG = JSON.parse(document.getElementById('vi-config').textContent);
+  const app = document.getElementById('step');
+  const MAX_FILE = 10 * 1024 * 1024;
+  const FILE_TYPES = '.pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic';
+
+  if (!CFG || !CFG.vendorId) {
+    app.textContent = 'This vendor form has no company settings. Ask the company for a new form.';
+    return;
+  }
+
+  const KEY = 'vi.form.' + CFG.formId;
+  const steps = V.STEPS;
+  const ctxFiles = {};          // attachments live in memory only
+  let tin = '';                 // never stored
+  let built = null;             // last download, for the check code
+  let F = load();
+  let idx = Math.min(F._step || 0, steps.length - 1);
+
+  document.getElementById('company').textContent = CFG.company.name;
+  document.getElementById('logo').textContent = initials(CFG.company.name);
+  document.title = 'Vendor setup form: ' + CFG.company.name;
+
+  /* ---------- helpers ---------- */
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else if (k === 'checked') el.checked = !!v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+  function initials(name) { return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join(''); }
+  function get(path) { return path.split('.').reduce((o, k) => (o ? o[k] : undefined), F); }
+  function set(path, v) {
+    const parts = path.split('.'); let o = F;
+    for (const k of parts.slice(0, -1)) o = o[k] = o[k] || {};
+    o[parts[parts.length - 1]] = v;
+    save();
+  }
+  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, agreements: {}, sign: {} }; }
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) { const f = JSON.parse(raw); delete f.tin; return Object.assign(blank(), f); }
+    } catch (e) { /* storage off or full: start fresh */ }
+    return blank();
+  }
+  function save() {
+    try { const copy = Object.assign({}, F, { _step: idx }); delete copy.tin; localStorage.setItem(KEY, JSON.stringify(copy)); }
+    catch (e) { /* private mode: progress is not saved, the form still works */ }
+  }
+  function clearSaved() { try { localStorage.removeItem(KEY); } catch (e) { /* nothing saved */ } }
+
+  function ctx() { return { vendorType: CFG.vendorType, tin, files: ctxFiles, agreements: CFG.agreements }; }
+
+  /* ---------- fields ---------- */
+  function errId(id) { return id + '-err'; }
+  function field(id, label, path, opts) {
+    const o = opts || {};
+    const attrs = { id, name: id, type: o.type || 'text', autocomplete: o.autocomplete || 'off', inputmode: o.inputmode, maxlength: o.max,
+      'aria-describedby': [o.hint ? id + '-hint' : null, errId(id)].filter(Boolean).join(' '), value: o.value != null ? o.value : (get(path) || '') };
+    if (o.required) attrs['aria-required'] = 'true';
+    const input = o.textarea ? h('textarea', attrs) : h('input', attrs);
+    if (o.textarea) input.value = get(path) || '';
+    input.addEventListener('input', () => (o.onInput ? o.onInput(input.value) : set(path, input.value)));
+    return h('div', { class: 'field' }, h('label', { for: id }, label, o.required ? '' : h('span', { class: 'mute' }, ' (optional)')),
+      o.hint ? h('span', { class: 'hint', id: id + '-hint' }, o.hint) : null, input, h('span', { class: 'err', id: errId(id) }));
+  }
+  function select(id, label, path, options, opts) {
+    const o = opts || {};
+    const sel = h('select', { id, name: id, 'aria-describedby': errId(id), 'aria-required': o.required ? 'true' : null },
+      h('option', { value: '' }, 'Pick one'), Object.entries(options).map(([v, t]) => h('option', { value: v }, t)));
+    sel.value = get(path) || '';
+    sel.addEventListener('change', () => { set(path, sel.value); if (o.rerender) render(); });
+    return h('div', { class: 'field' }, h('label', { for: id }, label), sel, h('span', { class: 'err', id: errId(id) }));
+  }
+  function checkbox(id, label, path, opts) {
+    const o = opts || {};
+    const cb = h('input', { type: 'checkbox', id, name: id, checked: !!get(path), 'aria-describedby': errId(id) });
+    cb.addEventListener('change', () => { set(path, cb.checked); if (o.rerender) render(); });
+    return h('div', {}, h('label', { class: 'check', for: id }, cb, h('span', {}, label)), h('span', { class: 'err', id: errId(id) }));
+  }
+  function radios(name, legend, path, options, opts) {
+    const o = opts || {};
+    return h('fieldset', { id: name, 'aria-describedby': errId(name) }, h('legend', {}, legend),
+      h('div', { class: 'radio-row' }, Object.entries(options).map(([v, t]) => {
+        const r = h('input', { type: 'radio', name, value: v, checked: get(path) === v, id: name + '-' + v });
+        r.addEventListener('change', () => { set(path, v); if (o.rerender) render(); });
+        return h('label', { for: name + '-' + v }, r, t);
+      })), h('span', { class: 'err', id: errId(name) }));
+  }
+  function fileInput(id, label, key, hint) {
+    const status = h('span', { class: 'file-ok', id: id + '-status', 'aria-live': 'polite' }, ctxFiles[key] ? 'Attached: ' + ctxFiles[key].name : '');
+    const input = h('input', { type: 'file', id, accept: FILE_TYPES, 'aria-describedby': id + '-hint ' + errId(id) });
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0];
+      const err = document.getElementById(errId(id));
+      err.textContent = '';
+      if (!f) return;
+      if (f.size > MAX_FILE) { err.textContent = 'That file is over 10 MB. Try a smaller scan or photo.'; input.value = ''; return; }
+      ctxFiles[key] = { name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) };
+      status.textContent = 'Attached: ' + f.name;
+    });
+    return h('div', { class: 'field' }, h('label', { for: id }, label),
+      h('span', { class: 'hint', id: id + '-hint' }, hint || 'PDF or photo, up to 10 MB. Attachments are not saved if you leave this page.'),
+      input, status, h('span', { class: 'err', id: errId(id) }));
+  }
+
+  /* ---------- steps ---------- */
+  const STEP = {
+    welcome() {
+      const need = ['Signed W-9 (PDF or photo). Foreign vendors: W-8BEN-E.', 'Your bank name and the last 4 digits of the account. Never the full number.',
+        'Names and phone numbers for your contacts'];
+      if (CFG.agreements.length) need.push('Time to read ' + CFG.agreements.length + ' agreement' + (CFG.agreements.length > 1 ? 's' : ''));
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Welcome, ' + CFG.vendorName),
+        h('p', {}, CFG.company.name + ' asked you to fill in this vendor setup form. It takes about 15 minutes.'),
+        h('h2', {}, 'Have these ready'), h('ul', { class: 'need' }, need.map(n => h('li', {}, n))),
+        h('div', { class: 'banner info' },
+          h('p', {}, 'Nothing is sent anywhere. At the end you download one locked file and send it to ', h('b', {}, CFG.company.contactEmail || CFG.company.name), '.'),
+          h('p', { style: 'margin:0' }, 'You will need a passphrase to lock the file. Call ', h('b', {}, CFG.company.name), CFG.company.contactPhone ? [' at ', h('b', {}, CFG.company.contactPhone)] : '', ' to get it.')),
+        h('p', { class: 'small mute' }, 'Progress saves on this device. Your tax ID number is never saved; you retype it if you come back. Saved progress is erased after you download the file.'),
+        loadCopyControl()
+      ];
+    },
+    business() {
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Your business'),
+        field('legalName', 'Legal name, as on your tax return', 'business.legalName', { required: true, autocomplete: 'organization', max: 160 }),
+        field('dba', 'Doing business as (DBA)', 'business.dba', { max: 160 }),
+        select('entityType', 'Business type', 'business.entityType', V.ENTITY, { required: true }),
+        field('stateOfFormation', 'State where formed (2 letters)', 'business.stateOfFormation', { max: 2, autocomplete: 'address-level1' }),
+        field('yearsInBusiness', 'Years in business', 'business.yearsInBusiness', { inputmode: 'numeric', max: 3 }),
+        field('employees', 'Number of employees', 'business.employees', { inputmode: 'numeric', max: 6 }),
+        field('website', 'Website', 'business.website', { autocomplete: 'url', max: 200 }),
+        field('physicalAddress', 'Physical address', 'business.physicalAddress', { required: true, textarea: true, autocomplete: 'street-address' }),
+        field('mailingAddress', 'Mailing address, if different', 'business.mailingAddress', { textarea: true }),
+        checkbox('remitSame', 'Send payments to the physical address', 'business.remitSame', { rerender: true }),
+        get('business.remitSame') ? null : field('remitAddress', 'Remit-to address for payments', 'business.remitAddress', { required: true, textarea: true })
+      ];
+    },
+    contacts() {
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Contacts'),
+        h('p', { class: 'mute' }, 'The same person can fill more than one role.'),
+        V.contactRoles(CFG.vendorType).map(r => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, r.label),
+          field('c-' + r.id + '-name', 'Name', 'contacts.' + r.id + '.name', { required: true, autocomplete: r.id === 'primary' ? 'name' : 'off', max: 120 }),
+          field('c-' + r.id + '-phone', 'Phone', 'contacts.' + r.id + '.phone', { required: true, type: 'tel', autocomplete: r.id === 'primary' ? 'tel' : 'off', max: 30 }),
+          field('c-' + r.id + '-email', 'Email', 'contacts.' + r.id + '.email', { required: r.id === 'primary', type: 'email', autocomplete: r.id === 'primary' ? 'email' : 'off', max: 200 })))
+      ];
+    },
+    tax() {
+      const foreign = !!get('tax.foreign');
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Tax (W-9)'),
+        h('p', {}, 'Download the official form from the IRS, fill it in, sign it, and attach it here: ',
+          h('a', { href: 'https://www.irs.gov/pub/irs-pdf/fw9.pdf', target: '_blank', rel: 'noopener noreferrer' }, 'Form W-9 (irs.gov)'), '.'),
+        checkbox('foreign', 'We are a foreign business (not a U.S. person). We attach a W-8BEN-E instead.', 'tax.foreign', { rerender: true }),
+        foreign ? [
+          h('p', {}, h('a', { href: 'https://www.irs.gov/pub/irs-pdf/fw8bene.pdf', target: '_blank', rel: 'noopener noreferrer' }, 'Form W-8BEN-E (irs.gov)')),
+          fileInput('w8-file', 'Signed W-8BEN-E', 'w8')
+        ] : [
+          field('nameOnReturn', 'Name on line 1 of your W-9', 'tax.nameOnReturn', { required: true, max: 160 }),
+          select('classification', 'Federal tax classification (W-9 line 3a)', 'tax.classification', {
+            individual: 'Individual or sole proprietor', 'c-corp': 'C corporation', 's-corp': 'S corporation', partnership: 'Partnership',
+            trust: 'Trust or estate', llc: 'LLC', other: 'Other' }, { required: true }),
+          radios('tinType', 'Tax ID type', 'tax.tinType', { ein: 'EIN', ssn: 'SSN' }),
+          field('tin', 'Tax ID number', 'tin', { required: true, type: 'password', inputmode: 'numeric', max: 11, value: tin,
+            hint: 'Checked here for format only, then only the last 4 digits go in the file. The full number stays on your signed W-9. Never saved on this device.',
+            onInput: v => { tin = v; } }),
+          select('w9Revision', 'Revision printed on the W-9 you signed', 'tax.w9Revision', { 'March 2024': 'Rev. March 2024', other: 'Other or not sure' }),
+          fileInput('w9-file', 'Signed W-9', 'w9')
+        ]
+      ];
+    },
+    payment() {
+      const m = get('payment.method');
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Payment'),
+        radios('method', 'How do you want to be paid?', 'payment.method', { ach: 'ACH (bank transfer)', check: 'Check', wire: 'Wire', card: 'Card' }, { rerender: true }),
+        m === 'ach' || m === 'wire' ? [
+          field('bankName', 'Bank name', 'payment.bankName', { required: true, max: 120 }),
+          field('last4', 'Last 4 digits of the account number', 'payment.last4', { required: true, inputmode: 'numeric', max: 4 })
+        ] : null,
+        h('div', { class: 'banner info' }, CFG.company.name + ' gets your full banking details through a secure channel and confirms them with you by phone. Never put a full account number in this form or in email.')
+      ];
+    },
+    agreements() {
+      if (!CFG.agreements.length) return [h('h1', { id: 'step-title', tabindex: '-1' }, 'Agreements'), h('p', {}, CFG.company.name + ' has no agreements for you to read. Go on to the next step.')];
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Agreements'),
+        h('p', {}, 'Read each document. Check the box under each one you agree to. The file you send records which version you read.'),
+        CFG.agreements.map(a => h('div', { class: 'agree' },
+          h('h2', { style: 'margin-top:0' }, a.name, h('span', { class: 'small mute' }, ' (version ' + a.version + ')')),
+          a.kind === 'pdf' ? h('p', {}, pdfLink(a)) : h('pre', { tabindex: '0', 'aria-label': a.name + ' text' }, a.text),
+          checkbox('ag-' + a.id, 'I have read and agree to ' + a.name + '.', 'agreements.' + a.id)))
+      ];
+    },
+    sign() {
+      const s = F.sign || {};
+      const b = F.business || {};
+      const rows = [['Business', b.legalName], ['Business type', V.ENTITY[b.entityType]], ['Main contact', ((F.contacts || {}).primary || {}).name],
+        ['Tax ID', F.tax && F.tax.foreign ? 'W-8BEN-E attached' : (F.tax.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(F.tax.tinType, tin).last4 || '(retype it on the Tax step)')],
+        ['Payment', (F.payment.method || '').toUpperCase() + (F.payment.last4 ? ', ' + F.payment.bankName + ' ending ' + F.payment.last4 : '')],
+        ['Attachments', Object.values(ctxFiles).map(f => f.name).join(', ') || 'None'],
+        ['Agreements', CFG.agreements.filter(a => F.agreements[a.id]).length + ' of ' + CFG.agreements.length + ' agreed']];
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Review and sign'),
+        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
+        h('button', { class: 'btn link', type: 'button', onclick: () => go(1) }, 'Go back and change something'),
+        field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120 }),
+        field('sign-title', 'Your title', 'sign.title', { required: true, autocomplete: 'organization-title', max: 120 }),
+        checkbox('paper', 'I will sign on paper instead: print this page, sign it, and attach a photo of it.', 'sign.paper', { rerender: true }),
+        s.paper ? [h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Print this page'), fileInput('signed-file', 'Signed page', 'signed')]
+          : [checkbox('consent', 'I agree to use electronic records and signatures for this form.', 'sign.consent'),
+            checkbox('intent', 'I intend my typed name to be my signature.', 'sign.intent'),
+            h('p', { class: 'small mute' }, 'Your signature is dated when you download the file.')]
+      ];
+    },
+    download() {
+      const pass = h('input', { type: 'text', id: 'passphrase', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': 'passphrase-hint passphrase-err', maxlength: '16' });
+      const result = h('div', { id: 'result', 'aria-live': 'polite' });
+      const btn = h('button', { class: 'btn pri', type: 'button', id: 'build' }, 'Download file');
+      btn.addEventListener('click', async () => {
+        const err = document.getElementById('passphrase-err'); err.textContent = '';
+        pass.removeAttribute('aria-invalid');
+        if (!SEAL.looksValid(pass.value)) { err.textContent = 'Enter the 12-character passphrase you got by phone, like ABCD-EFGH-JKLM.'; pass.setAttribute('aria-invalid', 'true'); pass.focus(); return; }
+        btn.disabled = true; btn.textContent = 'Locking the file...';
+        try {
+          built = await buildSubmission(pass.value);
+          saveBlob(built.bytes, built.fileName);
+          clearSaved();
+          result.replaceChildren(h('div', { class: 'banner ok' },
+            h('p', {}, h('b', {}, 'Downloaded: '), built.fileName),
+            h('p', {}, 'Email it to ', h('b', {}, CFG.company.contactEmail || CFG.company.name), '. Saved progress was erased from this device.'),
+            h('p', { style: 'margin:0' }, 'File check code: ', h('span', { class: 'code', id: 'check-code' }, built.checkCode), h('br'),
+              h('span', { class: 'small' }, 'Read this code to ' + CFG.company.name + ' if they ask. It proves the file was not changed.'))),
+            h('button', { class: 'btn', type: 'button', onclick: () => saveBlob(built.bytes, built.fileName) }, 'Download again'));
+        } catch (e) {
+          err.textContent = e.message;
+        } finally { btn.disabled = false; btn.textContent = 'Download file'; }
+      });
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Download and send'),
+        h('p', {}, 'Call ', h('b', {}, CFG.company.name), CFG.company.contactPhone ? [' at ', h('b', {}, CFG.company.contactPhone)] : '', ' to get the passphrase. It locks the file so only they can open it.'),
+        h('div', { class: 'field' }, h('label', { for: 'passphrase' }, 'Passphrase'), h('span', { class: 'hint', id: 'passphrase-hint' }, '12 letters and numbers, like ABCD-EFGH-JKLM. Dashes are optional.'),
+          pass, h('span', { class: 'err', id: 'passphrase-err' })),
+        btn, result
+      ];
+    }
+  };
+
+  function pdfLink(a) {
+    const bytes = SEAL.unb64(a.dataB64);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    return h('a', { href: url, download: V.safeName(a.name) + ' v' + a.version + '.pdf' }, 'Open ' + a.name + ' (PDF)');
+  }
+
+  function loadCopyControl() {
+    const input = h('input', { type: 'file', id: 'load-copy', accept: '.json,application/json' });
+    const msg = h('span', { class: 'err', id: 'load-copy-err' });
+    input.addEventListener('change', async () => {
+      const f = input.files && input.files[0]; if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        if (data.kind !== 'vendor-intake/form-progress' || data.formId !== CFG.formId) throw new Error('That copy is from a different form.');
+        F = Object.assign(blank(), data.form); delete F.tin; save(); idx = 1; render();
+      } catch (e) { msg.textContent = e.message; }
+    });
+    return h('details', {}, h('summary', {}, 'Continue from a saved copy'),
+      h('div', { class: 'field', style: 'margin-top:8px' }, h('label', { for: 'load-copy' }, 'Saved copy (.json)'), input, msg));
+  }
+
+  /* ---------- building the submission ---------- */
+  function extOf(name, type) {
+    const m = /\.([a-z0-9]{2,5})$/i.exec(name || '');
+    if (m) return m[1].toLowerCase();
+    return { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic' }[type] || 'bin';
+  }
+  async function buildSubmission(passphrase) {
+    const at = new Date().toISOString();
+    const t = F.tax || {};
+    const tinRes = t.foreign ? { ok: true, last4: '' } : V.checkTin(t.tinType, tin);
+    if (!tinRes.ok) throw new Error('Go back to the Tax step and retype your tax ID number.');
+    const docs = [];
+    for (const [role, f] of Object.entries(ctxFiles)) {
+      if (role === 'w9' && t.foreign) continue;
+      if (role === 'w8' && !t.foreign) continue;
+      if (role === 'signed' && !(F.sign || {}).paper) continue;
+      docs.push({ role, name: 'documents/' + role + '.' + extOf(f.name, f.type), originalName: f.name, data: f.data, size: f.data.length, sha256: await Z.sha256Hex(f.data) });
+    }
+    const sub = {
+      schemaVersion: '1.0', kind: 'vendor-intake/submission', formId: CFG.formId, formVersion: CFG.formVersion,
+      vendorId: CFG.vendorId, vendorType: CFG.vendorType, companyName: CFG.company.name, createdAt: at,
+      business: F.business, contacts: F.contacts,
+      tax: { foreign: !!t.foreign, nameOnReturn: t.foreign ? '' : t.nameOnReturn, classification: t.foreign ? '' : t.classification,
+        tinType: t.foreign ? '' : t.tinType, tinLast4: tinRes.last4, w9Revision: t.foreign ? '' : (t.w9Revision || '') },
+      payment: { method: F.payment.method, bankName: F.payment.bankName || '', last4: F.payment.last4 || '' },
+      agreements: CFG.agreements.filter(a => F.agreements[a.id]).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, agreedAt: at })),
+      signature: { name: F.sign.name, title: F.sign.title, paper: !!F.sign.paper, consent: !!F.sign.consent, intent: !!F.sign.intent, at },
+      documents: docs.map(d => ({ role: d.role, file: d.name, originalName: d.originalName, size: d.size, sha256: d.sha256 }))
+    };
+    const subText = JSON.stringify(sub, null, 2);
+    const summary = summaryHtml(sub);
+    const files = [{ name: 'submission.json', data: subText }, { name: 'summary.html', data: summary }].concat(docs.map(d => ({ name: d.name, data: d.data })));
+    const manifest = { schemaVersion: '1.0', kind: 'vendor-intake/manifest', vendorId: CFG.vendorId, createdAt: at, files: [] };
+    for (const f of files) { const b = Z.bytes(f.data); manifest.files.push({ name: f.name, size: b.length, sha256: await Z.sha256Hex(b) }); }
+    const manText = JSON.stringify(manifest, null, 2);
+    const code = Z.checkCode(await Z.sha256Hex(manText));
+    const zipped = Z.zip(files.concat({ name: 'manifest.json', data: manText }));
+    const bytes = await SEAL.seal(zipped, passphrase, { vendorId: CFG.vendorId, formId: CFG.formId, createdAt: at });
+    const fileName = CFG.vendorId + ' ' + V.safeName(F.business.legalName || CFG.vendorName, 50) + ' submission.visub';
+    return { bytes, fileName, checkCode: code };
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function summaryHtml(sub) {
+    const b = sub.business || {};
+    const rows = [['Vendor ID', sub.vendorId], ['Legal name', b.legalName], ['DBA', b.dba], ['Business type', V.ENTITY[b.entityType]], ['State formed', b.stateOfFormation],
+      ['Physical address', b.physicalAddress], ['Remit-to', b.remitSame ? 'Same as physical' : b.remitAddress], ['Tax ID', sub.tax.foreign ? 'Foreign: W-8BEN-E' : sub.tax.tinType.toUpperCase() + ' ending ' + sub.tax.tinLast4],
+      ['Payment', sub.payment.method + (sub.payment.last4 ? ', ' + sub.payment.bankName + ' ending ' + sub.payment.last4 : '')],
+      ['Agreements', sub.agreements.map(a => a.name + ' v' + a.version).join('; ')], ['Signed', sub.signature.name + ', ' + sub.signature.title + ', ' + sub.signature.at + (sub.signature.paper ? ' (on paper, attached)' : ' (typed signature)')]];
+    for (const [id, c] of Object.entries(sub.contacts || {})) rows.push(['Contact: ' + id, [c.name, c.phone, c.email].filter(Boolean).join(', ')]);
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>Vendor submission ' + esc(sub.vendorId) + '</title>' +
+      '<style>body{font:14px/1.5 system-ui,sans-serif;color:#1c2733;max-width:760px;margin:24px auto;padding:0 16px}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #d5dbe1}th{width:32%;color:#4f5b67}<\/style></head><body>' +
+      '<h1>Vendor submission for ' + esc(sub.companyName) + '</h1><p>Made with Vendor Intake. Printable copy of what the vendor sent.</p><table>' +
+      rows.map(([k, v]) => '<tr><th>' + esc(k) + '</th><td>' + esc(v) + '</td></tr>').join('') + '</table></body></html>';
+  }
+
+  function saveBlob(bytes, name) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    const a = h('a', { href: url, download: name, style: 'display:none' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  function saveCopy() {
+    const copy = { kind: 'vendor-intake/form-progress', formId: CFG.formId, savedAt: new Date().toISOString(), form: Object.assign({}, F) };
+    delete copy.form.tin;
+    saveBlob(new TextEncoder().encode(JSON.stringify(copy, null, 2)), CFG.vendorId + ' vendor form progress.json');
+  }
+
+  /* ---------- navigation, errors, focus ---------- */
+  function showErrors(list) {
+    const box = document.getElementById('errors');
+    for (const el of app.querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
+    for (const el of app.querySelectorAll('.err')) el.textContent = '';
+    if (!list.length) { box.replaceChildren(); return; }
+    box.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, h('b', {}, 'Fix ' + (list.length === 1 ? 'this' : 'these ' + list.length) + ' before you go on:'),
+      h('ul', {}, list.map(e => h('li', {}, h('a', { href: '#' + e.field, onclick: ev => { ev.preventDefault(); const t = document.getElementById(e.field); if (t) (t.querySelector('input') || t).focus(); } }, e.message))))));
+    for (const e of list) {
+      const el = document.getElementById(e.field);
+      if (el) el.setAttribute('aria-invalid', 'true');
+      const m = document.getElementById(errId(e.field));
+      if (m) m.textContent = e.message;
+    }
+    box.focus();
+  }
+  function go(to) { idx = to; save(); render(); }
+  function next() {
+    const problems = V.checkStep(steps[idx], F, ctx());
+    if (problems.length) return showErrors(problems);
+    go(idx + 1);
+  }
+  function render() {
+    const step = steps[idx];
+    const keep = render.lastIdx === idx && document.activeElement ? document.activeElement.id : '';
+    document.getElementById('errors').replaceChildren();
+    document.getElementById('progress').replaceChildren(
+      h('span', { class: 'lbl' }, 'Step ' + (idx + 1) + ' of ' + steps.length + ': ' + V.STEP_LABEL[step]),
+      h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Form progress', 'aria-valuemin': '1', 'aria-valuemax': String(steps.length), 'aria-valuenow': String(idx + 1) },
+        h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })));
+    app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
+    const nav = document.getElementById('nav');
+    nav.replaceChildren(
+      idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
+      idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : null,
+      idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+    /* Focus moves to the heading only when the step changes, not when a choice redraws the step. */
+    const title = document.getElementById('step-title');
+    if (title && render.lastIdx != null && render.lastIdx !== idx) title.focus();
+    else if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
+    render.lastIdx = idx;
+  }
+  render();
+})();

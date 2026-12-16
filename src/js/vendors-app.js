@@ -1,0 +1,641 @@
+/* Vendor Intake reviewer app, build step 2 slice 2: vendor screens.
+   Home (four folders), Invite, Import, vendor file, agreements, register, demo vendors.
+   app.js calls window.VIScreens(api) once and routes to the screens returned here.
+   No renewal or certificate tracking here: that waits on review fix 10. */
+window.VIScreens = function (api) {
+  'use strict';
+  const { state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL } = api;
+  const R = window.VIRules, S = window.VIStore, V = window.VIVendor, Z = window.VIZip, SEAL = window.VISeal, X = window.VIXlsx;
+  const FORM = JSON.parse(document.getElementById('form-template').textContent);
+  const FORM_VERSION = (document.querySelector('meta[name=generator]') || {}).content || 'Vendor Intake';
+
+  /* ---------- small helpers ---------- */
+  function nowIso() { return new Date().toISOString(); }
+  function person() { const p = me(); return { name: p.name, title: p.title, role: p.role || 'reviewer', device: p.device }; }
+  function by() { const p = person(); return { name: p.name, title: p.title }; }
+  function needName() {
+    const p = person();
+    return p.name && p.title ? null : h('div', { class: 'banner warn' }, 'Add your name and title in Settings first. They go on every record you make.');
+  }
+  function saveBlob(bytes, name, type) {
+    const url = URL.createObjectURL(new Blob([bytes], { type: type || 'application/octet-stream' }));
+    const a = h('a', { href: url, download: name, style: 'display:none' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  function backLink(label) { return h('button', { class: 'btn', onclick: () => leaveVendor(() => show('home')) }, label || 'Back to vendors'); }
+  function err(box, text) { box.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, text)); }
+  function short(iso) { return iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; }
+
+  /* ---------- loading vendors ---------- */
+  async function loadVendors() {
+    const list = await S.listVendors(state.root);
+    const vendors = [];
+    for (const v of list.vendors) {
+      try {
+        const { events, conflicts } = await S.readEvents(v.handle);
+        const summary = V.summarize(events);
+        const lock = await S.readLock(state.root, v.id);
+        vendors.push(Object.assign({}, v, { summary, conflicts, lock, events }));
+      } catch (e) {
+        list.strays.push(v.folder + '/' + v.dirName + ' (log could not be read: ' + e.message + ')');
+      }
+    }
+    state.list = Object.assign(list, { vendors });
+    state.agreements = await S.loadAgreements(state.root);
+    return state.list;
+  }
+  async function findVendor(id) {
+    await loadVendors();
+    return state.list.vendors.find(v => v.id === id) || null;
+  }
+  function mismatches() {
+    return state.list.vendors.filter(v => V.folderFor(v.summary.status) !== v.folder && !state.list.duplicates.some(d => d.some(x => x.id === v.id)));
+  }
+
+  /* Moves the vendor folder to match its status, then rewrites vendor.json. */
+  async function settle(v) {
+    const want = V.folderFor(v.summary.status);
+    let cur = v;
+    if (v.folder !== want) cur = await S.moveVendor(state.root, v, want);
+    await S.rebuildSummary(cur.handle);
+    return cur;
+  }
+
+  /* ---------- home: the four folders ---------- */
+  async function home() {
+    const seq = state.seq;
+    await loadVendors();
+    if (seq !== state.seq) return;
+    const L = state.list;
+    const tab = state.tab || '1 New';
+    const q = (state.search || '').toLowerCase();
+    const counts = Object.fromEntries(S.STATUS_FOLDERS.map(f => [f, L.vendors.filter(v => v.folder === f).length]));
+    const shown = L.vendors.filter(v => v.folder === tab)
+      .filter(v => !q || (v.id + ' ' + v.summary.name + ' ' + ((v.summary.latest || {}).dba || '')).toLowerCase().includes(q))
+      .sort((a, b) => (a.summary.updatedAt < b.summary.updatedAt ? 1 : -1));
+    const search = h('input', { type: 'text', id: 'search', placeholder: 'Search name or ID', 'aria-label': 'Search vendors', value: state.search || '' });
+    search.addEventListener('input', () => { state.search = search.value; renderRows(); });
+    const body = h('tbody');
+    function renderRows() {
+      const qq = (state.search || '').toLowerCase();
+      const rows = L.vendors.filter(v => v.folder === tab)
+        .filter(v => !qq || (v.id + ' ' + v.summary.name).toLowerCase().includes(qq))
+        .sort((a, b) => (a.summary.updatedAt < b.summary.updatedAt ? 1 : -1));
+      body.replaceChildren(...(rows.length ? rows.map(vendorRow) : [h('tr', {}, h('td', { colspan: '5', class: 'mute' }, 'No vendors in ' + tab + '.'))]));
+    }
+    renderRows();
+    void shown;
+
+    const warnings = [];
+    if (L.conflicts.length) warnings.push(h('div', { class: 'banner warn', id: 'sync-warning' }, h('b', {}, 'Sync check: '),
+      L.conflicts.length + ' conflicted cop' + (L.conflicts.length === 1 ? 'y' : 'ies') + ' found. Nothing was deleted. Open each one in File Explorer and keep the right file: ', L.conflicts.join('; ')));
+    for (const dup of L.duplicates) warnings.push(duplicateCard(dup));
+    for (const v of mismatches()) warnings.push(h('div', { class: 'banner warn', 'data-mismatch': v.id },
+      v.id + ' ' + v.summary.name + ' is in ' + v.folder + ' but its status is ' + V.STATUS_LABEL[v.summary.status] + '. Someone may have moved the folder by hand. ',
+      h('button', { class: 'btn', onclick: async () => {
+        const from = v.folder;
+        await S.writeEvent(v.handle, { type: 'status-fixed', at: nowIso(), vendorId: v.id, by: by(), from, to: V.folderFor(v.summary.status) });
+        try { await settle(v); state.msg = ['ok', v.id + ' moved back to ' + V.folderFor(v.summary.status) + '.']; }
+        catch (e) { state.msg = ['bad', e.message]; }
+        show('home');
+      } }, 'Move it to ' + V.folderFor(v.summary.status))));
+    if (L.strays.length) warnings.push(h('p', { class: 'small mute' }, 'Not vendor folders, left alone: ' + L.strays.join('; ')));
+
+    const types = state.settings.vendorTypes;
+    render(
+      flash(),
+      h('div', { class: 'row', style: 'justify-content:space-between' },
+        h('h1', {}, state.settings.company.name),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', id: 'go-import', onclick: () => show('import') }, 'Import submission'),
+          h('button', { class: 'btn pri', id: 'go-invite', onclick: () => show('invite') }, 'Invite vendor'))),
+      warnings,
+      h('div', { class: 'card' },
+        h('div', { class: 'row', style: 'justify-content:space-between' },
+          h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Status folders' }, S.STATUS_FOLDERS.map(f =>
+            h('button', { role: 'tab', 'aria-selected': f === tab ? 'true' : 'false', class: f === tab ? 'on' : '', 'data-tab': f,
+              onclick: () => { state.tab = f; state.seq = (state.seq || 0) + 1; home(); } }, f, ' ', h('span', { class: 'count' }, String(counts[f]))))),
+          h('div', { style: 'min-width:220px' }, search)),
+        h('table', { id: 'vendors' }, h('thead', {}, h('tr', {}, h('th', {}, 'Vendor'), h('th', {}, 'Type'), h('th', {}, 'Status'), h('th', {}, 'Who has it'), h('th', {}, 'Updated'))), body),
+        h('p', { class: 'small mute', style: 'margin-top:8px' }, 'The tool moves each vendor folder when its status changes. If someone drags a folder by hand, a fix-it note shows above.')),
+      state.mode === 'demo' && !L.vendors.length ? h('div', { class: 'card' }, h('h3', {}, 'Demo'),
+        h('p', { class: 'small mute' }, 'Add four made-up vendors to see each status. They stay in this browser only.'),
+        h('button', { class: 'btn', id: 'seed', onclick: seedDemo }, 'Add sample vendors')) : null,
+      h('div', { class: 'card' }, h('h3', {}, 'Records'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', id: 'register', onclick: rebuildRegister }, 'Rebuild Vendor Register.xlsx'),
+          h('button', { class: 'btn', onclick: () => show('agreements') }, 'Agreements (' + state.agreements.agreements.length + ')')),
+        h('p', { class: 'small mute', style: 'margin-top:8px' }, 'The register is rebuilt from the vendor folders. Don\'t type in it; changes there are overwritten.')),
+      h('h2', { style: 'margin-top:18px' }, 'Insurance requirements'),
+      h('div', { class: 'grid2' }, types.map(t => {
+        const gate = R.inviteGate(state.req, t);
+        return h('div', { class: 'card', 'data-gate': t },
+          h('h3', {}, TYPE_LABEL[t]),
+          gate.open ? h('div', { class: 'banner ok' }, 'Invites unlocked.')
+            : h('div', {}, h('div', { class: 'banner warn' }, 'Invites locked. ' + gate.reason),
+              h('ul', { class: 'small' }, gate.waiting.map(w => h('li', {}, w)))),
+          h('button', { class: 'btn', onclick: () => { state.groupId = state.req.groups.find(g => g.vendorType === t).id; show('requirements'); } }, 'Open requirements'));
+      })));
+  }
+
+  function vendorRow(v) {
+    const s = v.summary;
+    const flags = [];
+    const age = V.inviteAge(s);
+    if (age.stale) flags.push(chip('Invited ' + age.days + ' days ago', 'warn'),
+      h('button', { class: 'btn small-btn', 'data-reissue': v.id, onclick: () => reissue(v) }, 'Make a new form'));
+    if (s.bank.flagged && !s.bank.approved) flags.push(chip('Bank change: call back', 'bad'));
+    if (V.agreementsToReack(s.acknowledged, state.agreements.agreements).length) flags.push(chip('Agreement changed', 'warn'));
+    if (v.conflicts.length) flags.push(chip('Sync conflict', 'warn'));
+    const ls = V.lockState(v.lock, person());
+    return h('tr', { 'data-vendor': v.id },
+      h('td', {}, h('button', { class: 'linkish', onclick: () => openVendor(v.id) }, h('b', {}, v.id + ' ' + s.name)),
+        (s.latest && s.latest.dba) ? h('div', { class: 'small mute' }, 'DBA ' + s.latest.dba) : null,
+        flags.length ? h('div', { class: 'row', style: 'gap:6px;margin-top:4px' }, flags) : null),
+      h('td', {}, V.TYPE_LABEL[s.type]),
+      h('td', {}, chip(V.STATUS_LABEL[s.status], V.STATUS_CHIP[s.status])),
+      h('td', { class: 'small' }, ls.held ? ls.name + ' is reviewing' : ls.mine ? 'You' : ''),
+      h('td', { class: 'small' }, short(s.updatedAt)));
+  }
+
+  function duplicateCard(list) {
+    return h('div', { class: 'banner warn', 'data-duplicate': list[0].id },
+      h('p', {}, h('b', {}, list[0].id + ' is in more than one folder. '), 'Sync can do this. Pick the copy to keep. The other one goes to "_set aside" in the records folder; nothing is deleted.'),
+      list.map(v => h('div', { class: 'row', style: 'margin:4px 0' }, h('span', {}, v.folder + ' / ' + v.dirName),
+        h('button', { class: 'btn', onclick: async () => {
+          for (const other of list) if (other !== v) await S.setAside(state.root, other);
+          state.msg = ['ok', 'Kept the copy in ' + v.folder + '. The other copy is in _set aside.'];
+          show('home');
+        } }, 'Keep this one'))));
+  }
+
+  /* ---------- invite (mockup: Invite vendor) ---------- */
+  async function invite() {
+    const seq = state.seq;
+    await loadVendors();
+    if (seq !== state.seq) return;
+    const s = state.settings;
+    const open = s.vendorTypes.filter(t => R.inviteGate(state.req, t).open);
+    const type = h('select', { id: 'inv-type' }, s.vendorTypes.map(t => h('option', { value: t, disabled: !open.includes(t) || null }, TYPE_LABEL[t] + (open.includes(t) ? '' : ' (requirements not decided)'))));
+    if (open.length) type.value = open[0];
+    const name = h('input', { type: 'text', id: 'inv-name', maxlength: '120' });
+    const email = h('input', { type: 'email', id: 'inv-email', maxlength: '200' });
+    const box = h('div');
+    const missing = [];
+    if (!s.company.contactEmail) missing.push('an email address vendors send the file to');
+    if (!s.company.contactPhone) missing.push('a phone number vendors call for the passphrase');
+    render(flash(), h('div', { class: 'card', style: 'max-width:720px' },
+      h('h1', {}, 'Invite a vendor'),
+      h('p', { class: 'mute' }, 'This makes a vendor form for one vendor. Post it on your website or send a share link. The vendor fills it in on any device and sends back one locked file.'),
+      needName(),
+      missing.length ? h('div', { class: 'banner warn' }, 'Add ' + missing.join(' and ') + ' in Settings first. They show on the vendor form.') : null,
+      open.length ? null : h('div', { class: 'banner warn' }, 'Accept, edit or mark not required the insurance requirements for a vendor type before you invite.'),
+      box,
+      h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 'inv-type' }, 'Vendor type'), type),
+        h('div', { class: 'field' }, h('label', { for: 'inv-name' }, 'Vendor name'), name),
+        h('div', { class: 'field' }, h('label', { for: 'inv-email' }, 'Vendor email (for your records only; nothing is sent)'), email)),
+      h('p', { class: 'small mute' }, state.agreements.agreements.length + ' agreement(s) go in the form. ', h('button', { class: 'linkish', onclick: () => show('agreements') }, 'Manage agreements')),
+      h('div', { class: 'row' }, backLink('Cancel'),
+        h('button', { class: 'btn pri', id: 'create-form', disabled: !open.length || missing.length || !person().name || null, onclick: async () => {
+          if (!name.value.trim()) return err(box, 'Enter the vendor name.');
+          if (email.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value)) return err(box, 'That email address does not look right.');
+          if (!R.inviteGate(state.req, type.value).open) return err(box, 'Requirements for this vendor type are not decided yet.');
+          try { await createInvite(type.value, name.value.trim(), email.value.trim()); }
+          catch (e) { err(box, e.message); }
+        } }, 'Create vendor form'))));
+  }
+
+  async function formConfig(id, vendorName, vendorType, formId) {
+    const agreements = [];
+    for (const a of state.agreements.agreements) {
+      const data = await S.readAgreementFile(state.root, a);
+      const item = { id: a.id, name: a.name, kind: a.kind, version: a.version, sha256: a.sha256 };
+      if (a.kind === 'pdf') item.dataB64 = SEAL.b64(data); else item.text = Z.text(data);
+      agreements.push(item);
+    }
+    const c = state.settings.company;
+    return { schemaVersion: '1.0', kind: 'vendor-intake/form-config', formId, formVersion: FORM_VERSION, createdAt: nowIso(),
+      vendorId: id, vendorName, vendorType, company: { name: c.name, contactEmail: c.contactEmail || '', contactPhone: c.contactPhone || '' }, agreements };
+  }
+  function formHtml(config) {
+    const json = JSON.stringify(config).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+    return FORM.html.replace(FORM.marker, () => json);
+  }
+  function newFormId(id) { const r = crypto.getRandomValues(new Uint8Array(4)); return id + '-' + Array.from(r, b => b.toString(16).padStart(2, '0')).join(''); }
+
+  async function writeForm(id, vendorName, vendorType) {
+    const formId = newFormId(id);
+    const passphrase = SEAL.newPassphrase();
+    const html = formHtml(await formConfig(id, vendorName, vendorType, formId));
+    const invites = await state.root.getDirectoryHandle('invites', { create: true });
+    const file = await S.freeName(invites, V.safeName(id + ' ' + vendorName, 70) + ' vendor form.html');
+    await S.writeBytes(invites, file, new TextEncoder().encode(html));
+    return { formId, passphrase, html, file };
+  }
+
+  async function createInvite(type, vendorName, vendorEmail) {
+    const names = state.list.vendors.map(v => v.dirName);
+    for await (const [n] of (await state.root.getDirectoryHandle('invites', { create: true })).entries()) names.push(n);
+    const id = V.nextId(names);
+    const f = await writeForm(id, vendorName, type);
+    await S.createVendor(state.root, { type: 'invited', at: nowIso(), vendorId: id, vendorName, vendorType: type, vendorEmail, by: by(),
+      formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version });
+    inviteDone(id, vendorName, f);
+  }
+
+  async function reissue(v) {
+    const f = await writeForm(v.id, v.summary.name, v.summary.type);
+    await S.writeEvent(v.handle, { type: 'form-reissued', at: nowIso(), vendorId: v.id, by: by(), formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase,
+      agreementsVersion: state.agreements.version });
+    await S.rebuildSummary(v.handle);
+    inviteDone(v.id, v.summary.name, f, true);
+  }
+
+  function inviteDone(id, vendorName, f, again) {
+    const c = state.settings.company;
+    const message = 'Hello,\n\n' + c.name + ' uses a vendor setup form for new vendors. Please open the form below on any computer or phone, fill it in, and download the locked file at the end.\n\n' +
+      '[Link to the form on your website or share link]\n\n' +
+      'Call ' + (c.contactPhone || 'us') + ' when you reach the last step. We will give you the passphrase that locks the file. Then email the file to ' + (c.contactEmail || 'us') + '.\n\n' +
+      'Please do not email your full tax ID or bank account number. The form asks only for what it needs.\n\nThank you,\n' + (me().name || c.name);
+    const msg = h('textarea', { id: 'invite-message', rows: '11', readonly: true }); msg.value = message;
+    render(h('div', { class: 'card', style: 'max-width:760px' },
+      h('h1', {}, (again ? 'New vendor form for ' : 'Vendor form ready: ') + id + ' ' + vendorName),
+      h('div', { class: 'banner ok', role: 'status' }, 'Saved in invites/' + f.file + '. The vendor is in 1 New.'),
+      h('h3', {}, 'Passphrase for this vendor'),
+      h('p', { class: 'code', id: 'passphrase' }, f.passphrase),
+      h('p', { class: 'small mute' }, 'Give it to the vendor by phone when they call, never by email. It is kept in this vendor\'s folder, so anyone with access to the records folder can see it.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn pri', id: 'download-form', onclick: () => saveBlob(new TextEncoder().encode(f.html), f.file, 'text/html') }, 'Download vendor form'),
+        h('button', { class: 'btn', onclick: () => navigator.clipboard && navigator.clipboard.writeText(message) }, 'Copy email message')),
+      h('h3', { style: 'margin-top:14px' }, 'Email message'), msg,
+      h('p', { class: 'small mute' }, 'Post the form file on your website, or upload it to OneDrive, Google Drive or Dropbox and share a download link. Email attachments of HTML files are often blocked.'),
+      h('div', { class: 'row', style: 'margin-top:10px' }, backLink())));
+  }
+
+  /* ---------- import (mockup: Import a submission) ---------- */
+  function importScreen() {
+    const file = h('input', { type: 'file', id: 'imp-file', accept: '.visub' });
+    const pass = h('input', { type: 'text', id: 'imp-pass', autocomplete: 'off', placeholder: 'ABCD-EFGH-JKLM' });
+    const box = h('div', { id: 'imp-result' });
+    let bytes = null, header = null, vendor = null;
+    file.addEventListener('change', async () => {
+      box.replaceChildren();
+      const f = file.files && file.files[0]; if (!f) return;
+      try {
+        bytes = new Uint8Array(await f.arrayBuffer());
+        header = SEAL.readHeader(bytes).header;
+        vendor = await findVendor(header.vendorId);
+        if (!vendor) return err(box, 'This file is for ' + header.vendorId + ', and there is no ' + header.vendorId + ' in this records folder.');
+        const known = vendor.events.filter(e => (e.type === 'invited' || e.type === 'form-reissued') && e.formId === header.formId);
+        if (known.length) pass.value = known[known.length - 1].passphrase;
+        box.replaceChildren(h('div', { class: 'banner info' }, 'File for ' + vendor.id + ' ' + vendor.summary.name + '. ' +
+          (known.length ? 'Passphrase filled in from this vendor\'s records.' : 'This form is not in the vendor\'s records. Type the passphrase you gave them.')));
+      } catch (e) { err(box, e.message); }
+    });
+    const unlock = h('button', { class: 'btn pri', id: 'unlock', onclick: async () => {
+      if (!bytes || !vendor) return err(box, 'Choose the vendor\'s file first.');
+      unlock.disabled = true; unlock.textContent = 'Unlocking...';
+      try { await preview(bytes, pass.value, vendor, box); }
+      catch (e) { err(box, e.message); }
+      finally { unlock.disabled = false; unlock.textContent = 'Unlock and check'; }
+    } }, 'Unlock and check');
+    render(flash(), h('div', { class: 'card', style: 'max-width:860px' },
+      h('h1', {}, 'Import a submission'),
+      needName(),
+      h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 'imp-file' }, 'Vendor\'s file (.visub)'), file),
+        h('div', { class: 'field' }, h('label', { for: 'imp-pass' }, 'Passphrase you gave the vendor by phone'), pass)),
+      h('div', { class: 'row' }, backLink('Cancel'), unlock),
+      box));
+  }
+
+  /* Unlock, check every file's code, compare with the last submission. Nothing is saved yet. */
+  async function openSubmission(bytes, passphrase) {
+    const { header, data } = await SEAL.open(bytes, passphrase);
+    const entries = Z.unzip(data);
+    const byName = new Map(entries.map(e => [e.name, e.data]));
+    const man = byName.get('manifest.json');
+    if (!man) throw new Error('The file has no manifest. It was not made by a Vendor Intake form.');
+    const manifest = JSON.parse(Z.text(man));
+    const checkCode = Z.checkCode(await Z.sha256Hex(man));
+    let matched = 0; const bad = [];
+    for (const f of manifest.files) {
+      const d = byName.get(f.name);
+      if (!d || (await Z.sha256Hex(d)) !== f.sha256) bad.push(f.name); else matched++;
+    }
+    const listed = new Set(manifest.files.map(f => f.name).concat('manifest.json'));
+    for (const e of entries) if (!listed.has(e.name)) bad.push(e.name + ' (not in the manifest)');
+    if (bad.length) throw new Error('These files do not match their check codes: ' + bad.join(', ') + '. Ask the vendor to send the file again.');
+    const sub = JSON.parse(Z.text(byName.get('submission.json')));
+    if (sub.kind !== 'vendor-intake/submission' || sub.vendorId !== header.vendorId || sub.formId !== header.formId) throw new Error('The submission inside does not match the file label.');
+    return { header, sub, byName, manifest, checkCode, matched };
+  }
+
+  async function previousSubmission(vendor) {
+    const imports = vendor.events.filter(e => e.type === 'submission-imported');
+    if (!imports.length) return null;
+    const last = imports[imports.length - 1];
+    try { return await S.readJson(await vendor.handle.getDirectoryHandle('submissions'), last.jsonFile); } catch (e) { return null; }
+  }
+
+  async function preview(bytes, passphrase, vendor, box) {
+    const o = await openSubmission(bytes, passphrase);
+    const prev = await previousSubmission(vendor);
+    const diff = V.diffSubmissions(prev, o.sub);
+    const bank = V.bankChanged(prev, o.sub);
+    const docs = o.sub.documents || [];
+    const save = h('button', { class: 'btn pri', id: 'save-import' }, 'Save to vendor folder');
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      try { await saveImport(vendor, bytes, o, prev, bank); }
+      catch (e) { save.disabled = false; err(box, e.message); }
+    });
+    box.replaceChildren(
+      h('div', { class: 'banner ok', role: 'status' }, 'Unlocked. All ' + o.matched + ' file check codes match. Check code ', h('b', { id: 'imp-code' }, o.checkCode), '.'),
+      prev ? h('div', { class: 'banner info' }, 'This is a re-submission. Changes since ' + short(prev.createdAt) + ' are marked.') : null,
+      bank ? h('div', { class: 'banner bad', id: 'bank-flag' }, h('b', {}, 'Payment details changed. '),
+        'Bank ' + ((prev.payment || {}).bankName || '') + ' ending ' + ((prev.payment || {}).last4 || '') + ' is now ' + (o.sub.payment.bankName || '') + ' ending ' + (o.sub.payment.last4 || '') +
+        '. Call back on the number already on file, not one in this submission, before paying. A second person approves the change.') : null,
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'What came in'), h('th', {}, prev ? 'Since the last submission' : ''))),
+        h('tbody', {}, diff.map(d => h('tr', { 'data-section': d.section }, h('td', {}, d.section),
+          h('td', {}, d.change === 'changed' ? chip('Changed', 'warn') : d.change === 'same' ? chip('Same', 'ok') : chip('New', 'br')))),
+          docs.map(d => h('tr', {}, h('td', {}, 'Document: ' + d.role.toUpperCase() + ' (' + d.originalName + ')'), h('td', {}, chip('Match', 'ok')))))),
+      h('p', { class: 'small mute' }, 'Signed by ' + o.sub.signature.name + ', ' + o.sub.signature.title + ', ' + fmtDate(o.sub.signature.at) + (o.sub.signature.paper ? ' on paper (page attached).' : ' with a typed signature.')),
+      h('div', { class: 'row' }, save));
+  }
+
+  async function saveImport(vendor, bytes, o, prev, bank) {
+    const at = nowIso(), day = at.slice(0, 10);
+    const subs = await vendor.handle.getDirectoryHandle('submissions', { create: true });
+    const docsDir = await vendor.handle.getDirectoryHandle('documents', { create: true });
+    const sealed = await S.freeName(subs, day + ' submission.visub');
+    await S.writeBytes(subs, sealed, bytes);
+    const jsonFile = await S.freeName(subs, V.stamp(at) + ' submission.json');
+    await S.writeJson(subs, jsonFile, o.sub);
+    const saved = [];
+    for (const d of o.sub.documents || []) {
+      const ext = (/\.([a-z0-9]{2,5})$/i.exec(d.file) || [, 'bin'])[1].toLowerCase();
+      const name = await S.freeName(docsDir, day + ' ' + V.safeName(d.role, 20) + '.' + ext);
+      await S.writeBytes(docsDir, name, o.byName.get(d.file));
+      saved.push(name);
+    }
+    const summ = await S.freeName(docsDir, day + ' summary.html');
+    await S.writeBytes(docsDir, summ, o.byName.get('summary.html'));
+    const keep = vendor.folder === '4 Complete';
+    await S.writeEvent(vendor.handle, { type: 'submission-imported', at, vendorId: vendor.id, by: by(), file: 'submissions/' + sealed, jsonFile,
+      checkCode: o.checkCode, filesMatched: o.matched, documents: saved, received: day, keepStatus: keep || undefined,
+      summary: V.submissionSummary(o.sub), bankChanged: bank || undefined,
+      bankFrom: bank ? { bankName: prev.payment.bankName, last4: prev.payment.last4 } : undefined,
+      bankTo: bank ? { bankName: o.sub.payment.bankName, last4: o.sub.payment.last4 } : undefined });
+    const fresh = await findVendor(vendor.id);
+    await settle(fresh);
+    await writeRegisterQuietly();
+    state.msg = ['ok', 'Saved. ' + vendor.id + ' is ' + V.STATUS_LABEL[(await findVendor(vendor.id)).summary.status].toLowerCase() + '.'];
+    openVendor(vendor.id);
+  }
+
+  /* ---------- vendor file ---------- */
+  let openId = null;
+  async function leaveVendor(go) {
+    if (openId) { try { await S.clearLock(state.root, openId, person()); } catch (e) { /* lock may be gone */ } openId = null; }
+    go();
+  }
+
+  async function openVendor(id, opts) {
+    const seq = state.seq = (state.seq || 0) + 1;
+    const v = await findVendor(id);
+    if (seq !== state.seq) return;
+    if (!v) { state.msg = ['bad', id + ' is not in this records folder any more.']; return show('home'); }
+    const ls = V.lockState(v.lock, person());
+    const readOnly = ls.held && !(opts && opts.takeOver);
+    if (!readOnly) { await S.writeLock(state.root, id, person()); openId = id; }
+    await S.rebuildSummary(v.handle);
+    if (seq !== state.seq) { if (!readOnly) await S.clearLock(state.root, id, person()); openId = null; return; }
+    state.view = 'vendor';
+    vendorScreen(v, readOnly, ls);
+  }
+
+  function vendorScreen(v, readOnly, ls) {
+    const s = v.summary, l = s.latest || {};
+    const reack = V.agreementsToReack(s.acknowledged, state.agreements.agreements);
+    const actions = [];
+    if (!readOnly && s.status === 'submitted') actions.push(h('button', { class: 'btn pri', id: 'start-review', onclick: async () => {
+      await S.writeEvent(v.handle, { type: 'review-started', at: nowIso(), vendorId: v.id, by: by() });
+      try { await settle(await findVendor(v.id)); state.msg = ['ok', 'Review started. ' + v.id + ' moved to 2 In Progress.']; }
+      catch (e) { state.msg = ['bad', e.message]; }
+      openVendor(v.id);
+    } }, 'Start review'));
+    if (!readOnly && s.status === 'invited') actions.push(h('button', { class: 'btn', onclick: () => reissue(v) }, 'Make a new form'));
+    actions.push(h('button', { class: 'btn', id: 'save-file', onclick: () => saveVendorFile(v) }, 'Save Vendor File.html'));
+    actions.push(h('button', { class: 'btn', onclick: () => window.print() }, 'Print'));
+
+    render(flash(),
+      h('div', { class: 'row', style: 'justify-content:space-between' }, backLink(), h('div', { class: 'row' }, actions)),
+      readOnly ? h('div', { class: 'banner warn', id: 'locked' }, ls.name + ' is reviewing this vendor (since ' + fmtDate(ls.at) + '). You can look; changes are off. ',
+        person().role === 'approver' ? h('button', { class: 'btn', onclick: () => openVendor(v.id, { takeOver: true }) }, 'Take over') : 'An approver can take over.') : null,
+      v.conflicts.length ? h('div', { class: 'banner warn' }, 'Sync conflict copies in this vendor\'s log: ' + v.conflicts.join('; ') + '. Nothing was deleted.') : null,
+      h('div', { class: 'card' },
+        h('div', { class: 'row', style: 'justify-content:space-between' }, h('h1', {}, v.id + ' ' + s.name), chip(V.STATUS_LABEL[s.status], V.STATUS_CHIP[s.status])),
+        h('p', { class: 'small mute' }, V.TYPE_LABEL[s.type] + '. Folder: ' + v.folder + '/' + v.dirName + '.'),
+        l.legalName ? h('dl', { class: 'sum' },
+          [['Legal name', l.legalName], ['DBA', l.dba], ['Business type', V.ENTITY[l.entityType]], ['Main contact', [l.email, l.phone].filter(Boolean).join(', ')],
+            ['Tax ID', l.tinType === 'foreign' ? 'Foreign (W-8BEN-E)' : (l.tinType || '').toUpperCase() + ' ending ' + l.tinLast4],
+            ['Payment', l.paymentMethod + (l.bankLast4 ? ', ' + l.bankName + ' ending ' + l.bankLast4 : '')],
+            ['Signed', l.signedBy + ', ' + fmtDate(l.signedAt)]].filter(r => r[1]).map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))
+          : h('p', { class: 'mute' }, 'No submission yet. Invited ' + short(s.invitedAt) + ' by ' + s.invitedBy.name + '.')),
+      bankCard(v, readOnly),
+      reack.length ? h('div', { class: 'banner warn', id: 'reack' }, h('b', {}, 'Agreement changed since this vendor agreed. '),
+        reack.map(r => r.name + ' (agreed v' + r.agreed + ', now v' + r.current + ')').join('; '), '. Ask them to agree again at their next requalification.') : null,
+      h('div', { class: 'card' }, h('h3', {}, 'Every record, oldest first'),
+        h('table', {}, h('tbody', {}, s.history.map(e => h('tr', {}, h('td', { class: 'small', style: 'white-space:nowrap' }, fmtDate(e.at)), h('td', {}, e.text), h('td', { class: 'small mute' }, e.by))))),
+        h('p', { class: 'small mute' }, 'Nothing is deleted. Each record is its own dated file in log/.')),
+      documentsCard(v),
+      h('div', { class: 'card' }, h('h3', {}, 'Incidents and job ratings'), h('p', { class: 'small mute' }, 'Reserved for build step 6. Incident Intake reports that name ' + v.id + ' and post-job ratings will show here.')));
+  }
+
+  function bankCard(v, readOnly) {
+    const b = v.summary.bank;
+    if (!b.flagged) return null;
+    const box = h('div');
+    const parts = [h('h3', {}, 'Bank change'),
+      h('p', {}, 'From ' + (b.from ? b.from.bankName + ' ending ' + b.from.last4 : '?') + ' to ' + (b.to ? b.to.bankName + ' ending ' + b.to.last4 : '?') + ', flagged ' + fmtDate(b.flaggedAt) + '.'),
+      b.callbacks.map(c => h('p', { class: 'small' }, 'Callback by ' + c.by.name + ' on ' + c.number + ' (number on file), ' + fmtDate(c.at) + ': ' + c.outcome)),
+      b.approved ? h('div', { class: 'banner ok' }, 'Approved by ' + b.approved.by.name + ', ' + fmtDate(b.approved.at) + '.') : null, box];
+    if (!readOnly && !b.approved) {
+      const onFile = numbersOnFile(v);
+      const pick = h('select', { id: 'cb-number' }, h('option', { value: '' }, 'Pick a number from your records'), onFile.map(n => h('option', { value: n.number }, n.number + ' (' + n.from + ')')));
+      const other = h('input', { type: 'tel', id: 'cb-other', placeholder: 'Or type a number from your own records' });
+      const fromFile = h('input', { type: 'checkbox', id: 'cb-onfile' });
+      const outcome = h('input', { type: 'text', id: 'cb-outcome', placeholder: 'What the vendor confirmed, and who you spoke to' });
+      parts.push(h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 'cb-number' }, 'Number you called'), pick),
+        h('div', { class: 'field' }, h('label', { for: 'cb-other' }, 'Other number on file'), other)),
+      h('label', { class: 'check' }, fromFile, h('span', {}, 'This number came from our records, not from the new submission or an email.')),
+      h('div', { class: 'field' }, h('label', { for: 'cb-outcome' }, 'Result'), outcome),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', id: 'log-callback', onclick: async () => {
+          const cb = { by: by(), number: pick.value || other.value, numberSource: fromFile.checked ? 'on-file' : 'unknown', outcome: outcome.value };
+          const problems = V.checkCallback(cb);
+          if (problems.length) return err(box, problems.join(' '));
+          await S.writeEvent(v.handle, Object.assign({ type: 'bank-callback-logged', at: nowIso(), vendorId: v.id }, cb));
+          state.msg = ['ok', 'Callback logged. A second person approves the change.'];
+          openVendor(v.id);
+        } }, 'Log callback'),
+        h('button', { class: 'btn pri', id: 'approve-bank', onclick: async () => {
+          const ok = V.canApproveBankChange(b, by());
+          if (!ok.ok) return err(box, ok.reason);
+          await S.writeEvent(v.handle, { type: 'bank-change-approved', at: nowIso(), vendorId: v.id, by: by() });
+          state.msg = ['ok', 'Bank change approved.'];
+          openVendor(v.id);
+        } }, 'Approve bank change')));
+    }
+    return h('div', { class: 'card', id: 'bank-card' }, parts);
+  }
+
+  /* Numbers from earlier records only: the invite, earlier submissions. Never the newest submission. */
+  function numbersOnFile(v) {
+    const out = [];
+    const imports = v.events.filter(e => e.type === 'submission-imported');
+    for (const e of imports.slice(0, -1)) {
+      const s = e.summary || {};
+      if (s.bankingPhone) out.push({ number: s.bankingPhone, from: 'banking contact, ' + e.received });
+      if (s.phone) out.push({ number: s.phone, from: 'main contact, ' + e.received });
+    }
+    const seen = new Set();
+    return out.filter(n => !seen.has(n.number) && seen.add(n.number));
+  }
+
+  function documentsCard(v) {
+    const list = h('ul', { class: 'small' });
+    (async () => {
+      try {
+        const d = await v.handle.getDirectoryHandle('documents');
+        const names = await S.listNames(d);
+        list.replaceChildren(...(names.length ? names.map(n => h('li', {}, h('button', { class: 'linkish', onclick: async () => saveBlob(await S.readBytes(d, n.name), n.name) }, n.name))) : [h('li', { class: 'mute' }, 'None yet.')]));
+      } catch (e) { list.replaceChildren(h('li', { class: 'mute' }, 'None yet.')); }
+    })();
+    return h('div', { class: 'card' }, h('h3', {}, 'Documents'), list, h('p', { class: 'small mute' }, 'The full tax ID is only on the attached W-9. The records keep the last 4 digits.'));
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  async function saveVendorFile(v) {
+    const s = v.summary, l = s.latest || {};
+    const rows = [['Vendor ID', s.id], ['Name', s.name], ['Type', V.TYPE_LABEL[s.type]], ['Status', V.STATUS_LABEL[s.status]], ['Folder', v.folder],
+      ['Legal name', l.legalName], ['Tax ID', l.tinType ? l.tinType.toUpperCase() + ' ending ' + l.tinLast4 : ''], ['Payment', l.bankLast4 ? l.bankName + ' ending ' + l.bankLast4 : l.paymentMethod]];
+    const html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>Vendor File ' + esc(s.id) + '</title>' +
+      '<style>body{font:14px/1.5 system-ui,sans-serif;color:#1c2733;max-width:820px;margin:24px auto;padding:0 16px}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #d5dbe1}th{color:#4f5b67}<\/style></head><body>' +
+      (state.mode === 'demo' ? '<p><b>SAMPLE. Made-up data, not a real record.</b></p>' : '') +
+      '<h1>Vendor File: ' + esc(s.id + ' ' + s.name) + '</h1><p>Made by Vendor Intake on ' + esc(fmtDate(nowIso())) + '. Rebuilt from the dated records in this folder; do not edit.</p><table>' +
+      rows.filter(r => r[1]).map(([k, val]) => '<tr><th>' + esc(k) + '</th><td>' + esc(val) + '</td></tr>').join('') + '</table><h2>Every record</h2><table>' +
+      s.history.map(e => '<tr><td>' + esc(fmtDate(e.at)) + '</td><td>' + esc(e.text) + '</td><td>' + esc(e.by) + '</td></tr>').join('') +
+      '</table><p>Not legal, tax or insurance advice.</p></body></html>';
+    await S.writeBytes(v.handle, 'Vendor File.html', new TextEncoder().encode(html));
+    state.msg = ['ok', 'Saved Vendor File.html in ' + v.folder + '/' + v.dirName + '.'];
+    openVendor(v.id);
+  }
+
+  /* ---------- agreements ---------- */
+  async function agreements() {
+    const seq = state.seq;
+    state.agreements = await S.loadAgreements(state.root);
+    if (seq !== state.seq) return;
+    const A = state.agreements.agreements;
+    const name = h('input', { type: 'text', id: 'ag-name', maxlength: '120' });
+    const which = h('select', { id: 'ag-which' }, h('option', { value: '' }, 'A new document'), A.map(a => h('option', { value: a.id }, 'New version of ' + a.name)));
+    const file = h('input', { type: 'file', id: 'ag-file', accept: '.pdf,.txt,application/pdf,text/plain' });
+    const text = h('textarea', { id: 'ag-text', rows: '6', placeholder: 'Or paste the text here' });
+    const box = h('div');
+    which.addEventListener('change', () => { const a = A.find(x => x.id === which.value); if (a) name.value = a.name; });
+    render(flash(), h('div', { class: 'card', style: 'max-width:860px' },
+      h('h1', {}, 'Agreements'),
+      h('p', { class: 'mute' }, 'Your own documents, like terms, indemnity or site safety rules, as PDF or text. Vendors read each one and check a box. The record keeps the version and a check code, so you can prove which version they agreed to.'),
+      h('div', { class: 'banner info' }, 'The built-in master indemnification stays off until an attorney has reviewed it. Upload your own documents here. Not legal advice.'),
+      A.length ? h('table', { id: 'ag-list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Document'), h('th', {}, 'Version'), h('th', {}, 'Saved'), h('th', {}, 'Check code'))),
+        h('tbody', {}, A.map(a => h('tr', {}, h('td', {}, a.name, ' ', chip(a.kind.toUpperCase(), '')), h('td', {}, String(a.version)), h('td', { class: 'small' }, fmtDate(a.savedAt) + ', ' + a.savedBy.name), h('td', { class: 'small' }, Z.checkCode(a.sha256))))))
+        : h('p', { class: 'mute' }, 'No agreements yet. Vendor forms will skip the Agreements step until you add one.'),
+      h('h3', { style: 'margin-top:14px' }, 'Add or update'),
+      needName(), box,
+      h('div', { class: 'grid2' },
+        h('div', { class: 'field' }, h('label', { for: 'ag-which' }, 'This is'), which),
+        h('div', { class: 'field' }, h('label', { for: 'ag-name' }, 'Document name'), name)),
+      h('div', { class: 'field' }, h('label', { for: 'ag-file' }, 'PDF or text file'), file),
+      h('div', { class: 'field' }, h('label', { for: 'ag-text' }, 'Text'), text),
+      h('p', { class: 'small mute' }, 'Changing a document flags vendors who agreed to the old version. Older versions stay in the agreements folder.'),
+      h('div', { class: 'row' }, backLink(),
+        h('button', { class: 'btn pri', id: 'ag-save', onclick: async () => {
+          if (!person().name) return err(box, 'Add your name in Settings first.');
+          if (!name.value.trim()) return err(box, 'Enter the document name.');
+          let data, kind;
+          const f = file.files && file.files[0];
+          if (f) {
+            if (f.size > 5 * 1024 * 1024) return err(box, 'Keep agreements under 5 MB so the vendor form stays small.');
+            data = new Uint8Array(await f.arrayBuffer());
+            kind = /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? 'pdf' : 'text';
+            if (kind === 'pdf' && Z.text(data.slice(0, 5)) !== '%PDF-') return err(box, 'That file is not a PDF.');
+          } else if (text.value.trim()) { data = new TextEncoder().encode(text.value); kind = 'text'; }
+          else return err(box, 'Choose a file or paste the text.');
+          const id = which.value || V.safeName(name.value, 40).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agreement';
+          if (!which.value && A.some(a => a.id === id)) return err(box, 'There is already a document with that name. Pick "New version of" instead.');
+          try {
+            const doc = await S.saveAgreement(state.root, state.agreements, { id, name: name.value.trim(), kind }, data, by());
+            state.agreements = doc;
+            state.msg = ['ok', name.value.trim() + ' saved as version ' + doc.agreements.find(a => a.id === id).version + '.'];
+            agreements();
+          } catch (e) { err(box, e.message); }
+        } }, 'Save document'))));
+  }
+
+  /* ---------- register ---------- */
+  async function buildRegister() {
+    await loadVendors();
+    const rows = V.registerRows(state.list.vendors.map(v => v.summary), state.agreements.agreements);
+    const note = 'Rebuilt by Vendor Intake on ' + fmtDate(nowIso()) + ' from the vendor folders. Do not type in it; changes here are overwritten.';
+    const lead = state.mode === 'demo' ? [['SAMPLE. Made-up data, not a real record.'], [note]] : [[note]];
+    return X.xlsx([{ name: 'Vendors', rows: lead.concat([V.REGISTER_HEAD], rows, [[], ['Not legal, tax or insurance advice.']]), head: [lead.length],
+      widths: [10, 28, 18, 18, 18, 14, 26, 16, 22, 8, 8, 8, 10, 18, 8, 10, 12, 14, 10, 28] }]);
+  }
+  async function writeRegisterQuietly() {
+    try { await S.writeTop(state.root, null, 'Vendor Register.xlsx', await buildRegister()); }
+    catch (e) { state.registerError = e.message; }
+  }
+  async function rebuildRegister() {
+    const bytes = await buildRegister();
+    try {
+      await S.writeTop(state.root, null, 'Vendor Register.xlsx', bytes);
+      state.msg = ['ok', 'Vendor Register.xlsx rebuilt in the records folder.'];
+    } catch (e) {
+      state.msg = ['bad', 'Could not save Vendor Register.xlsx. If it is open in Excel, close it and try again. ' + e.message];
+    }
+    if (state.mode === 'demo') saveBlob(bytes, 'Vendor Register (demo).xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    show('home');
+  }
+
+  /* ---------- demo vendors: made-up data only ---------- */
+  async function seedDemo() {
+    const who = { name: 'Dana Ortiz', title: 'Office Manager' };
+    const daysAgo = n => new Date(Date.now() - n * 86400000).toISOString();
+    const make = async (id, vendorName, vendorType, invitedDaysAgo) => S.createVendor(state.root, { type: 'invited', at: daysAgo(invitedDaysAgo), vendorId: id, vendorName, vendorType,
+      vendorEmail: 'office@' + vendorName.toLowerCase().replace(/[^a-z]+/g, '') + '.example', by: who, formId: id + '-demo', formFile: '', passphrase: 'DEMO-DEMO-DEMO', requirementsVersion: 0, agreementsVersion: 0 });
+    const sub = (name, bankName, last4, bankingPhone) => ({ legalName: name, dba: '', entityType: 'llc', stateOfFormation: 'CA', email: 'office@sample.example', phone: '(555) 010-0110',
+      bankingPhone, tinType: 'ein', tinLast4: '0000', paymentMethod: 'ach', bankName, bankLast4: last4, agreements: [], signedBy: 'Sam Example', signedAt: daysAgo(3) });
+    await make('V-0001', 'Sample HVAC Co', 'service-provider', 20);
+    let v = (await findVendor('V-0001'));
+    await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(12), vendorId: 'V-0001', by: who, file: '', jsonFile: '', checkCode: '0000 0000 0000 0000', filesMatched: 3, received: daysAgo(12).slice(0, 10), summary: sub('Sample HVAC Co', 'Sample Bank', '4417', '(555) 010-0111') });
+    await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(1), vendorId: 'V-0001', by: who, file: '', jsonFile: '', checkCode: '1111 1111 1111 1111', filesMatched: 3, received: daysAgo(1).slice(0, 10),
+      summary: sub('Sample HVAC Co', 'Other Sample Bank', '9032', '(555) 010-0199'), bankChanged: true, bankFrom: { bankName: 'Sample Bank', last4: '4417' }, bankTo: { bankName: 'Other Sample Bank', last4: '9032' } });
+    await settle(await findVendor('V-0001'));
+    await make('V-0002', 'Sample Landscaping', 'service-provider', 41);
+    await make('V-0003', 'Bluegate Freight LLC', 'motor-carrier', 9);
+    v = await findVendor('V-0003');
+    await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(4), vendorId: 'V-0003', by: who, file: '', jsonFile: '', checkCode: '2222 2222 2222 2222', filesMatched: 2, received: daysAgo(4).slice(0, 10), summary: sub('Bluegate Freight LLC', 'Sample Bank', '1200', '(555) 010-0150') });
+    await S.writeEvent(v.handle, { type: 'review-started', at: daysAgo(2), vendorId: 'V-0003', by: who });
+    await settle(await findVendor('V-0003'));
+    await make('V-0004', 'Ridgeline Brokerage', 'broker-forwarder', 2);
+    state.msg = ['ok', 'Added four made-up vendors.'];
+    show('home');
+  }
+
+  return { home, invite, import: importScreen, vendor: openVendor, agreements, loadVendors, leaveVendor, buildRegister, openSubmission };
+};

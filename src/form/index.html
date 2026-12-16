@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Vendor setup form</title>
+<style>
+/*@inline form/form.css*/
+</style>
+</head>
+<body>
+<a class="skip" href="#step">Skip to the form</a>
+<header class="top">
+  <span class="logo" id="logo" aria-hidden="true"></span>
+  <span><b id="company"></b><br><span class="small">Vendor setup form</span></span>
+</header>
+<main>
+  <div id="progress" class="progress"></div>
+  <div id="errors" tabindex="-1"></div>
+  <section id="step" aria-labelledby="step-title"></section>
+  <nav class="nav" id="nav" aria-label="Form steps"></nav>
+  <p class="small mute foot">Made with Vendor Intake, a free tool. Nothing on this page is sent anywhere. Not legal, tax or insurance advice.</p>
+</main>
+<script type="application/json" id="vi-config">{"vi":"CONFIG"}</script>
+<script>
+/*@inline js/zip.js*/
+</script>
+<script>
+/*@inline js/seal.js*/
+</script>
+<script>
+/*@inline js/vendor.js*/
+</script>
+<script>
+/*@inline form/form.js*/
+</script>
+</body>
+</html>

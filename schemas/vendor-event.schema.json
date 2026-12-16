@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Raxa-Projects/vendor-intake/schemas/vendor-event.schema.json",
+  "title": "Vendor Intake vendor event",
+  "description": "One dated file in a vendor folder's log/. vendor.json is rebuilt from these. Files are never changed after they are written.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "kind",
+    "type",
+    "at",
+    "vendorId"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "vendor-intake/event"
+    },
+    "type": {
+      "enum": [
+        "invited",
+        "form-reissued",
+        "submission-imported",
+        "review-started",
+        "status-fixed",
+        "bank-callback-logged",
+        "bank-change-approved"
+      ]
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "vendorId": {
+      "type": "string",
+      "pattern": "^V-\\d{4,}$"
+    },
+    "by": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "invited"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "vendorName",
+          "vendorType",
+          "formId",
+          "passphrase",
+          "by"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "submission-imported"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "file",
+          "checkCode",
+          "summary",
+          "by"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "bank-callback-logged"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "number",
+          "numberSource",
+          "outcome",
+          "by"
+        ],
+        "properties": {
+          "numberSource": {
+            "const": "on-file"
+          }
+        }
+      }
+    }
+  ]
+}
