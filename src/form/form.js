@@ -413,11 +413,11 @@
       h('span', { class: 'small mute saved', id: 'saved-note' }));
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
     const nav = document.getElementById('nav');
-    nav.replaceChildren(
+    nav.replaceChildren(...[
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
       idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : null,
       idx === 0 && resume ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: () => { const to = resume.step; resume = null; go(to); } }, 'Continue where I left off')
-        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span')].filter(Boolean));
     showSaved();
     /* Focus moves to the heading only when the step changes, not when a choice redraws the step. */
     const title = document.getElementById('step-title');

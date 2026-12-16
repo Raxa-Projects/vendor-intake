@@ -352,7 +352,7 @@ window.VIScreens = function (api) {
       try { await saveImport(vendor, bytes, o, prev, bank); }
       catch (e) { save.disabled = false; err(box, e.message); }
     });
-    box.replaceChildren(
+    box.replaceChildren(...[
       h('div', { class: 'banner ok', role: 'status' }, 'Unlocked. All ' + o.matched + ' file check codes match. Check code ', h('b', { id: 'imp-code' }, o.checkCode), '.'),
       prev ? h('div', { class: 'banner info' }, 'This is a re-submission. Changes since ' + short(prev.createdAt) + ' are marked.') : null,
       bank ? h('div', { class: 'banner bad', id: 'bank-flag' }, h('b', {}, 'Payment details changed. '),
@@ -363,7 +363,7 @@ window.VIScreens = function (api) {
           h('td', {}, d.change === 'changed' ? chip('Changed', 'warn') : d.change === 'same' ? chip('Same', 'ok') : chip('New', 'br')))),
           docs.map(d => h('tr', {}, h('td', {}, 'Document: ' + d.role.toUpperCase() + ' (' + d.originalName + ')'), h('td', {}, chip('Match', 'ok')))))),
       h('p', { class: 'small mute' }, 'Signed by ' + o.sub.signature.name + ', ' + o.sub.signature.title + ', ' + fmtDate(o.sub.signature.at) + (o.sub.signature.paper ? ' on paper (page attached).' : ' with a typed signature.')),
-      h('div', { class: 'row' }, save));
+      h('div', { class: 'row' }, save)].filter(Boolean));
   }
 
   async function saveImport(vendor, bytes, o, prev, bank) {
