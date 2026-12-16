@@ -21,5 +21,110 @@
       "sha256": "made-up-sample-hash",
       "text": "SAMPLE. Made-up text for trying the form.\n\n1. Check in at the front office.\n2. Wear the safety gear the job calls for.\n3. Report every injury or near miss the same day."
     }
-  ]
+  ],
+  "insurance": {
+    "kind": "vendor-intake/sample-certificate",
+    "groupId": "service-provider-tier-2",
+    "groupLabel": "Service provider, Tier 2 Medium hazard",
+    "company": "Sample Manufacturing Co",
+    "holder": "Sample Manufacturing Co",
+    "insured": "Sample HVAC Co",
+    "agent": "Example Insurance Agency",
+    "agentPhone": "(555) 010-0170",
+    "rows": [
+      {
+        "id": "cgl",
+        "label": "Commercial general liability",
+        "policy": "Insurer A, GL-0000001",
+        "dates": "01/01/26 to 01/01/27",
+        "limits": [
+          "$1M each occ.",
+          "$2M aggregate",
+          "$2M products and completed ops"
+        ],
+        "when": null
+      },
+      {
+        "id": "auto",
+        "label": "Auto liability",
+        "policy": "Insurer A, CA-0000002",
+        "dates": "01/01/26 to 01/01/27",
+        "limits": [
+          "$1M combined single limit"
+        ],
+        "when": null
+      },
+      {
+        "id": "wc-el",
+        "label": "Workers' comp and employer's liability",
+        "policy": "Insurer B, WC-0000003",
+        "dates": "01/01/26 to 01/01/27",
+        "limits": [
+          "Statutory",
+          "$1M EL each accident",
+          "$1M EL disease each employee",
+          "$1M EL disease policy limit"
+        ],
+        "when": null
+      }
+    ],
+    "ifApplicable": [
+      {
+        "id": "professional",
+        "label": "Professional / E&O (claims-made)",
+        "policy": "Insurer C, PL-0000004",
+        "dates": "01/01/26 to 01/01/27",
+        "limits": [
+          "$1M each claim",
+          "$2M aggregate"
+        ],
+        "when": "your work includes design or professional advice"
+      },
+      {
+        "id": "pollution",
+        "label": "Pollution liability",
+        "policy": "Insurer D, PO-0000005",
+        "dates": "01/01/26 to 01/01/27",
+        "limits": [
+          "$1M each occ.",
+          "$1M aggregate"
+        ],
+        "when": "your work involves pollutants or environmental cleanup"
+      },
+      {
+        "id": "cyber",
+        "label": "Cyber liability",
+        "policy": "Insurer E, CY-0000006",
+        "dates": "01/01/26 to 01/01/27",
+        "limits": [
+          "$5M each claim"
+        ],
+        "when": "you handle their data or connect to their systems"
+      }
+    ],
+    "description": "Sample Manufacturing Co, its officers and employees are additional insureds on general liability (ongoing and completed work) and auto liability, on a primary and noncontributory basis, as required by written contract. Waiver of subrogation in favor of Sample Manufacturing Co applies to general liability, auto liability and workers' comp. Endorsements attached.",
+    "endorsements": [
+      "Additional insured endorsement, ongoing work (CG 20 10 or equivalent)",
+      "Additional insured endorsement, completed work (CG 20 37 or equivalent)",
+      "Additional insured endorsement for auto liability",
+      "Waiver of subrogation endorsements for general liability, auto liability and workers' comp",
+      "Primary and noncontributory endorsement, if it is not part of the additional insured form",
+      "Notice of cancellation endorsement (30 days), if your insurer offers one"
+    ],
+    "accepted": [
+      "Blanket endorsements that cover anyone you agree to add in a written contract",
+      "An umbrella or excess policy that makes up the difference to the limits asked for",
+      "Policy dates that cover the whole job",
+      "Insurers rated A- VII or better by AM Best"
+    ],
+    "sentBack": [
+      "Sample Manufacturing Co named only as certificate holder, with no additional insured endorsement",
+      "Wording like \"endorsement available on request\" instead of the endorsement pages",
+      "Expired or future-dated policies",
+      "Limits under what is asked for, with no umbrella to make up the difference",
+      "Insurers rated below A- VII by AM Best"
+    ],
+    "noticeDays": 30,
+    "amBest": "A- VII"
+  }
 }

@@ -175,6 +175,7 @@
     else if (view === 'import') run(screens.import());
     else if (view === 'agreements') run(screens.agreements());
     else if (view === 'requirements') requirementsScreen();
+    else if (view === 'help') help.screen();
     else settingsScreen();
   }
   function flash() {
@@ -431,6 +432,7 @@
   window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
 
   const screens = window.VIScreens({ state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL });
+  const help = window.VIHelp({ state, h, render, show });
 
   /* ?demo opens the demo directly (used by tests). */
   if (new URLSearchParams(location.search).has('demo')) startDemo(); else startScreen();

@@ -59,5 +59,12 @@ dl.sum dd{margin:0;overflow-wrap:anywhere}
 .foot{margin-top:24px}
 a{color:var(--brand)}
 main a{display:inline-block;min-height:24px;line-height:24px}
+.helpbtn{margin-left:auto;min-height:44px;border:2px solid #fff;background:transparent;color:#fff;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer}
+dialog#help{border:0;border-radius:12px;padding:0;width:min(680px,100vw);max-width:100vw;max-height:100vh;background:var(--bg);color:var(--ink)}
+dialog#help::backdrop{background:rgba(15,25,35,.55)}
+.help-body{padding:16px}
+.help-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.help-head h1{margin:0 auto 0 0}
+@media (max-width:520px){dialog#help{width:100vw;height:100vh;border-radius:0}}
 @media print{.top,.nav,.skip,#progress,.foot{display:none}body{background:#fff}.card{border:0}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}

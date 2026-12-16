@@ -39,6 +39,8 @@ flowchart LR
 | Shared folder | Review locks in `_locks/` (30 minutes idle; an approver can take over), sync conflict copies flagged, duplicate folders set aside (never deleted), hand-moved folders fixed |
 | Invite aging | A chip at 30 days in 1 New, with Make a new form (review fix 5) |
 | Bank changes | A new account or remit-to address is flagged. Log the callback on a number already on file; a second person approves (review fix 7) |
+| Help | A Help screen for reviewers: getting started, the records folder, inviting, insurance terms, the sample certificate, target and minimum limits, bank changes and agreements. A search box filters topics and terms |
+| Vendor help and sample certificate | "What this means" on every step of the vendor form: plain notes on additional insured, endorsements, primary and noncontributory, waiver of subrogation and more. A sample certificate built from the requirements you picked at Invite, with your company as additional insured, your limits, the endorsements to attach and what is usually accepted or sent back. The vendor can download it for their agent. It's an original layout, not an ACORD form, and it never reads or checks a real certificate |
 | Vendor Register.xlsx | Rebuilt from the vendor folders. Last 4 digits only. No coverage or renewal columns yet |
 
 Not in this build on purpose: renewal tracking, Expiring Items and the Renewals panel. They wait on the open boundary question (brief open decision 6).
@@ -56,8 +58,8 @@ npm test
 
 | Path | What it is |
 |---|---|
-| `src/` | Reviewer app: `index.html`, `css/app.css`, `js/rules.js` and `js/vendor.js` (pure logic), `js/zip.js`, `js/seal.js`, `js/xlsx.js`, `js/store.js` (folder reads and writes), `js/app.js` and `js/vendors-app.js` (screens) |
-| `src/form/` | The vendor form: `index.html`, `form.css`, `form.js` |
+| `src/` | Reviewer app: `index.html`, `css/app.css`, `js/rules.js`, `js/vendor.js` and `js/coi.js` (pure logic; `coi.js` holds the help terms and the sample certificate), `js/zip.js`, `js/seal.js`, `js/xlsx.js`, `js/store.js` (folder reads and writes), `js/app.js`, `js/vendors-app.js` and `js/help-app.js` (screens) |
+| `src/form/` | The vendor form: `index.html`, `form.css`, `form.js`, `help.js` (the What this means dialog) |
 | `build.mjs` | Inlines everything into one HTML file per app. The reviewer app carries the vendor form inside it |
 | `schemas/` | JSON Schemas for `settings.json`, requirements versions, `submission.json` and vendor log events |
 | `samples/` | Shipped requirement samples, a made-up submission and the sample form settings |
