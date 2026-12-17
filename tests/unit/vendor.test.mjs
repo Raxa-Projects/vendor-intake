@@ -145,6 +145,25 @@ test('contacts: Not applicable needs a reason and is only for safety and emergen
   assert.deepEqual(contactFields(Object.assign({}, ok, { safety: { na: true, naReason: 'none' }, emergency: { sameAs: 'safety' } })), ['c-emergency-who'], 'Same as a role that does not apply');
 });
 
+test('skip for now: only the five answer steps can be skipped', () => {
+  assert.deepEqual(V.STEPS.filter(V.canSkip), ['business', 'contacts', 'tax', 'payment', 'agreements']);
+  for (const s of ['welcome', 'sign', 'download']) assert.equal(V.canSkip(s), false, s);
+});
+
+test('unfinished steps are checked fresh, not read from skip notes', () => {
+  const done = {
+    business: { legalName: 'Sample HVAC Co', entityType: 'llc', physicalAddress: '1 Sample St', remitSame: true },
+    contacts: { primary: main, ar: { sameAs: 'primary' }, banking: { sameAs: 'primary' } },
+    tax: { tinType: 'ein', nameOnReturn: 'Sample HVAC Co', classification: 'llc' }, payment: { method: 'check' },
+    agreements: { terms: true }, sign: { name: 'Jane Doe', title: 'Owner', consent: true, intent: true }, skipped: { tax: { reason: 'old note', at: 'x' } }
+  };
+  const ctx = { vendorType: 'broker-forwarder', tin: '12-3456789', files: { w9: {} }, agreements: [{ id: 'terms', name: 'Terms' }] };
+  assert.deepEqual(V.unfinishedSteps(done, ctx), [], 'a stale skip note does not block a finished step');
+  assert.deepEqual(V.unfinishedSteps(Object.assign({}, done, { skipped: {} }), Object.assign({}, ctx, { tin: '' })), ['tax'], 'the tax id is not saved, so Tax is unfinished after a reload');
+  const blankForm = { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, agreements: {}, sign: {} };
+  assert.deepEqual(V.unfinishedSteps(blankForm, ctx), ['business', 'contacts', 'tax', 'payment', 'agreements', 'sign']);
+});
+
 const base = {
   business: { legalName: 'Sample HVAC Co', physicalAddress: '1 Sample St', remitSame: true },
   contacts: { primary: { name: 'Sam', phone: '5550100110', email: 'sam@sample.example' } },

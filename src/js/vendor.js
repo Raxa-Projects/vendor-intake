@@ -269,6 +269,14 @@
     return e;
   }
 
+  /* ---------- skip a step for now, finish before download ---------- */
+  const SKIPPABLE_STEPS = ['business', 'contacts', 'tax', 'payment', 'agreements'];
+  function canSkip(step) { return SKIPPABLE_STEPS.includes(step); }
+  /* Steps that still fail their checks, checked fresh every time. Saved skip notes are never trusted on their own. */
+  function unfinishedSteps(form, ctx) {
+    return STEPS.filter(s => s !== 'welcome' && s !== 'download' && checkStep(s, form, ctx).length > 0);
+  }
+
   /* What the reviewer app stores from a submission: no full tax id, no full bank number. */
   function submissionSummary(sub) {
     const b = sub.business || {}, p = sub.payment || {}, t = sub.tax || {};
@@ -369,7 +377,7 @@
   return {
     TYPE_LABEL, STATUS_LABEL, STATUS_FOLDER, STATUS_CHIP, folderFor, EVENT_STATUS, formatId, parseId, nextId, safeName, vendorFolderName, stamp,
     sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, ENTITY, contactRoles, checkStep, phoneOk,
-    CONTACT_NA_ROLES, contactNaAllowed, resolveContact, resolveContacts,
+    SKIPPABLE_STEPS, canSkip, unfinishedSteps, CONTACT_NA_ROLES, contactNaAllowed, resolveContact, resolveContacts,
     submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, agreementsToReack, LOCK_MINUTES, lockState,
     isConflictCopy, REGISTER_HEAD, registerRows
   };

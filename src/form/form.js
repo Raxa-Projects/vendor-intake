@@ -52,7 +52,7 @@
     o[parts[parts.length - 1]] = v;
     save();
   }
-  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, agreements: {}, sign: {} }; }
+  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, agreements: {}, sign: {}, skipped: {} }; }
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -205,6 +205,34 @@
         : h('p', { id: 'c-' + r.id + '-using', class: 'using' }, usingText(r.id)));
   }
 
+  /* ---------- skipped and unfinished steps ---------- */
+  /* Drop skip notes for steps that now pass their checks. */
+  function syncSkipped() {
+    const sk = F.skipped || {};
+    let changed = false;
+    for (const st of Object.keys(sk)) if (!V.checkStep(st, F, ctx()).length) { delete sk[st]; changed = true; }
+    if (changed) save();
+  }
+  function unfinished() { return V.unfinishedSteps(F, ctx()); }
+  function whyUnfinished(st) {
+    const why = [];
+    const sk = (F.skipped || {})[st];
+    if (sk) why.push('Skipped: ' + trimDot(sk.reason) + '.');
+    if (st === 'tax') why.push('Your tax ID number and attached files are never saved on this device. If you came back later, add them again.');
+    if (!why.length) why.push('Not finished yet.');
+    return why.join(' ');
+  }
+  /* A list of steps to finish, each with a button that jumps to it. */
+  function finishList(list, intro) {
+    return h('div', { class: 'banner warn', id: 'unfinished' },
+      h('p', {}, h('b', {}, intro)),
+      h('ul', { class: 'todo' }, list.map(st => h('li', {},
+        h('span', { class: 'todo-name' }, V.STEP_LABEL[st]), h('span', { class: 'small todo-why' }, whyUnfinished(st)),
+        h('button', { class: 'btn', type: 'button', id: 'finish-' + st, onclick: () => go(steps.indexOf(st)) }, 'Finish ' + V.STEP_LABEL[st])))));
+  }
+  function trimDot(t) { return String(t || '').replace(/[.\s]+$/, ''); }
+  function skipCount() { return Object.keys(F.skipped || {}).length; }
+
   /* ---------- steps ---------- */
   const STEP = {
     welcome() {
@@ -311,13 +339,18 @@
       if (render.lastIdx !== idx && mainName && !String((F.sign || {}).name || '').trim()) set('sign.name', mainName);
       const s = F.sign || {};
       const b = F.business || {};
+      syncSkipped();
+      const todo = unfinished().filter(st => st !== 'sign');
       const rows = [['Business', b.legalName], ['Business type', V.ENTITY[b.entityType]], ['Main contact', ((F.contacts || {}).primary || {}).name],
         ['Tax ID', F.tax && F.tax.foreign ? 'W-8BEN-E attached' : (F.tax.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(F.tax.tinType, tin).last4 || '(retype it on the Tax step)')],
         ['Payment', (F.payment.method || '').toUpperCase() + (F.payment.last4 ? ', ' + F.payment.bankName + ' ending ' + F.payment.last4 : '')],
         ['Attachments', Object.values(ctxFiles).map(f => f.name).join(', ') || 'None'],
         ['Agreements', CFG.agreements.filter(a => F.agreements[a.id]).length + ' of ' + CFG.agreements.length + ' agreed']];
+      const rowStep = { Business: 'business', 'Main contact': 'contacts', 'Tax ID': 'tax', Payment: 'payment', Agreements: 'agreements' };
+      for (const r of rows) if (todo.includes(rowStep[r[0]])) r[1] = 'Not finished';
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Review and sign'),
+        todo.length ? finishList(todo, 'Finish ' + (todo.length === 1 ? 'this step' : 'these ' + todo.length + ' steps') + ' before you can download the file:') : null,
         h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
         h('button', { class: 'btn link', type: 'button', onclick: () => go(1) }, 'Go back and change something'),
         field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120,
@@ -331,6 +364,13 @@
       ];
     },
     download() {
+      syncSkipped();
+      const todo = unfinished();
+      if (todo.length) return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Download and send'),
+        h('p', {}, 'You can download the file once every step is finished.'),
+        finishList(todo, 'Still to finish:')
+      ];
       const pass = h('input', { type: 'text', id: 'passphrase', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': 'passphrase-hint passphrase-err', maxlength: '16' });
       const result = h('div', { id: 'result', 'aria-live': 'polite' });
       const btn = h('button', { class: 'btn pri', type: 'button', id: 'build' }, 'Download file');
@@ -391,6 +431,8 @@
     return { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic' }[type] || 'bin';
   }
   async function buildSubmission(passphrase) {
+    const todo = unfinished();
+    if (todo.length) throw new Error('Finish every step before you download. Still to finish: ' + todo.map(st => V.STEP_LABEL[st]).join(', ') + '.');
     const at = new Date().toISOString();
     const t = F.tax || {};
     const tinRes = t.foreign ? { ok: true, last4: '' } : V.checkTin(t.tinType, tin);
@@ -457,13 +499,16 @@
   }
 
   /* ---------- navigation, errors, focus ---------- */
-  function showErrors(list) {
+  function showErrors(list, opts) {
     const box = document.getElementById('errors');
+    const skip = !!(opts && opts.skip);
     for (const el of app.querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
     for (const el of app.querySelectorAll('.err')) el.textContent = '';
     if (!list.length) { box.replaceChildren(); return; }
     box.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, h('b', {}, 'Fix ' + (list.length === 1 ? 'this' : 'these ' + list.length) + ' before you go on:'),
-      h('ul', {}, list.map(e => h('li', {}, h('a', { href: '#' + e.field, onclick: ev => { ev.preventDefault(); const t = document.getElementById(e.field); if (t) (t.querySelector('input') || t).focus(); } }, e.message))))));
+      h('ul', {}, list.map(e => h('li', {}, h('a', { href: '#' + e.field, onclick: ev => { ev.preventDefault(); const t = document.getElementById(e.field); if (t) (t.querySelector('input') || t).focus(); } }, e.message)))),
+      skip ? h('p', { style: 'margin:8px 0 0' }, h('a', { href: '#skip-reason', onclick: ev => { ev.preventDefault(); document.getElementById('skip-reason').focus(); } }, 'Can\'t finish this now? Skip it for now.')) : null));
+    if (skip && !document.getElementById('skip-box')) app.append(skipBox());
     for (const e of list) {
       const el = document.getElementById(e.field);
       if (el) el.setAttribute('aria-invalid', 'true');
@@ -474,9 +519,34 @@
   }
   function go(to) { idx = to; save(); render(); }
   function next() {
-    const problems = V.checkStep(steps[idx], F, ctx());
-    if (problems.length) return showErrors(problems);
+    const step = steps[idx];
+    const problems = V.checkStep(step, F, ctx());
+    if (problems.length) return showErrors(problems, { skip: V.canSkip(step) });
+    if (F.skipped && F.skipped[step]) delete F.skipped[step];
     go(idx + 1);
+  }
+  /* Move on without finishing. The reason is kept on this device only and never goes in the file. */
+  function skipBox() {
+    const step = steps[idx];
+    const prev = (F.skipped || {})[step];
+    const reason = h('input', { type: 'text', id: 'skip-reason', name: 'skip-reason', autocomplete: 'off', maxlength: '200', 'aria-required': 'true',
+      'aria-describedby': 'skip-reason-hint skip-reason-err', value: prev ? prev.reason : '' });
+    const btn = h('button', { class: 'btn', type: 'button', id: 'skip-btn' }, 'Skip for now');
+    btn.addEventListener('click', () => {
+      const err = document.getElementById('skip-reason-err');
+      const r = reason.value.trim();
+      if (!r) { err.textContent = 'Say why you are skipping this step.'; reason.setAttribute('aria-invalid', 'true'); reason.focus(); return; }
+      F.skipped = F.skipped || {};
+      F.skipped[step] = { reason: r, at: new Date().toISOString() };
+      go(idx + 1);
+    });
+    return h('div', { class: 'card', id: 'skip-box', role: 'group', 'aria-labelledby': 'skip-title' },
+      h('h2', { id: 'skip-title', style: 'margin-top:0' }, 'Can\'t finish this now?'),
+      h('p', {}, 'Skip it and come back later. You need to finish every step before you can download the file.'),
+      h('div', { class: 'field' }, h('label', { for: 'skip-reason' }, 'Why are you skipping it?'),
+        h('span', { class: 'hint', id: 'skip-reason-hint' }, 'A few words for yourself, like: waiting on the signed W-9.'),
+        reason, h('span', { class: 'err', id: 'skip-reason-err' })),
+      btn);
   }
   function render() {
     const step = steps[idx];
@@ -486,8 +556,14 @@
       h('span', { class: 'lbl' }, 'Step ' + (idx + 1) + ' of ' + steps.length + ': ' + V.STEP_LABEL[step]),
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Form progress', 'aria-valuemin': '1', 'aria-valuemax': String(steps.length), 'aria-valuenow': String(idx + 1) },
         h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })),
-      h('span', { class: 'small mute saved', id: 'saved-note' }));
+      h('span', { class: 'small mute saved', id: 'saved-note' }),
+      skipCount() && idx > 0 ? h('span', { class: 'small to-finish', id: 'to-finish' }, skipCount() + (skipCount() === 1 ? ' step' : ' steps') + ' to finish') : null);
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
+    const sk = (F.skipped || {})[step];
+    if (sk && V.canSkip(step)) {
+      const title = document.getElementById('step-title');
+      if (title) title.after(h('div', { class: 'banner warn', id: 'skipped-note' }, 'You skipped this step: ' + trimDot(sk.reason) + '. Finish it to download the file.'));
+    }
     const nav = document.getElementById('nav');
     nav.replaceChildren(
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
