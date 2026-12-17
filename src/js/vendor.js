@@ -140,6 +140,77 @@
   function phoneOk(p) { const d = digitsOnly(p); return d.length >= 10 && d.length <= 15; }
   function req(errors, data, key, message) { if (!String((data || {})[key] || '').trim()) errors.push({ field: key, message }); }
 
+  /* Roles where a vendor may say the contact does not apply, with a reason. */
+  const CONTACT_NA_ROLES = ['safety', 'emergency'];
+  function contactNaAllowed(id) { return CONTACT_NA_ROLES.includes(id); }
+
+  /* Follows "same as" links to the role that holds the name and phone.
+     Returns { id, contact } for that role, or { problem } on a loop, a missing role or a role marked not applicable. */
+  function resolveContact(roleId, contacts, roles) {
+    const known = new Set((roles || []).map(r => r.id));
+    const seen = new Set();
+    let id = roleId;
+    for (;;) {
+      if (seen.has(id)) return { problem: 'loop' };
+      seen.add(id);
+      if (!known.has(id)) return { problem: 'missing' };
+      const c = (contacts || {})[id] || {};
+      if (c.na) return { problem: 'na', id };
+      if (!c.sameAs || id === 'primary') return { id, contact: c };
+      id = c.sameAs;
+    }
+  }
+
+  /* Name, phone and email checks for one role. A "same as" role is fine when the role it points to is fine. */
+  function ownContactErrors(r, c) {
+    const e = [];
+    if (!String(c.name || '').trim()) e.push({ field: 'c-' + r.id + '-name', message: r.label + ': enter a name.' });
+    if (!phoneOk(c.phone)) e.push({ field: 'c-' + r.id + '-phone', message: r.label + ': enter a phone number with area code.' });
+    if (c.email && !EMAIL.test(c.email)) e.push({ field: 'c-' + r.id + '-email', message: r.label + ': that email address does not look right.' });
+    if (r.id === 'primary' && !EMAIL.test(c.email || '')) e.push({ field: 'c-primary-email', message: 'Main contact: enter an email address.' });
+    return e;
+  }
+  function contactErrors(r, roles, contacts) {
+    const c = contacts[r.id] || {};
+    const who = r.id === 'primary' ? 'c-primary-name' : 'c-' + r.id + '-who';
+    if (c.na) {
+      if (!contactNaAllowed(r.id)) return [{ field: who, message: r.label + ': pick a person. Not applicable is only for safety and emergency contacts.' }];
+      if (!String(c.naReason || '').trim()) return [{ field: 'c-' + r.id + '-na-reason', message: r.label + ': say why it does not apply.' }];
+      return [];
+    }
+    if (c.sameAs && r.id !== 'primary') {
+      const res = resolveContact(r.id, contacts, roles);
+      const target = res.contact ? roles.find(x => x.id === res.id) : null;
+      if (!target || ownContactErrors(target, res.contact).length) {
+        const to = roles.find(x => x.id === c.sameAs);
+        return [{ field: who, message: r.label + ': ' + (to && res.problem !== 'loop' ? to.label + ' is not finished. Fill it in, or pick Someone else.' : 'pick who this is, or pick Someone else.') }];
+      }
+      return [];
+    }
+    return ownContactErrors(r, c);
+  }
+
+  /* Contacts as they go in the submission file: "same as" roles carry the real name, phone and email,
+     so reviewer code reads them as before. sameAs, na and naReason ride along. Values are never copied into form state. */
+  function resolveContacts(contacts, type) {
+    const roles = contactRoles(type);
+    const out = {};
+    for (const r of roles) {
+      const c = (contacts || {})[r.id] || {};
+      if (c.na && contactNaAllowed(r.id)) { out[r.id] = { na: true, naReason: String(c.naReason || '').trim() }; continue; }
+      let src = c, sameAs = null;
+      if (c.sameAs && r.id !== 'primary') {
+        const res = resolveContact(r.id, contacts, roles);
+        if (res.contact) { src = res.contact; sameAs = c.sameAs; }
+      }
+      const o = { name: src.name || '', phone: src.phone || '' };
+      if (src.email) o.email = src.email;
+      if (sameAs) o.sameAs = sameAs;
+      out[r.id] = o;
+    }
+    return out;
+  }
+
   /* Returns [{field, message}] for one step. Field ids match the form's input ids. */
   function checkStep(step, form, ctx) {
     const e = [];
@@ -155,13 +226,9 @@
       if (b.stateOfFormation && !/^[A-Za-z]{2}$/.test(String(b.stateOfFormation).trim())) e.push({ field: 'stateOfFormation', message: 'State is two letters, like CA.' });
     }
     if (step === 'contacts') {
-      for (const r of contactRoles(type)) {
-        const c = (form.contacts || {})[r.id] || {};
-        if (!String(c.name || '').trim()) e.push({ field: 'c-' + r.id + '-name', message: r.label + ': enter a name.' });
-        if (!phoneOk(c.phone)) e.push({ field: 'c-' + r.id + '-phone', message: r.label + ': enter a phone number with area code.' });
-        if (c.email && !EMAIL.test(c.email)) e.push({ field: 'c-' + r.id + '-email', message: r.label + ': that email address does not look right.' });
-        if (r.id === 'primary' && !EMAIL.test(c.email || '')) e.push({ field: 'c-primary-email', message: 'Main contact: enter an email address.' });
-      }
+      const roles = contactRoles(type);
+      const contacts = form.contacts || {};
+      for (const r of roles) e.push(...contactErrors(r, roles, contacts));
     }
     if (step === 'tax') {
       const t = form.tax || {};
@@ -302,6 +369,7 @@
   return {
     TYPE_LABEL, STATUS_LABEL, STATUS_FOLDER, STATUS_CHIP, folderFor, EVENT_STATUS, formatId, parseId, nextId, safeName, vendorFolderName, stamp,
     sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, ENTITY, contactRoles, checkStep, phoneOk,
+    CONTACT_NA_ROLES, contactNaAllowed, resolveContact, resolveContacts,
     submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, agreementsToReack, LOCK_MINUTES, lockState,
     isConflictCopy, REGISTER_HEAD, registerRows
   };

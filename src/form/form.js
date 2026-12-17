@@ -135,6 +135,76 @@
       input, status, h('span', { class: 'err', id: errId(id) }));
   }
 
+  /* ---------- contacts: reuse an earlier person, or not applicable ---------- */
+  function contactLabel(id) { const r = V.contactRoles(CFG.vendorType).find(x => x.id === id); return r ? r.label : id; }
+  function contactOf(id) { return ((F.contacts || {})[id]) || {}; }
+  /* Earlier roles someone can copy: Main contact always, others once they have their own name. */
+  function whoOptions(r, earlier) {
+    const c = contactOf(r.id);
+    const opts = [['other', 'Someone else']];
+    for (const e of earlier) {
+      const ec = contactOf(e.id);
+      const own = e.id === 'primary' || (!ec.sameAs && !ec.na && String(ec.name || '').trim());
+      if (own || c.sameAs === e.id) opts.push(['same:' + e.id, 'Same as ' + e.label]);
+    }
+    if (V.contactNaAllowed(r.id)) opts.push(['na', 'Not applicable']);
+    return opts;
+  }
+  function whoValue(id) { const c = contactOf(id); return c.na && V.contactNaAllowed(id) ? 'na' : c.sameAs ? 'same:' + c.sameAs : 'other'; }
+  function usingText(id) {
+    const c = contactOf(id);
+    const res = V.resolveContact(id, F.contacts, V.contactRoles(CFG.vendorType));
+    const who = 'Using ' + contactLabel(c.sameAs);
+    if (!res.contact) return who + '. Pick Someone else instead.';
+    const parts = [res.contact.name, res.contact.phone].map(x => String(x || '').trim()).filter(Boolean);
+    return parts.length ? who + ': ' + parts.join(', ') : who + '. Fill in ' + contactLabel(res.id) + ' first.';
+  }
+  /* Typing in one card updates the "Using" lines and the Same as choices in the others, without a redraw. */
+  function refreshContacts() {
+    const roles = V.contactRoles(CFG.vendorType);
+    roles.forEach((r, i) => {
+      const sel = document.getElementById('c-' + r.id + '-who');
+      if (sel && document.activeElement !== sel) {
+        const v = sel.value;
+        sel.replaceChildren(...whoOptions(r, roles.slice(0, i)).map(([val, t]) => h('option', { value: val }, t)));
+        sel.value = v;
+      }
+      const line = document.getElementById('c-' + r.id + '-using');
+      if (line) line.textContent = usingText(r.id);
+    });
+  }
+  function contactCard(r, earlier) {
+    const base = 'contacts.' + r.id + '.';
+    const f = (key, label, opts) => field('c-' + r.id + '-' + key, label, base + key,
+      Object.assign({ onInput: v => { set(base + key, v); refreshContacts(); } }, opts));
+    const personFields = () => [
+      f('name', 'Name', { required: true, autocomplete: r.id === 'primary' ? 'name' : 'off', max: 120 }),
+      f('phone', 'Phone', { required: true, type: 'tel', autocomplete: r.id === 'primary' ? 'tel' : 'off', max: 30 }),
+      f('email', 'Email', { required: r.id === 'primary', type: 'email', autocomplete: r.id === 'primary' ? 'email' : 'off', max: 200 })];
+    if (r.id === 'primary') return h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Main contact (usually the owner)'), personFields());
+    const id = 'c-' + r.id + '-who';
+    const sel = h('select', { id, name: id, 'aria-describedby': errId(id) },
+      whoOptions(r, earlier).map(([v, t]) => h('option', { value: v }, t)));
+    const choice = whoValue(r.id);
+    sel.value = choice;
+    sel.addEventListener('change', () => {
+      const c = Object.assign({}, contactOf(r.id));
+      delete c.sameAs; delete c.na;
+      if (sel.value.startsWith('same:')) c.sameAs = sel.value.slice(5);
+      else if (sel.value === 'na') c.na = true;
+      F.contacts = F.contacts || {}; F.contacts[r.id] = c;
+      save(); render();
+    });
+    const titleId = 'c-' + r.id + '-title';
+    return h('div', { class: 'card', role: 'group', 'aria-labelledby': titleId },
+      h('h2', { style: 'margin-top:0', id: titleId }, r.label),
+      h('div', { class: 'field' }, h('label', { for: id }, 'Who is it?'), sel, h('span', { class: 'err', id: errId(id) })),
+      choice === 'other' ? personFields()
+        : choice === 'na' ? field('c-' + r.id + '-na-reason', 'Why does it not apply?', base + 'naReason',
+          { required: true, max: 300, hint: 'One short line, like: we do no work on site.' })
+        : h('p', { id: 'c-' + r.id + '-using', class: 'using' }, usingText(r.id)));
+  }
+
   /* ---------- steps ---------- */
   const STEP = {
     welcome() {
@@ -181,13 +251,11 @@
       ];
     },
     contacts() {
+      const roles = V.contactRoles(CFG.vendorType);
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Contacts'),
-        h('p', { class: 'mute' }, 'The same person can fill more than one role.'),
-        V.contactRoles(CFG.vendorType).map(r => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, r.label),
-          field('c-' + r.id + '-name', 'Name', 'contacts.' + r.id + '.name', { required: true, autocomplete: r.id === 'primary' ? 'name' : 'off', max: 120 }),
-          field('c-' + r.id + '-phone', 'Phone', 'contacts.' + r.id + '.phone', { required: true, type: 'tel', autocomplete: r.id === 'primary' ? 'tel' : 'off', max: 30 }),
-          field('c-' + r.id + '-email', 'Email', 'contacts.' + r.id + '.email', { required: r.id === 'primary', type: 'email', autocomplete: r.id === 'primary' ? 'email' : 'off', max: 200 })))
+        h('p', { class: 'mute' }, 'The same person can fill more than one role. Fill in the main contact, then pick them for the other roles.'),
+        roles.map((r, i) => contactCard(r, roles.slice(0, i)))
       ];
     },
     tax() {
@@ -238,6 +306,9 @@
       ];
     },
     sign() {
+      /* The main contact is usually the owner who signs: fill in their name when the step opens and the name is empty. */
+      const mainName = String(contactOf('primary').name || '').trim();
+      if (render.lastIdx !== idx && mainName && !String((F.sign || {}).name || '').trim()) set('sign.name', mainName);
       const s = F.sign || {};
       const b = F.business || {};
       const rows = [['Business', b.legalName], ['Business type', V.ENTITY[b.entityType]], ['Main contact', ((F.contacts || {}).primary || {}).name],
@@ -249,7 +320,8 @@
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Review and sign'),
         h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
         h('button', { class: 'btn link', type: 'button', onclick: () => go(1) }, 'Go back and change something'),
-        field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120 }),
+        field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120,
+          hint: mainName && s.name === mainName ? 'Filled in from your main contact. Change it if someone else signs.' : null }),
         field('sign-title', 'Your title', 'sign.title', { required: true, autocomplete: 'organization-title', max: 120 }),
         checkbox('paper', 'I will sign on paper instead: print this page, sign it, and attach a photo of it.', 'sign.paper', { rerender: true }),
         s.paper ? [h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Print this page'), fileInput('signed-file', 'Signed page', 'signed')]
@@ -333,7 +405,7 @@
     const sub = {
       schemaVersion: '1.0', kind: 'vendor-intake/submission', formId: CFG.formId, formVersion: CFG.formVersion,
       vendorId: CFG.vendorId, vendorType: CFG.vendorType, companyName: CFG.company.name, createdAt: at,
-      business: F.business, contacts: F.contacts,
+      business: F.business, contacts: V.resolveContacts(F.contacts, CFG.vendorType),
       tax: { foreign: !!t.foreign, nameOnReturn: t.foreign ? '' : t.nameOnReturn, classification: t.foreign ? '' : t.classification,
         tinType: t.foreign ? '' : t.tinType, tinLast4: tinRes.last4, w9Revision: t.foreign ? '' : (t.w9Revision || '') },
       payment: { method: F.payment.method, bankName: F.payment.bankName || '', last4: F.payment.last4 || '' },
@@ -361,7 +433,11 @@
       ['Physical address', b.physicalAddress], ['Remit-to', b.remitSame ? 'Same as physical' : b.remitAddress], ['Tax ID', sub.tax.foreign ? 'Foreign: W-8BEN-E' : sub.tax.tinType.toUpperCase() + ' ending ' + sub.tax.tinLast4],
       ['Payment', sub.payment.method + (sub.payment.last4 ? ', ' + sub.payment.bankName + ' ending ' + sub.payment.last4 : '')],
       ['Agreements', sub.agreements.map(a => a.name + ' v' + a.version).join('; ')], ['Signed', sub.signature.name + ', ' + sub.signature.title + ', ' + sub.signature.at + (sub.signature.paper ? ' (on paper, attached)' : ' (typed signature)')]];
-    for (const [id, c] of Object.entries(sub.contacts || {})) rows.push(['Contact: ' + id, [c.name, c.phone, c.email].filter(Boolean).join(', ')]);
+    const label = id => (V.contactRoles(sub.vendorType).find(r => r.id === id) || { label: id }).label;
+    for (const [id, c] of Object.entries(sub.contacts || {})) {
+      const person = [c.name, c.phone, c.email].filter(Boolean).join(', ');
+      rows.push(['Contact: ' + id, c.na ? 'N/A: ' + (c.naReason || '') : c.sameAs ? 'Same as ' + label(c.sameAs) + ': ' + person : person]);
+    }
     return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>Vendor submission ' + esc(sub.vendorId) + '</title>' +
       '<style>body{font:14px/1.5 system-ui,sans-serif;color:#1c2733;max-width:760px;margin:24px auto;padding:0 16px}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #d5dbe1}th{width:32%;color:#4f5b67}<\/style></head><body>' +
       '<h1>Vendor submission for ' + esc(sub.companyName) + '</h1><p>Made with Vendor Intake. Printable copy of what the vendor sent.</p><table>' +

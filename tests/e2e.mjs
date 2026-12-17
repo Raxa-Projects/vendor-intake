@@ -232,11 +232,40 @@ try {
     await f.fill('#physicalAddress', '100 Sample Way, Anytown, CA 90000');
     await f.check('#remitSame');
     await f.click('#next');
-    for (const r of ['primary', 'ar', 'safety', 'emergency', 'banking']) {
-      await f.fill(`#c-${r}-name`, 'Sam Example');
-      await f.fill(`#c-${r}-phone`, '(555) 010-0110');
-    }
+    /* Contacts: type the main contact once, then reuse them. Safety does not apply, with a reason. */
+    await f.locator('h2', { hasText: 'Main contact (usually the owner)' }).waitFor();
+    await f.fill('#c-primary-name', 'Sam Example');
+    await f.fill('#c-primary-phone', '(555) 010-0110');
     await f.fill('#c-primary-email', 'sam@samplehvac.example');
+    assert.deepEqual(await f.locator('#c-ar-who option').evaluateAll(o => o.map(x => x.value)), ['other', 'same:primary'], 'no Not applicable for accounts receivable');
+    await f.focus('#c-ar-who');
+    await f.selectOption('#c-ar-who', 'same:primary');
+    await f.locator('#c-ar-using', { hasText: 'Using Main contact: Sam Example, (555) 010-0110' }).waitFor();
+    assert.equal(await f.locator('#c-ar-name').count(), 0, 'fields fold away');
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'c-ar-who', 'focus stays on the choice after the redraw');
+    await f.fill('#c-primary-phone', '(555) 010-0119');
+    await f.locator('#c-ar-using', { hasText: '(555) 010-0119' }).waitFor();
+    await f.fill('#c-primary-phone', '(555) 010-0110');
+    await f.selectOption('#c-safety-who', 'na');
+    await f.selectOption('#c-emergency-who', 'same:primary');
+    await f.selectOption('#c-banking-who', 'same:primary');
+    {
+      const problems = await f.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll('input,select,textarea')) if (!(el.labels && el.labels.length)) out.push('no label: ' + el.id);
+        for (const el of document.querySelectorAll('button,a[href],input[type=checkbox],input[type=radio]')) {
+          const r = el.getBoundingClientRect(); if (r.width && (r.width < 24 || r.height < 24)) out.push('small target: ' + el.id);
+        }
+        if (document.documentElement.scrollWidth > window.innerWidth) out.push('sideways scroll');
+        return out;
+      });
+      assert.deepEqual(problems, [], 'contacts step basics');
+    }
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'Safety contact: say why it does not apply.' }).waitFor();
+    await f.locator('[role=alert] a[href="#c-safety-na-reason"]').click();
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'c-safety-na-reason', 'error link goes to the reason field');
+    await f.fill('#c-safety-na-reason', 'We do no work on your site.');
     await f.click('#next');
     await f.fill('#nameOnReturn', 'Sample HVAC Co LLC');
     await f.selectOption('#classification', 'llc');
@@ -255,6 +284,7 @@ try {
     await f.check('#ag-site-safety-rules');
     await f.click('#next');
     await f.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
+    assert.equal(await f.inputValue('#sign-name'), 'Sam Example', 'signer name comes from the main contact');
     await f.fill('#sign-name', 'Sam Example');
     await f.fill('#sign-title', 'Owner');
     await f.check('#consent');
@@ -395,6 +425,19 @@ try {
     assert.ok(files.docs.some(n => /w9\.pdf$/.test(n)), files.docs.join(','));
     assert.ok(files.subs.some(n => /submission\.visub$/.test(n)));
     assert.equal(files.vj.includes('3456789'), false, 'vendor.json keeps the last 4 only');
+    const out = await page.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const v = await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co');
+      const read = async (dir, re) => { const d = await v.getDirectoryHandle(dir); for await (const [k, h] of d.entries()) if (re.test(k)) return (await h.getFile()).text(); };
+      return { sub: JSON.parse(await read('submissions', /submission\.json$/)), summary: await read('documents', /summary\.html$/), vj: JSON.parse(await (await (await v.getFileHandle('vendor.json')).getFile()).text()) };
+    });
+    const sam = { name: 'Sam Example', phone: '(555) 010-0110', email: 'sam@samplehvac.example' };
+    assert.deepEqual(out.sub.contacts.primary, sam);
+    for (const r of ['ar', 'emergency', 'banking']) assert.deepEqual(out.sub.contacts[r], Object.assign({ sameAs: 'primary' }, sam), r + ' resolved to real values');
+    assert.deepEqual(out.sub.contacts.safety, { na: true, naReason: 'We do no work on your site.' });
+    assert.equal(out.vj.latest.bankingPhone, '(555) 010-0110', 'bank callback number comes through');
+    assert.ok(out.summary.includes('Same as Main contact: Sam Example, (555) 010-0110'), 'summary says same as');
+    assert.ok(out.summary.includes('N/A: We do no work on your site.'), 'summary shows the reason');
     assert.ok(files.top.includes('Vendor Register.xlsx'));
   });
 
