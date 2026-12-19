@@ -155,7 +155,7 @@
       ];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Welcome, ' + CFG.vendorName),
-        h('p', {}, CFG.company.name + ' asked you to fill in this vendor setup form. It takes about 15 minutes.'),
+        h('p', {}, 'Thanks for working with ' + CFG.company.name + '. Take your time; you can stop and pick up where you left off.'),
         h('h2', {}, 'Have these ready'), h('ul', { class: 'need' }, need.map(n => h('li', {}, n))),
         h('div', { class: 'banner info' },
           h('p', {}, 'Nothing is sent anywhere. At the end you download one locked file and send it to ', h('b', {}, CFG.company.contactEmail || CFG.company.name), '.'),
@@ -412,6 +412,7 @@
         h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })),
       h('span', { class: 'small mute saved', id: 'saved-note' }));
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
+    app.dataset.step = step;   /* help.js adds the step's ? button */
     const nav = document.getElementById('nav');
     nav.replaceChildren(
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
@@ -424,6 +425,7 @@
     if (title && render.lastIdx != null && render.lastIdx !== idx) title.focus();
     else if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
     render.lastIdx = idx;
+    document.dispatchEvent(new CustomEvent('vi:step', { detail: step }));
   }
   render();
 })();
