@@ -582,6 +582,7 @@ try {
     await p.click('nav button[data-view=home]');
     assert.equal(await p.isVisible('nav button[data-view=invite]'), false, 'menu closes after picking a screen');
     await p.click('#seed');
+    await p.locator('#needs-h', { hasText: /vendors? needs? you$/ }).waitFor();
     const head = (await p.locator('#needs-h').textContent()).trim();
     const n = Number(head.split(' ')[0]);
     assert.ok(n >= 2 && /vendors need you/.test(head), head);
