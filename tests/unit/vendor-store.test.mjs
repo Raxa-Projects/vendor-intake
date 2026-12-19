@@ -5,7 +5,7 @@ import { memDir, tree } from './memdir.mjs';
 const require = createRequire(import.meta.url);
 const S = require('../../src/js/store.js');
 
-const who = { name: 'Dana Ortiz', title: 'Office Manager' };
+const who = { name: 'Jane Doe', title: 'Office Manager' };
 const settings = { schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: '2026-12-15T10:00:00Z',
   company: { name: 'Sample Facilities Co' }, vendorTypes: ['service-provider'], fmcsaLookups: false, trackAllPolicies: false,
   approvals: { exceptionApprovers: 1, tier3SecondSignoff: false } };
@@ -20,7 +20,7 @@ test('a new vendor gets a folder in 1 New with a log and vendor.json', async () 
   assert.equal(v.dirName, 'V-0001 Sample HVAC Co');
   const files = await tree(root.kids.get('1 New'));
   assert.ok(files.includes('V-0001 Sample HVAC Co/vendor.json'));
-  assert.ok(files.some(f => /^V-0001 Sample HVAC Co\/log\/2026-12-15T10-00-00Z invited Dana Ortiz\.json$/.test(f)), files.join(', '));
+  assert.ok(files.some(f => /^V-0001 Sample HVAC Co\/log\/2026-12-15T10-00-00Z invited Jane Doe\.json$/.test(f)), files.join(', '));
   await assert.rejects(S.createVendor(root, invite('V-0001', 'Other')), e => e.code === 'conflict');
 });
 
@@ -88,10 +88,10 @@ test('listing finds vendors, sync conflict copies, duplicates and strays', async
 
 test('locks: write, read, and only the holder clears their own', async () => {
   const root = await ready();
-  await S.writeLock(root, 'V-0001', { name: 'Dana Ortiz', device: 'd1' });
-  assert.equal((await S.readLock(root, 'V-0001')).name, 'Dana Ortiz');
-  assert.equal(await S.clearLock(root, 'V-0001', { name: 'Sam Reyes' }), false);
-  assert.equal(await S.clearLock(root, 'V-0001', { name: 'dana ortiz' }), true);
+  await S.writeLock(root, 'V-0001', { name: 'Jane Doe', device: 'd1' });
+  assert.equal((await S.readLock(root, 'V-0001')).name, 'Jane Doe');
+  assert.equal(await S.clearLock(root, 'V-0001', { name: 'Bob Smith' }), false);
+  assert.equal(await S.clearLock(root, 'V-0001', { name: 'jane doe' }), true);
   assert.equal(await S.readLock(root, 'V-0001'), null);
 });
 

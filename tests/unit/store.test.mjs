@@ -55,7 +55,7 @@ test('requirements load the sample until a version is saved, then the newest', a
   cur.groups[0].lines[0].limits[0].target = 999; // copy, not the sample itself
   assert.equal(sample.groups[0].lines[0].limits[0].target, 1_000_000);
 
-  const who = { name: 'Pat Example', title: 'Risk Manager' };
+  const who = { name: 'John Doe', title: 'Risk Manager' };
   const v1 = R.nextVersion(sample, sample.groups, who, 'first');
   assert.equal(await S.saveRequirementsVersion(root, v1), 'v0001.json');
   const v2 = R.nextVersion(v1, v1.groups, who, 'second');
@@ -68,7 +68,7 @@ test('requirements load the sample until a version is saved, then the newest', a
 test('saving never overwrites: a second reviewer saving the same number gets a conflict', async () => {
   const root = memDir();
   await S.initFolder(root, settings);
-  const who = { name: 'Pat Example', title: 'Risk Manager' };
+  const who = { name: 'John Doe', title: 'Risk Manager' };
   const mine = R.nextVersion(sample, sample.groups, who, 'mine');
   const theirs = R.nextVersion(sample, sample.groups, { name: 'Lee Sample', title: 'Buyer' }, 'theirs');
   await S.saveRequirementsVersion(root, theirs);

@@ -99,6 +99,47 @@
     return { days, stale: summary.status === 'invited' && days >= STALE_DAYS };
   }
 
+  /* ---------- what's missing: fixed rules, no AI, the reviewer decides ---------- */
+  /* Each gap says exactly what is missing. Insurance: a missing COI and the vendor's own notes show here; limits are not checked yet. */
+  function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function findGaps(input) {
+    const s = input.summary, sub = input.submission || null, out = [];
+    const add = (id, text) => out.push({ id, text });
+    if (s.status === 'invited') {
+      const age = inviteAge(s, input.now || new Date());
+      add('no-submission', 'No submission yet.' + (age.stale ? ' The form is ' + age.days + ' days old.' : ''));
+      return out;
+    }
+    if (s.bank && s.bank.flagged && !s.bank.approved) {
+      if (!s.bank.callbacks.length) add('bank-callback', 'Bank change not called back yet.');
+      else add('bank-approval', 'Bank change needs a second person to approve it.');
+    }
+    const agreed = new Set((s.acknowledged || []).map(a => a.id));
+    for (const a of input.agreements || []) if (!agreed.has(a.id)) add('agreement-missing', 'Has not agreed to ' + a.name + '.');
+    for (const r of agreementsToReack(s.acknowledged || [], input.agreements || [])) add('agreement-old', 'Agreed to an older version of ' + r.name + ' (v' + r.agreed + ', now v' + r.current + ').');
+    if (!sub) return out;   /* older records without a saved submission.json: only the checks above apply */
+    const b = sub.business || {}, t = sub.tax || {}, sig = sub.signature || {}, c = sub.contacts || {};
+    if (!t.foreign && t.nameOnReturn && b.legalName && norm(t.nameOnReturn) !== norm(b.legalName))
+      add('w9-name', 'W-9 name "' + t.nameOnReturn + '" does not match the legal name "' + b.legalName + '".');
+    if (t.foreign) add('foreign', 'Foreign business: sent a W-8BEN-E instead of a W-9. Check it.');
+    if (!(sub.documents || []).some(d => d.role === (t.foreign ? 'w8' : 'w9'))) add('tax-form', 'No signed ' + (t.foreign ? 'W-8BEN-E' : 'W-9') + ' attached.');
+    if (sig.paper) add('paper-signature', (sub.documents || []).some(d => d.role === 'signed')
+      ? 'Signed on paper. Check the signed page is readable.' : 'Signed on paper, but no signed page is attached.');
+    if (!b.remitSame && b.remitAddress && norm(b.remitAddress) !== norm(b.physicalAddress)) add('remit-address', 'Payments go to a different address than the business address.');
+    if (c.emergency && c.primary && c.emergency.phone && norm(c.emergency.phone) === norm(c.primary.phone))
+      add('emergency-phone', '24-hour emergency number is the same as the main number.');
+    const ins = sub.insurance;
+    if (ins && (ins.asked || []).length) {
+      if (!(sub.documents || []).some(d => d.role === 'coi')) add('coi-missing', 'No certificate of insurance attached.');
+      for (const n of ins.notes || []) {
+        const proof = (sub.documents || []).some(d => d.role === 'proof-' + n.line);
+        add('insurance-note', n.label + ': different from what you asked for. Vendor says ' + (NOTE_SHORT[n.reason] || 'other reason') +
+          (n.explain ? ': "' + String(n.explain).trim() + '"' : '') + '.' + (proof ? ' Proof attached.' : '') + ' Your call.');
+      }
+    }
+    return out;
+  }
+
   /* ---------- tax id format check (offline, no IRS matching) ---------- */
   const EIN_PREFIXES = new Set(('01 02 03 04 05 06 10 11 12 13 14 15 16 20 21 22 23 24 25 26 27 30 31 32 33 34 35 36 37 38 39 ' +
     '40 41 42 43 44 45 46 47 48 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 71 72 73 74 75 76 77 80 81 82 83 84 85 86 87 88 ' +
@@ -121,7 +162,28 @@
 
   /* ---------- vendor form steps for build step 2 ---------- */
   const STEPS = ['welcome', 'business', 'contacts', 'tax', 'payment', 'agreements', 'sign', 'download'];
-  const STEP_LABEL = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', agreements: 'Agreements', sign: 'Review and sign', download: 'Download' };
+  const STEP_LABEL = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', insurance: 'Insurance', agreements: 'Agreements', sign: 'Review and sign', download: 'Download' };
+  /* The Insurance step shows only when the company asked for insurance in this form. */
+  function stepsFor(cfg) {
+    if (!(cfg && cfg.insurance)) return STEPS.slice();
+    const out = STEPS.slice();
+    out.splice(out.indexOf('payment') + 1, 0, 'insurance');
+    return out;
+  }
+  /* Each coverage the form asks for: always-required lines first, then if-applicable ones. */
+  function insuranceLines(spec) {
+    if (!spec) return [];
+    return (spec.rows || []).map(r => ({ id: r.id, label: r.label, limits: r.limits || [], when: null }))
+      .concat((spec.ifApplicable || []).map(r => ({ id: r.id, label: r.label, limits: r.limits || [], when: r.when || null })));
+  }
+  /* Why a vendor's coverage differs from the ask. The reviewer reads the note and decides. */
+  const NOTE_REASON = {
+    'not-required': 'Not required for my business (for example, no employees)',
+    exempt: 'Exempt under state law',
+    waived: 'The company already waived it',
+    other: 'Other'
+  };
+  const NOTE_SHORT = { 'not-required': 'not required for their business', exempt: 'exempt under state law', waived: 'already waived by you', other: 'other reason' };
   const ENTITY = { 'sole-prop': 'Sole proprietor or single-member LLC', partnership: 'Partnership', 'c-corp': 'C corporation', 's-corp': 'S corporation', llc: 'LLC taxed as partnership or corporation', other: 'Other' };
 
   function contactRoles(type) {
@@ -181,6 +243,16 @@
       if (p.method === 'ach' || p.method === 'wire') {
         req(e, p, 'bankName', 'Enter your bank name.');
         if (!/^\d{4}$/.test(String(p.last4 || ''))) e.push({ field: 'last4', message: 'Enter only the last 4 digits of the account number.' });
+      }
+    }
+    if (step === 'insurance') {
+      const ins = form.insurance || {};
+      if (!(ctx && ctx.files && ctx.files.coi)) e.push({ field: 'coi-file', message: 'Attach your certificate of insurance (COI).' });
+      for (const l of insuranceLines(ctx && ctx.insurance)) {
+        const n = (ins.notes || {})[l.id];
+        if (!n || !n.open) continue;
+        if (!NOTE_REASON[n.reason]) e.push({ field: 'note-' + l.id + '-reason', message: l.label + ': pick why it is different.' });
+        if (!String(n.explain || '').trim()) e.push({ field: 'note-' + l.id + '-explain', message: l.label + ': add a short note.' });
       }
     }
     if (step === 'agreements') {
@@ -301,8 +373,8 @@
 
   return {
     TYPE_LABEL, STATUS_LABEL, STATUS_FOLDER, STATUS_CHIP, folderFor, EVENT_STATUS, formatId, parseId, nextId, safeName, vendorFolderName, stamp,
-    sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, ENTITY, contactRoles, checkStep, phoneOk,
+    sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, stepsFor, insuranceLines, NOTE_REASON, ENTITY, contactRoles, checkStep, phoneOk,
     submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, agreementsToReack, LOCK_MINUTES, lockState,
-    isConflictCopy, REGISTER_HEAD, registerRows
+    isConflictCopy, REGISTER_HEAD, registerRows, findGaps
   };
 });

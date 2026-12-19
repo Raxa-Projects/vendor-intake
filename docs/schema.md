@@ -86,7 +86,8 @@ It is guidance for the vendor's agent. Nothing reads, looks up or checks a real 
 | File | What it is |
 |---|---|
 | `submission.json` | The answers (`schemas/submission.schema.json`). Tax ID and bank account: last 4 digits only |
-| `documents/w9.pdf` | Signed W-9 (or `w8`, `signed`) |
+| | `insurance` lists what the form asked for and any note the vendor added ("Different from what we asked for? Add a note"). The reviewer app checks against its own requirements, never against this list |
+| `documents/w9.pdf` | Signed W-9 (or `w8`, `signed`, `coi`, `endorsements`, and `proof-<coverage>` for an insurance note) |
 | `summary.html` | Printable copy |
 | `manifest.json` | SHA-256 for every file. The check code is the first 16 hex digits of the manifest's own SHA-256 |
 

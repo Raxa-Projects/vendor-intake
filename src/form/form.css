@@ -58,14 +58,30 @@ dl.sum dd{margin:0;overflow-wrap:anywhere}
 .agree{border:1px solid var(--soft);border-radius:8px;padding:12px;margin-bottom:12px;background:#fff}
 .agree pre{white-space:pre-wrap;font:inherit;font-size:15px;max-height:280px;overflow:auto;border:1px solid var(--soft);border-radius:6px;padding:10px;background:#fafbfc}
 .foot{margin-top:24px}
+.nav-extra{text-align:center}
 a{color:var(--brand)}
 main a{display:inline-block;min-height:24px;line-height:24px}
 .helpbtn{margin-left:auto;min-height:44px;border:2px solid #fff;background:transparent;color:#fff;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer}
 dialog#help{border:0;border-radius:12px;padding:0;width:min(680px,100vw);max-width:100vw;max-height:100vh;background:var(--bg);color:var(--ink)}
 dialog#help::backdrop{background:rgba(15,25,35,.55)}
 .help-body{padding:16px}
+.stephelp{display:block;min-height:44px;margin:-4px 0 8px;font-size:16px}
 .help-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .help-head h1{margin:0 auto 0 0}
 @media (max-width:520px){dialog#help{width:100vw;height:100vh;border-radius:0}}
 @media print{.top,.nav,.skip,#progress,.foot{display:none}body{background:#fff}.card{border:0}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Insurance step: one card per coverage asked for */
+.cover-h{font-size:17px;margin:0 0 4px}
+.cover .check{padding:4px 0}
+/* Phones: bigger text, and Back and Next stay at the bottom of the screen */
+@media (max-width:600px){
+  body{font-size:17px}
+  h1{font-size:24px}
+  .hint,.small,.err{font-size:15px}
+  html{scroll-padding-bottom:96px}
+  .nav{position:sticky;bottom:0;z-index:3;background:var(--bg);margin:16px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--soft)}
+  .nav #next{flex:2}
+  .nav #back{flex:1}
+}

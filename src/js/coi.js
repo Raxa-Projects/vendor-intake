@@ -232,10 +232,47 @@
       asked: 'A- VII or better is common; your Insurance requirements screen sets yours.',
       watch: 'Unrated or non-admitted insurers; check with your broker.' }
   ];
+  /* Short help for each vendor form step: two or three plain notes, {co} is the company name. */
+  const STEP_HELP = {
+    welcome: [
+      ['Passphrase', '{co} gives you a short code by phone. It locks your finished file so only they can open it.'],
+      ['Nothing is sent', 'This form never goes online. At the end you download one file and email it yourself.']],
+    business: [
+      ['Legal name', 'The exact name on your tax return. It has to match your W-9.'],
+      ['DBA', '"Doing business as." The trade name customers know, if it is different from your legal name.'],
+      ['Remit-to address', 'Where {co} mails payments.']],
+    contacts: [
+      ['Why so many contacts', '{co} needs to know who to call for each kind of question. One person can fill more than one role.'],
+      ['Accounts receivable', 'The person who handles your invoices and payments.'],
+      ['Banking contact', 'The person {co} calls to confirm your bank details before paying you.']],
+    tax: [
+      ['W-9', 'The IRS form that gives {co} your legal name and tax ID. Sign it and attach it here.'],
+      ['Tax ID (TIN)', 'Your EIN, or your Social Security number if you are a sole proprietor. Only the last 4 digits go in the file, and it is never saved on this device.']],
+    payment: [
+      ['No full account numbers', 'Never type a full bank account number here or in email. {co} gets it through a secure channel.'],
+      ['Callback', 'Before paying a new or changed account, {co} calls you on a number it already has. This stops payment fraud.']],
+    insurance: [
+      ['Certificate of insurance (COI)', 'A one-page summary of your policies from your insurance agent. Ask them for one made out to {co}, with the endorsements.'],
+      ['Different from the ask', 'If a coverage or limit is different from what {co} asks for, add a note. {co} reads it and decides.']],
+    agreements: [
+      ['What you are agreeing to', 'Read each document. Your file records which version you agreed to.'],
+      ['Questions', 'Ask {co} before you agree if anything is unclear. You can come back to this step.']],
+    sign: [
+      ['Typed signature', 'Typing your name and checking the boxes signs the form electronically.'],
+      ['Sign on paper', 'Prefer paper? Print the page, sign it and attach a photo of it.']],
+    download: [
+      ['Locked file', 'One file holds your answers and attachments. Only the passphrase opens it.'],
+      ['Check code', 'A short code that proves the file was not changed. Read it to {co} if they ask.']]
+  };
+  function stepHelp(step, companyName) {
+    const co = companyName || 'the company';
+    return (STEP_HELP[step] || []).map(([term, text]) => ({ term, text: text.replace(/\{co\}/g, co) }));
+  }
+
   function vendorTerms(companyName) {
     const co = companyName || 'the company';
     return TERMS.map(t => ({ id: t.id, term: t.term, text: t.vendor.replace(/\{co\}/g, co) }));
   }
 
-  return { SHORT, TRIGGER, live, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms };
+  return { SHORT, TRIGGER, live, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
 });

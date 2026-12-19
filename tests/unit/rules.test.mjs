@@ -34,7 +34,7 @@ test('umbrella fills per-occurrence limits of lines it counts toward', () => {
   assert.equal(R.withUmbrella('wc-el', 'el-each-accident', M, 5 * M, ['cgl', 'auto']), M);
 });
 
-test("Daniel's example: $1M auto with $1M umbrella against $6M target / $2M minimum is below target", () => {
+test("The worked example: $1M auto with $1M umbrella against $6M target / $2M minimum is below target", () => {
   const filled = R.withUmbrella('auto', 'combined-single-limit', M, M, ['cgl', 'auto']);
   assert.equal(R.evaluateLimit(filled, { target: 6 * M, minimum: 2 * M }), 'below-target');
 });
@@ -95,7 +95,7 @@ test('checkVersion catches minimum above target and accepted groups with blank t
   const doc2 = structuredClone(sample);
   const carrier = doc2.groups.find(g => g.id === 'motor-carrier');
   carrier.status = 'accepted';
-  carrier.decidedBy = { name: 'Pat Example', title: 'Risk Manager' };
+  carrier.decidedBy = { name: 'John Doe', title: 'Risk Manager' };
   // "Company sets" lines must get an amount, or be marked not required, before acceptance.
   assert.match(R.checkVersion(doc2).join(' '), /Pollution liability.*needs a target/);
   carrier.lines.find(l => l.id === 'pollution').requirement = 'not-required';
@@ -113,9 +113,9 @@ test('invite gate stays locked until every group of the type is decided', () => 
 });
 
 test('nextVersion numbers up and records who saved it', () => {
-  const v1 = R.nextVersion(sample, sample.groups, { name: 'Pat Example', title: 'Risk Manager' }, 'note', new Date('2026-12-11T10:00:00Z'));
+  const v1 = R.nextVersion(sample, sample.groups, { name: 'John Doe', title: 'Risk Manager' }, 'note', new Date('2026-12-11T10:00:00Z'));
   assert.equal(v1.version, 1); assert.equal(v1.previousVersion, 0);
-  assert.equal(v1.savedBy.name, 'Pat Example');
+  assert.equal(v1.savedBy.name, 'John Doe');
   assert.equal(R.nextVersion(v1, v1.groups, { name: 'A', title: 'B' }).version, 2);
   assert.equal(sample.version, 0, 'sample untouched');
 });
