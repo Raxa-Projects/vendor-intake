@@ -55,7 +55,7 @@ try {
     await page.locator('.banner.bad').filter({ hasText: 'Enter the company name' }).waitFor();
     await page.fill('#company', 'Sample Facilities Co');
     await page.fill('#state', 'ca');
-    await page.fill('#me-name', 'Pat Example');
+    await page.fill('#me-name', 'John Doe');
     await page.fill('#me-title', 'Risk Manager');
     assert.equal(await page.isChecked('#fmcsa'), false, 'FMCSA lookups off by default');
     assert.equal(await page.isChecked('#track-all'), false, 'Track all policies off by default');
@@ -101,7 +101,7 @@ try {
     assert.equal(await page.isDisabled('#accept'), true);
   });
 
-  await step("edit Tier 2: Daniel's umbrella ask, $5M target and $1M minimum, saves as Edited", async () => {
+  await step("edit Tier 2: umbrella ask, $5M target and $1M minimum, saves as Edited", async () => {
     await page.fill('#m-cgl-each-occurrence', '1M'); await page.press('#m-cgl-each-occurrence', 'Tab');
     await page.selectOption('#req-umbrella', 'always');
     await page.fill('#t-umbrella-each-occurrence', '5M'); await page.press('#t-umbrella-each-occurrence', 'Tab');
@@ -119,7 +119,7 @@ try {
       return { lim: g.lines.find(l => l.id === 'umbrella').limits[0], who: g.decidedBy.name, prev: v.previousVersion };
     });
     assert.equal(umb.lim.target, 5000000); assert.equal(umb.lim.minimum, 1000000);
-    assert.equal(umb.who, 'Pat Example'); assert.equal(umb.prev, 1);
+    assert.equal(umb.who, 'John Doe'); assert.equal(umb.prev, 1);
   });
 
   await step('not required needs a reason, then Tier 3 unlocks service provider invites', async () => {
@@ -236,7 +236,7 @@ try {
     await f.check('#remitSame');
     await f.click('#next');
     for (const r of ['primary', 'ar', 'safety', 'emergency', 'banking']) {
-      await f.fill(`#c-${r}-name`, 'Sam Example');
+      await f.fill(`#c-${r}-name`, 'Joe Sample');
       await f.fill(`#c-${r}-phone`, '(555) 010-0110');
     }
     await f.fill('#c-primary-email', 'sam@samplehvac.example');
@@ -258,7 +258,7 @@ try {
     await f.check('#ag-site-safety-rules');
     await f.click('#next');
     await f.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
-    await f.fill('#sign-name', 'Sam Example');
+    await f.fill('#sign-name', 'Joe Sample');
     await f.fill('#sign-title', 'Owner');
     await f.check('#consent');
     await f.check('#intent');
@@ -467,7 +467,7 @@ try {
     const p = await ctx.newPage(); watch(p, 'demo 2');
     await p.goto(url + '?demo');
     await p.fill('#company', 'Sample Manufacturing Co');
-    await p.fill('#me-name', 'Dana Ortiz');
+    await p.fill('#me-name', 'Jane Doe');
     await p.fill('#me-title', 'Office Manager');
     await p.click('#create');
     await p.click('nav button[data-view=home]');
@@ -498,7 +498,7 @@ try {
     await p.locator('.banner.bad', { hasText: 'second person' }).waitFor();
 
     await p.click('nav button[data-view=settings]');
-    await p.fill('#s-me-name', 'Sam Reyes');
+    await p.fill('#s-me-name', 'Bob Smith');
     await p.fill('#s-me-title', 'Controller');
     await p.selectOption('#s-me-role', 'approver');
     await p.click('#save-settings');
@@ -506,7 +506,7 @@ try {
     await p.locator('[data-vendor=V-0001] button').first().click();
     await p.click('#approve-bank');
     await p.locator('.banner.ok', { hasText: 'Bank change approved' }).waitFor();
-    await p.locator('#bank-card .banner.ok', { hasText: 'Approved by Sam Reyes' }).waitFor();
+    await p.locator('#bank-card .banner.ok', { hasText: 'Approved by Bob Smith' }).waitFor();
 
     /* Someone else is reviewing V-0003: read-only, approver can take over. */
     await p.evaluate(async () => {
@@ -526,7 +526,7 @@ try {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       return JSON.parse(await (await (await (await root.getDirectoryHandle('_locks')).getFileHandle('V-0003.json')).getFile()).text()).name;
     });
-    assert.equal(lockName, 'Sam Reyes', 'approver took over the lock');
+    assert.equal(lockName, 'Bob Smith', 'approver took over the lock');
 
     /* A folder dragged by hand into 4 Complete gets a fix-it note. */
     await p.click('text=Back to vendors');
@@ -536,7 +536,7 @@ try {
       const v = await (await root.getDirectoryHandle('4 Complete')).getDirectoryHandle('V-0005 Hand Moved Co', { create: true });
       const log = await v.getDirectoryHandle('log', { create: true });
       const w = await (await log.getFileHandle('2026-12-01T00-00-00Z invited.json', { create: true })).createWritable();
-      await w.write(JSON.stringify({ type: 'invited', at: '2026-12-01T00:00:00.000Z', vendorId: 'V-0005', vendorName: 'Hand Moved Co', vendorType: 'service-provider', by: { name: 'Dana Ortiz', title: 'Office Manager' } }));
+      await w.write(JSON.stringify({ type: 'invited', at: '2026-12-01T00:00:00.000Z', vendorId: 'V-0005', vendorName: 'Hand Moved Co', vendorType: 'service-provider', by: { name: 'Jane Doe', title: 'Office Manager' } }));
       await w.close();
     });
     await p.click('nav button[data-view=home]');

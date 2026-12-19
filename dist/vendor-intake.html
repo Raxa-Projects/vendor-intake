@@ -2117,12 +2117,12 @@ window.VIScreens = function (api) {
 
   /* ---------- demo vendors: made-up data only ---------- */
   async function seedDemo() {
-    const who = { name: 'Dana Ortiz', title: 'Office Manager' };
+    const who = { name: 'Jane Doe', title: 'Office Manager' };
     const daysAgo = n => new Date(Date.now() - n * 86400000).toISOString();
     const make = async (id, vendorName, vendorType, invitedDaysAgo) => S.createVendor(state.root, { type: 'invited', at: daysAgo(invitedDaysAgo), vendorId: id, vendorName, vendorType,
       vendorEmail: 'office@' + vendorName.toLowerCase().replace(/[^a-z]+/g, '') + '.example', by: who, formId: id + '-demo', formFile: '', passphrase: 'DEMO-DEMO-DEMO', requirementsVersion: 0, agreementsVersion: 0 });
     const sub = (name, bankName, last4, bankingPhone) => ({ legalName: name, dba: '', entityType: 'llc', stateOfFormation: 'CA', email: 'office@sample.example', phone: '(555) 010-0110',
-      bankingPhone, tinType: 'ein', tinLast4: '0000', paymentMethod: 'ach', bankName, bankLast4: last4, agreements: [], signedBy: 'Sam Example', signedAt: daysAgo(3) });
+      bankingPhone, tinType: 'ein', tinLast4: '0000', paymentMethod: 'ach', bankName, bankLast4: last4, agreements: [], signedBy: 'Joe Sample', signedAt: daysAgo(3) });
     await make('V-0001', 'Sample HVAC Co', 'service-provider', 20);
     let v = (await findVendor('V-0001'));
     await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(12), vendorId: 'V-0001', by: who, file: '', jsonFile: '', checkCode: '0000 0000 0000 0000', filesMatched: 3, received: daysAgo(12).slice(0, 10), summary: sub('Sample HVAC Co', 'Sample Bank', '4417', '(555) 010-0111') });
