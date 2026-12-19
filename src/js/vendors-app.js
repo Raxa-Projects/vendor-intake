@@ -432,11 +432,29 @@ window.VIScreens = function (api) {
     if (!readOnly) { await S.writeLock(state.root, id, person()); openId = id; }
     await S.rebuildSummary(v.handle);
     if (seq !== state.seq) { if (!readOnly) await S.clearLock(state.root, id, person()); openId = null; return; }
+    const sub = await latestSubmission(v);
+    if (seq !== state.seq) return;
     state.view = 'vendor';
-    vendorScreen(v, readOnly, ls);
+    vendorScreen(v, readOnly, ls, sub);
   }
 
-  function vendorScreen(v, readOnly, ls) {
+  /* The newest imported submission.json, or null. */
+  async function latestSubmission(v) {
+    const e = v.events.filter(x => x.type === 'submission-imported' && x.jsonFile).pop();
+    if (!e) return null;
+    try { return await S.readJson(await v.handle.getDirectoryHandle('submissions'), e.jsonFile); } catch (err) { return null; }
+  }
+
+  /* What's missing: each gap named, from fixed rules. The reviewer makes the call. */
+  function gapsCard(v, sub) {
+    const gaps = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date() });
+    const foot = h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Insurance is not checked here yet. These are fixed rules, not advice; the final call is yours.');
+    if (!gaps.length) return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing"), h('div', { class: 'banner ok', style: 'margin:0' }, 'Nothing missing by these rules.'), foot);
+    return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing (" + gaps.length + ')'),
+      h('ul', { class: 'gaps' }, gaps.map(g => h('li', { 'data-gap': g.id }, g.text))), foot);
+  }
+
+  function vendorScreen(v, readOnly, ls, sub) {
     const s = v.summary, l = s.latest || {};
     const reack = V.agreementsToReack(s.acknowledged, state.agreements.agreements);
     const actions = [];
@@ -464,6 +482,7 @@ window.VIScreens = function (api) {
             ['Payment', l.paymentMethod + (l.bankLast4 ? ', ' + l.bankName + ' ending ' + l.bankLast4 : '')],
             ['Signed', l.signedBy + ', ' + fmtDate(l.signedAt)]].filter(r => r[1]).map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))
           : h('p', { class: 'mute' }, 'No submission yet. Invited ' + short(s.invitedAt) + ' by ' + s.invitedBy.name + '.')),
+      gapsCard(v, sub),
       bankCard(v, readOnly),
       reack.length ? h('div', { class: 'banner warn', id: 'reack' }, h('b', {}, 'Agreement changed since this vendor agreed. '),
         reack.map(r => r.name + ' (agreed v' + r.agreed + ', now v' + r.current + ')').join('; '), '. Ask them to agree again at their next requalification.') : null,
