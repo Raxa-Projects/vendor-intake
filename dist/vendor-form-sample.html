@@ -74,6 +74,7 @@ main a{display:inline-block;min-height:24px;line-height:24px}
 dialog#help{border:0;border-radius:12px;padding:0;width:min(680px,100vw);max-width:100vw;max-height:100vh;background:var(--bg);color:var(--ink)}
 dialog#help::backdrop{background:rgba(15,25,35,.55)}
 .help-body{padding:16px}
+.stephelp{display:block;min-height:44px;margin:-4px 0 8px;font-size:16px}
 .help-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .help-head h1{margin:0 auto 0 0}
 @media (max-width:520px){dialog#help{width:100vw;height:100vh;border-radius:0}}
@@ -873,12 +874,46 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
       asked: 'A- VII or better is common; your Insurance requirements screen sets yours.',
       watch: 'Unrated or non-admitted insurers; check with your broker.' }
   ];
+  /* Short help for each vendor form step: two or three plain notes, {co} is the company name. */
+  const STEP_HELP = {
+    welcome: [
+      ['Passphrase', '{co} gives you a short code by phone. It locks your finished file so only they can open it.'],
+      ['Nothing is sent', 'This form never goes online. At the end you download one file and email it yourself.']],
+    business: [
+      ['Legal name', 'The exact name on your tax return. It has to match your W-9.'],
+      ['DBA', '"Doing business as." The trade name customers know, if it is different from your legal name.'],
+      ['Remit-to address', 'Where {co} mails payments.']],
+    contacts: [
+      ['Why so many contacts', '{co} needs to know who to call for each kind of question. One person can fill more than one role.'],
+      ['Accounts receivable', 'The person who handles your invoices and payments.'],
+      ['Banking contact', 'The person {co} calls to confirm your bank details before paying you.']],
+    tax: [
+      ['W-9', 'The IRS form that gives {co} your legal name and tax ID. Sign it and attach it here.'],
+      ['Tax ID (TIN)', 'Your EIN, or your Social Security number if you are a sole proprietor. Only the last 4 digits go in the file, and it is never saved on this device.']],
+    payment: [
+      ['No full account numbers', 'Never type a full bank account number here or in email. {co} gets it through a secure channel.'],
+      ['Callback', 'Before paying a new or changed account, {co} calls you on a number it already has. This stops payment fraud.']],
+    agreements: [
+      ['What you are agreeing to', 'Read each document. Your file records which version you agreed to.'],
+      ['Questions', 'Ask {co} before you agree if anything is unclear. You can come back to this step.']],
+    sign: [
+      ['Typed signature', 'Typing your name and checking the boxes signs the form electronically.'],
+      ['Sign on paper', 'Prefer paper? Print the page, sign it and attach a photo of it.']],
+    download: [
+      ['Locked file', 'One file holds your answers and attachments. Only the passphrase opens it.'],
+      ['Check code', 'A short code that proves the file was not changed. Read it to {co} if they ask.']]
+  };
+  function stepHelp(step, companyName) {
+    const co = companyName || 'the company';
+    return (STEP_HELP[step] || []).map(([term, text]) => ({ term, text: text.replace(/\{co\}/g, co) }));
+  }
+
   function vendorTerms(companyName) {
     const co = companyName || 'the company';
     return TERMS.map(t => ({ id: t.id, term: t.term, text: t.vendor.replace(/\{co\}/g, co) }));
   }
 
-  return { SHORT, TRIGGER, live, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms };
+  return { SHORT, TRIGGER, live, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
 });
 
 </script>
@@ -1040,7 +1075,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
       ];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Welcome, ' + CFG.vendorName),
-        h('p', {}, CFG.company.name + ' asked you to fill in this vendor setup form. It takes about 15 minutes.'),
+        h('p', {}, 'Thanks for working with ' + CFG.company.name + '. Take your time; you can stop and pick up where you left off.'),
         h('h2', {}, 'Have these ready'), h('ul', { class: 'need' }, need.map(n => h('li', {}, n))),
         h('div', { class: 'banner info' },
           h('p', {}, 'Nothing is sent anywhere. At the end you download one locked file and send it to ', h('b', {}, CFG.company.contactEmail || CFG.company.name), '.'),
@@ -1297,6 +1332,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
         h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })),
       h('span', { class: 'small mute saved', id: 'saved-note' }));
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
+    app.dataset.step = step;   /* help.js adds the step's ? button */
     const nav = document.getElementById('nav');
     nav.replaceChildren(
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
@@ -1309,6 +1345,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
     if (title && render.lastIdx != null && render.lastIdx !== idx) title.focus();
     else if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
     render.lastIdx = idx;
+    document.dispatchEvent(new CustomEvent('vi:step', { detail: step }));
   }
   render();
 })();
@@ -1375,15 +1412,34 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
       h('button', { class: 'btn pri', type: 'button', id: 'help-download', onclick: () => download(C.sampleHtml(spec), 'Sample certificate for ' + safeName(co) + '.html') },
         'Download this sample for my agent')];
   }
-  function show(view) {
-    dlg.replaceChildren(h('div', { class: 'help-body' }, view === 'sample' ? sample() : terms()));
+  const STEP_NAME = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', agreements: 'Agreements', sign: 'Review and sign', download: 'Download and send' };
+  function stepView(step) {
+    return [head('Help: ' + (STEP_NAME[step] || 'this step')),
+      C.stepHelp(step, co).map(t => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.term), h('p', { style: 'margin:0' }, t.text))),
+      h('button', { class: 'btn', type: 'button', id: 'help-all', onclick: () => show('terms') }, 'See all insurance terms')];
+  }
+  /* A ? button under each step's heading opens that step's notes. */
+  function addStepButton() {
+    const step = document.getElementById('step').dataset.step;
+    const title = document.getElementById('step-title');
+    if (!title || !C.stepHelp(step, co).length || document.getElementById('step-help')) return;
+    title.after(h('button', { class: 'btn link stephelp', type: 'button', id: 'step-help', 'aria-haspopup': 'dialog',
+      onclick: () => { show('step', step); dlg.showModal(); dlg.querySelector('#help-title').focus(); } }, '? Help with this step'));
+  }
+  document.addEventListener('vi:step', addStepButton);
+  addStepButton();
+
+  function show(view, step) {
+    dlg.replaceChildren(h('div', { class: 'help-body' }, view === 'sample' ? sample() : view === 'step' ? stepView(step) : terms()));
     const t = dlg.querySelector('#help-title');
     if (t) t.focus();
   }
 
   btn.hidden = false;
   btn.addEventListener('click', () => { show('terms'); dlg.showModal(); dlg.querySelector('#help-title').focus(); });
-  dlg.addEventListener('close', () => btn.focus());
+  let opener = btn;
+  document.addEventListener('click', e => { const b = e.target.closest('#help-btn, #step-help'); if (b) opener = b; }, true);
+  dlg.addEventListener('close', () => (document.contains(opener) ? opener : btn).focus());
 })();
 
 </script>

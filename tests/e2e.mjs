@@ -45,6 +45,7 @@ try {
   await step('start screen offers folder and demo', async () => {
     await page.goto(url);
     await page.getByRole('button', { name: 'Try the demo' }).waitFor();
+    assert.equal(await page.textContent('#disclaimer'), 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.');
     assert.equal(await page.locator('#app').evaluate(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === 'null')), false);
   });
 
@@ -222,6 +223,8 @@ try {
     const f = await ctx.newPage(); watch(f, 'vendor form');
     await f.goto(url + 'form.html');
     await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+    await f.locator('p', { hasText: 'Take your time; you can stop and pick up where you left off.' }).waitFor();
+    assert.ok(!/minutes/i.test(await f.locator('#step').innerText()), 'welcome gives no time estimate');
     await f.locator('.banner.info p', { hasText: 'Call Sample Facilities Co at (555) 010-0142' }).waitFor();
     await f.click('#next');
     await f.click('#next');
@@ -326,6 +329,24 @@ try {
     await f.locator('dialog#help[open]').waitFor({ state: 'detached' });
     assert.equal(await f.evaluate(() => document.activeElement.id), 'help-btn', 'focus goes back to the help button');
     await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+
+    /* The ? under each step's heading opens only that step's notes. */
+    const q = await f.locator('#step-help').boundingBox();
+    assert.ok(q.height >= 44, 'step help is a big tap target');
+    await f.click('#step-help');
+    await f.locator('#help-title', { hasText: 'Help: Welcome' }).waitFor();
+    await f.locator('#help h2', { hasText: 'Passphrase' }).waitFor();
+    await f.click('#help-close');
+    await f.locator('dialog#help[open]').waitFor({ state: 'detached' });
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'step-help', 'focus goes back to the step help button');
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Your business' }).waitFor();
+    await f.click('#step-help');
+    await f.locator('#help-title', { hasText: 'Help: Your business' }).waitFor();
+    await f.locator('#help h2', { hasText: 'Legal name' }).waitFor();
+    await f.click('#help-all');
+    await f.locator('#help-title', { hasText: 'What this means' }).waitFor();
+    await f.keyboard.press('Escape');
     await ctx.close();
   });
 
