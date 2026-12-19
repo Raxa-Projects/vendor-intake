@@ -58,6 +58,7 @@ dl.sum dd{margin:0;overflow-wrap:anywhere}
 .agree{border:1px solid var(--soft);border-radius:8px;padding:12px;margin-bottom:12px;background:#fff}
 .agree pre{white-space:pre-wrap;font:inherit;font-size:15px;max-height:280px;overflow:auto;border:1px solid var(--soft);border-radius:6px;padding:10px;background:#fafbfc}
 .foot{margin-top:24px}
+.nav-extra{text-align:center}
 a{color:var(--brand)}
 main a{display:inline-block;min-height:24px;line-height:24px}
 .helpbtn{margin-left:auto;min-height:44px;border:2px solid #fff;background:transparent;color:#fff;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer}
@@ -79,8 +80,8 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
   body{font-size:17px}
   h1{font-size:24px}
   .hint,.small,.err{font-size:15px}
-  .nav{position:sticky;bottom:0;z-index:3;background:var(--bg);margin:16px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--soft);flex-wrap:wrap}
-  .nav #next{flex:1 1 55%}
-  .nav #back{flex:1 1 35%}
-  .nav #save-copy{order:3;flex:1 1 100%;min-height:44px;padding:4px}
+  html{scroll-padding-bottom:96px}
+  .nav{position:sticky;bottom:0;z-index:3;background:var(--bg);margin:16px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--soft)}
+  .nav #next{flex:2}
+  .nav #back{flex:1}
 }
