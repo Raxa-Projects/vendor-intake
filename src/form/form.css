@@ -70,3 +70,17 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
 @media (max-width:520px){dialog#help{width:100vw;height:100vh;border-radius:0}}
 @media print{.top,.nav,.skip,#progress,.foot{display:none}body{background:#fff}.card{border:0}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Insurance step: one card per coverage asked for */
+.cover-h{font-size:17px;margin:0 0 4px}
+.cover .check{padding:4px 0}
+/* Phones: bigger text, and Back and Next stay at the bottom of the screen */
+@media (max-width:600px){
+  body{font-size:17px}
+  h1{font-size:24px}
+  .hint,.small,.err{font-size:15px}
+  .nav{position:sticky;bottom:0;z-index:3;background:var(--bg);margin:16px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--soft);flex-wrap:wrap}
+  .nav #next{flex:1 1 55%}
+  .nav #back{flex:1 1 35%}
+  .nav #save-copy{order:3;flex:1 1 100%;min-height:44px;padding:4px}
+}

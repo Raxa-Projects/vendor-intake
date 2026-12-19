@@ -49,6 +49,7 @@
   const DISCLAIMER = 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.';
   function startScreen(error) {
     document.getElementById('nav').hidden = true;
+    document.getElementById('menu-btn').hidden = true;
     const canPick = typeof window.showDirectoryPicker === 'function';
     render(h('div', { class: 'card', style: 'max-width:640px;margin:40px auto' },
       h('div', { class: 'banner info', id: 'disclaimer' }, DISCLAIMER),
@@ -159,8 +160,14 @@
   /* ---------- navigation ---------- */
   document.getElementById('nav').addEventListener('click', e => {
     const v = e.target.closest('button[data-view]');
-    if (v) guardLeave(() => show(v.dataset.view));
+    if (v) { setMenu(false); guardLeave(() => show(v.dataset.view)); }
   });
+  /* Phones: the screen list sits behind a Menu button (it shows only on small screens). */
+  function setMenu(open) {
+    document.body.classList.toggle('menu-open', open);
+    document.getElementById('menu-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  document.getElementById('menu-btn').addEventListener('click', () => setMenu(!document.body.classList.contains('menu-open')));
   function guardLeave(go) {
     if (state.work && dirty() && !confirm('You have unsaved changes to these requirements. Leave without saving?')) return;
     state.work = null; go();
@@ -170,6 +177,7 @@
     state.view = view;
     state.seq = (state.seq || 0) + 1;   // screens that load files render only if no newer screen was asked for
     const nav = document.getElementById('nav'); nav.hidden = false;
+    document.getElementById('menu-btn').hidden = false;
     for (const b of nav.querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === view);
     const run = (p) => Promise.resolve(p).catch(e => render(h('div', { class: 'banner bad', role: 'alert' }, 'Something went wrong: ' + e.message), h('button', { class: 'btn', onclick: () => show('home') }, 'Back to vendors')));
     if (view === 'home') run(screens.home());

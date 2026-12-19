@@ -62,8 +62,33 @@ test('a submitted vendor whose file can not be read still gets the bank and agre
   assert.deepEqual(ids(V.findGaps({ summary: summary({ bank: { flagged: true, callbacks: [], approved: null } }), submission: null, agreements })), ['bank-callback']);
 });
 
-test('no insurance rules are in the gap list', () => {
-  const src = readFileSync(new URL('../../src/js/vendor.js', import.meta.url), 'utf8');
-  const body = src.slice(src.indexOf('function findGaps'), src.indexOf('tax id format check'));
-  assert.ok(!/insur|coi|certificate|limit/i.test(body.replace('Insurance is not checked here', '')));
+test('insurance: a missing COI and the vendor\'s note both show, and the reviewer decides', () => {
+  const s = sub();
+  s.insurance = { groupId: 'service-provider-tier-2', asked: ['cgl', 'wc-el'],
+    notes: [{ line: 'wc-el', label: "Workers' compensation and employer's liability", reason: 'not-required', explain: 'Sole owner, no employees.' }] };
+  s.documents = s.documents.concat({ role: 'proof-wc-el', file: 'documents/proof-wc-el.pdf', originalName: 'exemption.pdf', size: 10, sha256: '0'.repeat(64) });
+  const g = V.findGaps({ summary: summary(), submission: s, agreements });
+  assert.deepEqual(ids(g), ['coi-missing', 'insurance-note']);
+  assert.equal(g[1].text, "Workers' compensation and employer's liability: different from what you asked for. Vendor says not required for their business: \"Sole owner, no employees.\". Proof attached. Your call.");
+  s.documents.push({ role: 'coi', file: 'documents/coi.pdf', originalName: 'coi.pdf', size: 10, sha256: '0'.repeat(64) });
+  s.insurance.notes = [];
+  assert.deepEqual(V.findGaps({ summary: summary(), submission: s, agreements }), []);
+});
+
+test('a form that asked for no insurance has no insurance gaps', () => {
+  const s = sub(); s.insurance = null;
+  assert.deepEqual(V.findGaps({ summary: summary(), submission: s, agreements }), []);
+});
+
+test('insurance step: COI is needed, and an open note needs a reason and a few words', () => {
+  const spec = { rows: [{ id: 'cgl', label: 'General liability', limits: ['$1M each occ.'] }], ifApplicable: [{ id: 'auto', label: 'Auto liability', limits: [], when: 'you drive for this work' }] };
+  assert.deepEqual(V.insuranceLines(spec).map(l => [l.id, l.when]), [['cgl', null], ['auto', 'you drive for this work']]);
+  const ctx = { insurance: spec, files: {} };
+  assert.deepEqual(V.checkStep('insurance', { insurance: { notes: {} } }, ctx).map(e => e.field), ['coi-file']);
+  const form = { insurance: { notes: { cgl: { open: true } } } };
+  assert.deepEqual(V.checkStep('insurance', form, { insurance: spec, files: { coi: {} } }).map(e => e.field), ['note-cgl-reason', 'note-cgl-explain']);
+  form.insurance.notes.cgl = { open: true, reason: 'exempt', explain: 'State exemption on file.' };
+  assert.deepEqual(V.checkStep('insurance', form, { insurance: spec, files: { coi: {} } }), []);
+  assert.deepEqual(V.stepsFor({ insurance: spec }).slice(4, 7), ['payment', 'insurance', 'agreements']);
+  assert.ok(!V.stepsFor({ insurance: null }).includes('insurance'));
 });
