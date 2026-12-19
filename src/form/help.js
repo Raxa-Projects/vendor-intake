@@ -58,13 +58,32 @@
       h('button', { class: 'btn pri', type: 'button', id: 'help-download', onclick: () => download(C.sampleHtml(spec), 'Sample certificate for ' + safeName(co) + '.html') },
         'Download this sample for my agent')];
   }
-  function show(view) {
-    dlg.replaceChildren(h('div', { class: 'help-body' }, view === 'sample' ? sample() : terms()));
+  const STEP_NAME = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', agreements: 'Agreements', sign: 'Review and sign', download: 'Download and send' };
+  function stepView(step) {
+    return [head('Help: ' + (STEP_NAME[step] || 'this step')),
+      C.stepHelp(step, co).map(t => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.term), h('p', { style: 'margin:0' }, t.text))),
+      h('button', { class: 'btn', type: 'button', id: 'help-all', onclick: () => show('terms') }, 'See all insurance terms')];
+  }
+  /* A ? button under each step's heading opens that step's notes. */
+  function addStepButton() {
+    const step = document.getElementById('step').dataset.step;
+    const title = document.getElementById('step-title');
+    if (!title || !C.stepHelp(step, co).length || document.getElementById('step-help')) return;
+    title.after(h('button', { class: 'btn link stephelp', type: 'button', id: 'step-help', 'aria-haspopup': 'dialog',
+      onclick: () => { show('step', step); dlg.showModal(); dlg.querySelector('#help-title').focus(); } }, '? Help with this step'));
+  }
+  document.addEventListener('vi:step', addStepButton);
+  addStepButton();
+
+  function show(view, step) {
+    dlg.replaceChildren(h('div', { class: 'help-body' }, view === 'sample' ? sample() : view === 'step' ? stepView(step) : terms()));
     const t = dlg.querySelector('#help-title');
     if (t) t.focus();
   }
 
   btn.hidden = false;
   btn.addEventListener('click', () => { show('terms'); dlg.showModal(); dlg.querySelector('#help-title').focus(); });
-  dlg.addEventListener('close', () => btn.focus());
+  let opener = btn;
+  document.addEventListener('click', e => { const b = e.target.closest('#help-btn, #step-help'); if (b) opener = b; }, true);
+  dlg.addEventListener('close', () => (document.contains(opener) ? opener : btn).focus());
 })();

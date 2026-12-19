@@ -46,10 +46,12 @@
   function fmtDate(iso) { return iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
 
   /* ---------- start ---------- */
+  const DISCLAIMER = 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.';
   function startScreen(error) {
     document.getElementById('nav').hidden = true;
     const canPick = typeof window.showDirectoryPicker === 'function';
     render(h('div', { class: 'card', style: 'max-width:640px;margin:40px auto' },
+      h('div', { class: 'banner info', id: 'disclaimer' }, DISCLAIMER),
       h('h1', {}, 'Open your records folder'),
       h('p', { class: 'mute' }, 'Vendor Intake keeps every record in a folder on your computer or shared drive. Nothing is sent anywhere. Several people can open the same folder.'),
       error ? h('div', { class: 'banner bad' }, error) : null,
