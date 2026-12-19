@@ -36,6 +36,11 @@
       "type": "string",
       "maxLength": 60
     },
+    "configSha256": {
+      "description": "SHA-256 of the form settings as the vendor's browser read them. Import compares it with the one recorded at Invite.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "vendorId": {
       "type": "string",
       "pattern": "^V-\\d{4,}$"
@@ -298,6 +303,11 @@
           "agreedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "shownSha256": {
+            "description": "SHA-256 of the agreement text or PDF the vendor's browser showed. Import compares it with the company's own copy of that version.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
           }
         }
       }

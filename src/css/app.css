@@ -77,6 +77,10 @@ textarea{border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:10
 ul.gaps{margin:0;padding-left:20px}ul.gaps li{margin:4px 0;color:var(--warn);font-weight:600}
 @media print{.top,.row>.btn,#nav{display:none}body{background:#fff}.card{border:0}}
 
+ul.checks{list-style:none;padding:0;margin:0}
+ul.checks li{margin:6px 0}
+ul.checks li.ok span{color:var(--ok);font-weight:700}
+ul.checks li.bad{color:var(--bad);font-weight:600}
 /* Phones (mockups P1 and P2): what needs you first, big tap targets, the rest behind Menu and Open the full file. */
 .phone-only,.menu-btn{display:none}
 @media (max-width:640px){

@@ -255,7 +255,7 @@ try {
     await f.click('#next');
     /* Insurance: COI needed; a coverage that differs gets a note the reviewer reads. */
     await f.locator('#step-title', { hasText: 'Insurance' }).waitFor();
-    await f.locator('.lbl', { hasText: 'Step 6 of 9: Insurance' }).waitFor();
+    await f.locator('.lbl', { hasText: 'Step 6 of 10: Insurance' }).waitFor();
     await f.click('#next');
     await f.locator('[role=alert]', { hasText: 'certificate of insurance' }).waitFor();
     await f.setInputFiles('#coi-file', { name: 'coi 2026.pdf', mimeType: 'application/pdf', buffer: fakePdf });
@@ -279,6 +279,16 @@ try {
     await f.fill('#sign-title', 'Owner');
     await f.check('#consent');
     await f.check('#intent');
+    await f.click('#next');
+    /* Final copy: everything the company gets, with Edit links and the file size. */
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
+    await f.locator('[data-part=insurance]', { hasText: 'Note on' }).waitFor();
+    await f.locator('#size-note', { hasText: 'Small enough to email' }).waitFor();
+    assert.equal((await f.textContent('#next')).trim(), 'Looks right. Lock and download');
+    await f.click('[data-part=business] .edit');
+    await f.locator('#step-title', { hasText: 'Your business' }).waitFor();
+    for (let i = 0; i < 7; i++) await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
     await f.click('#next');
     await f.fill('#passphrase', 'WRONG');
     await f.click('#build');
@@ -396,7 +406,7 @@ try {
     await f.locator('#saved-note', { hasText: 'Saved on this device' }).waitFor();
     await f.reload();
     await f.locator('h1', { hasText: 'Welcome back, Sample HVAC Co' }).waitFor();
-    await f.locator('#resume', { hasText: 'step 2 of 9, Your business' }).waitFor();
+    await f.locator('#resume', { hasText: 'step 2 of 10, Your business' }).waitFor();
     assert.equal((await f.textContent('#next')).trim(), 'Continue where I left off');
     await f.click('#next');
     assert.equal(await f.inputValue('#legalName'), 'Sample Plumbing LLC');
@@ -415,6 +425,10 @@ try {
     await page.click('#unlock');
     await page.locator('.banner.ok', { hasText: 'file check codes match' }).waitFor();
     assert.equal((await page.textContent('#imp-code')).trim(), vendorCode, 'reviewer sees the same check code as the vendor');
+    await page.locator('#own-checks li[data-check=form]', { hasText: 'This is the form you sent, unchanged.' }).waitFor();
+    await page.locator('#own-checks li[data-check="agreement:site-safety-rules"]', { hasText: 'matches your version 1' }).waitFor();
+    await page.locator('#own-checks li[data-check=insurance]', { hasText: 'never to anything in their file' }).waitFor();
+    assert.equal(await page.locator('#tamper-flag').count(), 0);
     await page.click('#save-import');
     await page.locator('h1', { hasText: 'V-0001 Sample HVAC Co' }).waitFor();
     await page.locator('.chip', { hasText: 'Submitted' }).first().waitFor();
@@ -448,6 +462,28 @@ try {
     await page.fill('#imp-pass', 'AAAA-BBBB-CCCC');
     await page.click('#unlock');
     await page.locator('.banner.bad', { hasText: 'does not open this file' }).waitFor();
+  });
+
+  await step('a vendor who edits the agreement text gets flagged on import, checked against your own copy', async () => {
+    /* A smart vendor unlocks their own file, edits it to claim different agreement text, fixes every check code and locks it again. */
+    const SEAL = require('../src/js/seal.js'), Z = require('../src/js/zip.js');
+    const opened = await SEAL.open(new Uint8Array(submission.bytes), passphrase);
+    const files = Z.unzip(opened.data).filter(e => e.name !== 'manifest.json');
+    const sub = JSON.parse(Z.text(files.find(e => e.name === 'submission.json').data));
+    sub.agreements[0].shownSha256 = 'f'.repeat(64);
+    files.find(e => e.name === 'submission.json').data = Z.bytes(JSON.stringify(sub, null, 2));
+    const manifest = { schemaVersion: '1.0', kind: 'vendor-intake/manifest', vendorId: sub.vendorId, createdAt: sub.createdAt, files: [] };
+    for (const f of files) manifest.files.push({ name: f.name, size: f.data.length, sha256: await Z.sha256Hex(f.data) });
+    const resealed = await SEAL.seal(Z.zip(files.concat({ name: 'manifest.json', data: JSON.stringify(manifest, null, 2) })), passphrase,
+      { vendorId: sub.vendorId, formId: sub.formId, createdAt: sub.createdAt }, { iterations: 100000 });
+    await page.click('nav button[data-view=import]');
+    await page.setInputFiles('#imp-file', { name: submission.name, mimeType: 'application/octet-stream', buffer: Buffer.from(resealed) });
+    await page.locator('.banner.info', { hasText: 'Passphrase filled in' }).waitFor();
+    await page.click('#unlock');
+    await page.locator('.banner.ok', { hasText: 'file check codes match' }).waitFor();
+    await page.locator('#own-checks li.bad[data-check="agreement:site-safety-rules"]', { hasText: "doesn't match your version 1" }).waitFor();
+    await page.locator('#tamper-flag', { hasText: "doesn't match your records" }).waitFor();
+    await page.locator('#own-checks li[data-check=form]', { hasText: 'unchanged' }).waitFor();
   });
 
   await step('start review moves the vendor folder to 2 In Progress', async () => {

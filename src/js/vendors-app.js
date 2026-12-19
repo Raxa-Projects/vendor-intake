@@ -166,7 +166,8 @@ window.VIScreens = function (api) {
       h('p', { class: 'small mute', style: 'margin-top:12px' }, 'Invite, Import and Settings are under Menu. They work best on a computer.'));
   }
   function quickLine(v, sub) {
-    const g = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date() });
+    const imp = v.events.filter(e => e.type === 'submission-imported').pop();
+    const g = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date(), checks: imp && imp.formChecks });
     if (!g.length) return 'Nothing missing';
     if (g.length === 1) return g[0].text;
     return g.length + ' things missing';
@@ -269,21 +270,21 @@ window.VIScreens = function (api) {
       vendorId: id, vendorName, vendorType, company: { name: c.name, contactEmail: c.contactEmail || '', contactPhone: c.contactPhone || '' }, agreements,
       insurance: C.sampleSpec(pickGroup(vendorType, groupId), c, { vendorName }) };
   }
-  function formHtml(config) {
-    const json = JSON.stringify(config).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-    return FORM.html.replace(FORM.marker, () => json);
-  }
+  function configJson(config) { return JSON.stringify(config).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'); }
+  function formHtml(json) { return FORM.html.replace(FORM.marker, () => json); }
   function newFormId(id) { const r = crypto.getRandomValues(new Uint8Array(4)); return id + '-' + Array.from(r, b => b.toString(16).padStart(2, '0')).join(''); }
 
   async function writeForm(id, vendorName, vendorType, groupId) {
     const formId = newFormId(id);
     const passphrase = SEAL.newPassphrase();
     const group = pickGroup(vendorType, groupId);
-    const html = formHtml(await formConfig(id, vendorName, vendorType, formId, group ? group.id : null));
+    const json = configJson(await formConfig(id, vendorName, vendorType, formId, group ? group.id : null));
+    const html = formHtml(json);
+    const configSha256 = await Z.sha256Hex(Z.bytes(json));
     const invites = await state.root.getDirectoryHandle('invites', { create: true });
     const file = await S.freeName(invites, V.safeName(id + ' ' + vendorName, 70) + ' vendor form.html');
     await S.writeBytes(invites, file, new TextEncoder().encode(html));
-    return { formId, passphrase, html, file, requirementsGroup: group ? group.id : null };
+    return { formId, passphrase, html, file, requirementsGroup: group ? group.id : null, configSha256 };
   }
 
   async function createInvite(type, vendorName, vendorEmail, groupId) {
@@ -293,14 +294,14 @@ window.VIScreens = function (api) {
     const f = await writeForm(id, vendorName, type, groupId);
     await S.createVendor(state.root, { type: 'invited', at: nowIso(), vendorId: id, vendorName, vendorType: type, vendorEmail, by: by(),
       formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version,
-      requirementsGroup: f.requirementsGroup });
+      requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
     inviteDone(id, vendorName, f);
   }
 
   async function reissue(v) {
     const f = await writeForm(v.id, v.summary.name, v.summary.type, v.summary.requirementsGroup);
     await S.writeEvent(v.handle, { type: 'form-reissued', at: nowIso(), vendorId: v.id, by: by(), formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase,
-      agreementsVersion: state.agreements.version, requirementsGroup: f.requirementsGroup });
+      agreementsVersion: state.agreements.version, requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
     await S.rebuildSummary(v.handle);
     inviteDone(v.id, v.summary.name, f, true);
   }
@@ -392,8 +393,18 @@ window.VIScreens = function (api) {
     try { return await S.readJson(await vendor.handle.getDirectoryHandle('submissions'), last.jsonFile); } catch (e) { return null; }
   }
 
+  /* Checks against this company's own records: the form it sent and its own agreement text. Never against the vendor's file. */
+  async function ownChecks(vendor, sub) {
+    const sent = vendor.events.filter(e => (e.type === 'invited' || e.type === 'form-reissued') && e.formId === sub.formId).pop();
+    const hist = await S.agreementHistory(state.root);
+    return V.formChecks({ sub, sentConfigSha: sent && sent.configSha256, ownAgreement: (id, ver) => hist.get(id + '@' + ver) || null });
+  }
+
   async function preview(bytes, passphrase, vendor, box) {
     const o = await openSubmission(bytes, passphrase);
+    o.checks = await ownChecks(vendor, o.sub);
+    const sent = vendor.events.filter(e => (e.type === 'invited' || e.type === 'form-reissued') && e.formId === o.sub.formId).pop();
+    const group = sent && sent.requirementsGroup ? ((state.req && state.req.groups) || []).find(g => g.id === sent.requirementsGroup) : null;
     const prev = await previousSubmission(vendor);
     const diff = V.diffSubmissions(prev, o.sub);
     const bank = V.bankChanged(prev, o.sub);
@@ -406,6 +417,12 @@ window.VIScreens = function (api) {
     });
     box.replaceChildren(
       h('div', { class: 'banner ok', role: 'status' }, 'Unlocked. All ' + o.matched + ' file check codes match. Check code ', h('b', { id: 'imp-code' }, o.checkCode), '.'),
+      h('div', { class: 'card', id: 'own-checks' }, h('h3', {}, 'Checked against your own records, not the vendor\'s file'),
+        h('ul', { class: 'checks' }, o.checks.map(c => h('li', { class: c.ok ? 'ok' : 'bad', 'data-check': c.id }, h('span', { 'aria-hidden': 'true' }, c.ok ? '\u2713 ' : '\u2717 '), c.text)),
+          sent && sent.requirementsGroup ? h('li', { class: 'ok', 'data-check': 'insurance' }, h('span', { 'aria-hidden': 'true' }, '\u2713 '),
+            'Insurance is compared to your own requirements' + (group ? ' (' + group.label + ')' : '') + ', never to anything in their file.') : null)),
+      o.checks.some(c => !c.ok) ? h('div', { class: 'banner bad', id: 'tamper-flag' }, h('b', {}, 'Something in this file doesn\'t match your records. '),
+        'You can still save it. It shows on What\'s missing until you sort it out.') : null,
       prev ? h('div', { class: 'banner info' }, 'This is a re-submission. Changes since ' + short(prev.createdAt) + ' are marked.') : null,
       bank ? h('div', { class: 'banner bad', id: 'bank-flag' }, h('b', {}, 'Payment details changed. '),
         'Bank ' + ((prev.payment || {}).bankName || '') + ' ending ' + ((prev.payment || {}).last4 || '') + ' is now ' + (o.sub.payment.bankName || '') + ' ending ' + (o.sub.payment.last4 || '') +
@@ -437,7 +454,7 @@ window.VIScreens = function (api) {
     await S.writeBytes(docsDir, summ, o.byName.get('summary.html'));
     const keep = vendor.folder === '4 Complete';
     await S.writeEvent(vendor.handle, { type: 'submission-imported', at, vendorId: vendor.id, by: by(), file: 'submissions/' + sealed, jsonFile,
-      checkCode: o.checkCode, filesMatched: o.matched, documents: saved, received: day, keepStatus: keep || undefined,
+      checkCode: o.checkCode, filesMatched: o.matched, documents: saved, received: day, keepStatus: keep || undefined, formChecks: o.checks,
       summary: V.submissionSummary(o.sub), bankChanged: bank || undefined,
       bankFrom: bank ? { bankName: prev.payment.bankName, last4: prev.payment.last4 } : undefined,
       bankTo: bank ? { bankName: o.sub.payment.bankName, last4: o.sub.payment.last4 } : undefined });
@@ -480,7 +497,8 @@ window.VIScreens = function (api) {
 
   /* What's missing: each gap named, from fixed rules. The reviewer makes the call. */
   function gapsCard(v, sub) {
-    const gaps = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date() });
+    const imp = v.events.filter(e => e.type === 'submission-imported').pop();
+    const gaps = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date(), checks: imp && imp.formChecks });
     const foot = h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Insurance limits are not checked here yet. These are fixed rules, not advice; the final call is yours.');
     if (!gaps.length) return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing"), h('div', { class: 'banner ok', style: 'margin:0' }, 'Nothing missing by these rules.'), foot);
     return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing (" + gaps.length + ')'),

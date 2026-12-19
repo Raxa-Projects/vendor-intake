@@ -127,13 +127,48 @@
       err.textContent = '';
       if (!f) return;
       if (f.size > MAX_FILE) { err.textContent = 'That file is over 10 MB. Try a smaller scan or photo.'; input.value = ''; return; }
-      ctxFiles[key] = { name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) };
-      status.textContent = 'Attached: ' + f.name;
+      status.textContent = 'Attaching...';
+      const small = await shrinkPhoto(f);
+      ctxFiles[key] = small || { name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) };
+      status.textContent = 'Attached: ' + ctxFiles[key].name + (small ? ' (made smaller: ' + mb(f.size) + ' to ' + mb(small.data.length) + ')' : '');
     });
     return h('div', { class: 'field' }, h('label', { for: id }, label),
       h('span', { class: 'hint', id: id + '-hint' }, hint || 'PDF or photo, up to 10 MB. Attachments are not saved if you leave this page.'),
       input, status, h('span', { class: 'err', id: errId(id) }));
   }
+
+  /* Big phone photos are redrawn as a JPEG no wider than 2000 pixels, so the file fits in an email.
+     PDFs and anything the browser can't draw are left as they are. */
+  const SHRINK_OVER = 1.5 * 1024 * 1024;
+  async function shrinkPhoto(f) {
+    if (!/^image\/(jpeg|png|heic|heif|webp)$/i.test(f.type || '') || f.size <= SHRINK_OVER || typeof createImageBitmap !== 'function') return null;
+    try {
+      const img = await createImageBitmap(f);
+      const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+      if (!blob || blob.size >= f.size) return null;
+      return { name: f.name.replace(/\.[a-z0-9]+$/i, '') + '.jpg', type: 'image/jpeg', data: new Uint8Array(await blob.arrayBuffer()) };
+    } catch (e) { return null; }
+  }
+  function mb(n) { return (n / (1024 * 1024)).toFixed(1) + ' MB'; }
+  /* The attachments that go in the file, with the role each one has. */
+  function includedFiles() {
+    const t = F.tax || {}, out = [];
+    for (const [role, f] of Object.entries(ctxFiles)) {
+      if (role === 'w9' && t.foreign) continue;
+      if (role === 'w8' && !t.foreign) continue;
+      if (role === 'signed' && !(F.sign || {}).paper) continue;
+      if (/^proof-/.test(role) && !((((F.insurance || {}).notes || {})[role.slice(6)]) || {}).open) continue;
+      if ((role === 'coi' || role === 'endorsements' || /^proof-/.test(role)) && !CFG.insurance) continue;
+      out.push([role, f]);
+    }
+    return out;
+  }
+  const ROLE_LABEL = { w9: 'Signed W-9', w8: 'Signed W-8BEN-E', signed: 'Signed page', coi: 'Certificate of insurance', endorsements: 'Endorsements' };
+  function roleLabel(role) { return ROLE_LABEL[role] || (/^proof-/.test(role) ? 'Proof for your insurance note' : role); }
 
   /* ---------- steps ---------- */
   const STEP = {
@@ -298,6 +333,37 @@
             h('p', { class: 'small mute' }, 'Your signature is dated when you download the file.')]
       ];
     },
+    final() {
+      const b = F.business || {}, t = F.tax || {}, p = F.payment || {}, sg = F.sign || {};
+      const jump = (name) => h('button', { class: 'btn link edit', type: 'button', onclick: () => go(steps.indexOf(name)) }, 'Edit');
+      const part = (title, name, lines) => h('div', { class: 'card fc', 'data-part': name },
+        h('div', { class: 'fc-top' }, h('h2', { style: 'margin:0' }, title), jump(name)), lines.filter(Boolean).map(l => h('p', { style: 'margin:4px 0 0' }, l)));
+      const ins = insuranceBlock();
+      const files = includedFiles();
+      const total = files.reduce((n, [, f]) => n + f.data.length, 0);
+      const big = total > V.EMAIL_SAFE_BYTES;
+      const biggest = files.slice().sort((x, y) => y[1].data.length - x[1].data.length)[0];
+      const pct = Math.min(100, Math.round((total / V.EMAIL_SAFE_BYTES) * 100));
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Check your final copy'),
+        h('p', {}, 'This is exactly what ' + CFG.company.name + ' gets. Once you lock it, it can\'t be changed. To fix something later, you send a new file.'),
+        part('Your business', 'business', [b.legalName + (b.dba ? ' (DBA ' + b.dba + ')' : ''), V.ENTITY[b.entityType], b.physicalAddress]),
+        part('Contacts', 'contacts', Object.values(F.contacts || {}).map(c => [c.name, c.phone].filter(Boolean).join(', '))),
+        part('Tax and payment', 'tax', [t.foreign ? 'Foreign business, W-8BEN-E attached' : (t.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(t.tinType, tin).last4 || '(retype it on the Tax step)'),
+          (p.method || '').toUpperCase() + (p.last4 ? ', ' + p.bankName + ' ending ' + p.last4 : '')]),
+        ins ? part('Insurance', 'insurance', [(ctxFiles.coi ? 'COI attached' : 'No COI attached')].concat(ins.notes.map(n => 'Note on ' + n.label + ': ' + n.explain))) : null,
+        CFG.agreements.length ? part('Agreements', 'agreements', CFG.agreements.map(a => a.name + ' v' + a.version + (F.agreements[a.id] ? ': agreed' : ': not agreed'))) : null,
+        part('Signature', 'sign', [sg.name + ', ' + sg.title + (sg.paper ? ' (on paper)' : ' (typed)')]),
+        h('div', { class: 'card', id: 'size-card' },
+          h('h2', { style: 'margin-top:0' }, 'Attachments'),
+          files.length ? h('dl', { class: 'sum' }, files.map(([role, f]) => [h('dt', {}, roleLabel(role)), h('dd', {}, f.name + ', ' + mb(f.data.length))])) : h('p', { class: 'mute' }, 'None.'),
+          h('div', { class: 'bar size-bar', role: 'meter', 'aria-label': 'File size', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
+            h('span', { style: 'width:' + pct + '%;background:' + (big ? 'var(--bad)' : 'var(--ok)') })),
+          big ? h('p', { class: 'err', id: 'size-note', style: 'margin-top:8px' }, 'File size ' + mb(total) + '. That may be too big to email. Make ' + roleLabel(biggest[0]).toLowerCase() + ' smaller, like a lower-resolution scan, then attach it again.')
+            : h('p', { id: 'size-note', style: 'margin:8px 0 0;color:var(--ok);font-weight:600' }, 'File size ' + mb(total) + '. Small enough to email.'),
+          h('p', { class: 'small mute', style: 'margin:6px 0 0' }, 'Big photos are made smaller for you when you attach them.'))
+      ];
+    },
     download() {
       const pass = h('input', { type: 'text', id: 'passphrase', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': 'passphrase-hint passphrase-err', maxlength: '16' });
       const result = h('div', { id: 'result', 'aria-live': 'polite' });
@@ -364,23 +430,21 @@
     const tinRes = t.foreign ? { ok: true, last4: '' } : V.checkTin(t.tinType, tin);
     if (!tinRes.ok) throw new Error('Go back to the Tax step and retype your tax ID number.');
     const docs = [];
-    for (const [role, f] of Object.entries(ctxFiles)) {
-      if (role === 'w9' && t.foreign) continue;
-      if (role === 'w8' && !t.foreign) continue;
-      if (role === 'signed' && !(F.sign || {}).paper) continue;
-      if (/^proof-/.test(role) && !((((F.insurance || {}).notes || {})[role.slice(6)]) || {}).open) continue;
-      if ((role === 'coi' || role === 'endorsements' || /^proof-/.test(role)) && !CFG.insurance) continue;
+    for (const [role, f] of includedFiles()) {
       docs.push({ role, name: 'documents/' + role + '.' + extOf(f.name, f.type), originalName: f.name, data: f.data, size: f.data.length, sha256: await Z.sha256Hex(f.data) });
     }
+    const shown = {};
+    for (const a of CFG.agreements) shown[a.id] = await Z.sha256Hex(a.kind === 'pdf' ? SEAL.unb64(a.dataB64 || '') : Z.bytes(a.text || ''));
     const sub = {
       schemaVersion: '1.0', kind: 'vendor-intake/submission', formId: CFG.formId, formVersion: CFG.formVersion,
+      configSha256: await Z.sha256Hex(Z.bytes(document.getElementById('vi-config').textContent)),
       vendorId: CFG.vendorId, vendorType: CFG.vendorType, companyName: CFG.company.name, createdAt: at,
       business: F.business, contacts: F.contacts,
       tax: { foreign: !!t.foreign, nameOnReturn: t.foreign ? '' : t.nameOnReturn, classification: t.foreign ? '' : t.classification,
         tinType: t.foreign ? '' : t.tinType, tinLast4: tinRes.last4, w9Revision: t.foreign ? '' : (t.w9Revision || '') },
       payment: { method: F.payment.method, bankName: F.payment.bankName || '', last4: F.payment.last4 || '' },
       insurance: insuranceBlock(),
-      agreements: CFG.agreements.filter(a => F.agreements[a.id]).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, agreedAt: at })),
+      agreements: CFG.agreements.filter(a => F.agreements[a.id]).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, shownSha256: shown[a.id], agreedAt: at })),
       signature: { name: F.sign.name, title: F.sign.title, paper: !!F.sign.paper, consent: !!F.sign.consent, intent: !!F.sign.intent, at },
       documents: docs.map(d => ({ role: d.role, file: d.name, originalName: d.originalName, size: d.size, sha256: d.sha256 }))
     };
@@ -470,7 +534,7 @@
     nav.replaceChildren(
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
       idx === 0 && resume ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: () => { const to = resume.step; resume = null; go(to); } }, 'Continue where I left off')
-        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : step === 'final' ? 'Looks right. Lock and download' : 'Next') : h('span'));
     document.getElementById('nav-extra').replaceChildren(
       idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : '');
     showSaved();
