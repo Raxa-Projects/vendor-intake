@@ -260,6 +260,20 @@ try {
     await f.check('#consent');
     await f.check('#intent');
     await f.click('#next');
+    /* Codex review: a resumed form loses its attachments and tax ID, so download must send the vendor back. */
+    await f.reload();
+    await f.locator('#resume', { hasText: 'step 7 of 8, Review and sign' }).waitFor();
+    await f.click('#next');
+    await f.click('#next');
+    await f.fill('#passphrase', passphrase);
+    await f.click('#build');
+    await f.locator('#step-title', { hasText: 'Tax' }).waitFor();
+    await f.locator('[role=alert]', { hasText: 'Attach your signed W-9' }).waitFor();
+    await f.fill('#tin', '12-3456789');
+    await f.setInputFiles('#w9-file', { name: 'w9 signed.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#w9-file-status', { hasText: 'Attached' }).waitFor();
+    for (let i = 0; i < 4; i++) await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Download and send' }).waitFor();
     await f.fill('#passphrase', 'WRONG');
     await f.click('#build');
     await f.locator('#passphrase-err', { hasText: '12-character' }).waitFor();
