@@ -223,6 +223,8 @@ try {
     const f = await ctx.newPage(); watch(f, 'vendor form');
     await f.goto(url + 'form.html');
     await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+    await f.locator('p', { hasText: 'Take your time; you can stop and pick up where you left off.' }).waitFor();
+    assert.ok(!/minutes/i.test(await f.locator('#step').innerText()), 'welcome gives no time estimate');
     await f.locator('.banner.info p', { hasText: 'Call Sample Facilities Co at (555) 010-0142' }).waitFor();
     await f.click('#next');
     await f.click('#next');

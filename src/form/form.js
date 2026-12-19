@@ -155,7 +155,7 @@
       ];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Welcome, ' + CFG.vendorName),
-        h('p', {}, CFG.company.name + ' asked you to fill in this vendor setup form. It takes about 15 minutes.'),
+        h('p', {}, 'Thanks for working with ' + CFG.company.name + '. Take your time; you can stop and pick up where you left off.'),
         h('h2', {}, 'Have these ready'), h('ul', { class: 'need' }, need.map(n => h('li', {}, n))),
         h('div', { class: 'banner info' },
           h('p', {}, 'Nothing is sent anywhere. At the end you download one locked file and send it to ', h('b', {}, CFG.company.contactEmail || CFG.company.name), '.'),
