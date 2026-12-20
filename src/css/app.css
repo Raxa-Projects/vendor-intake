@@ -76,6 +76,13 @@ textarea{border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:10
 @media (max-width:760px){.help{grid-template-columns:1fr}}
 ul.gaps{margin:0;padding-left:20px}ul.gaps li{margin:4px 0;color:var(--warn);font-weight:600}
 @media print{.top,.row>.btn,#nav{display:none}body{background:#fff}.card{border:0}}
+fieldset.coi-line{border:1px solid var(--line);border-radius:8px;padding:8px 12px 4px;margin:0 0 10px}
+fieldset.coi-line legend{font-weight:600;font-size:13px;padding:0 4px}
+#coi-live{margin-top:8px}
+.coi-line .row{flex-wrap:nowrap}
+.coi-line .row select{width:auto;flex:1;min-width:0}
+.coi-line.off .coi-details{display:none}
+.warnnote{color:var(--warn)}
 
 ul.checks{list-style:none;padding:0;margin:0}
 ul.checks li{margin:6px 0}

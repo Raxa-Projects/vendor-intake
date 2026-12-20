@@ -139,3 +139,53 @@ test('money formatting and parsing', () => {
   assert.equal(R.parseMoney('500k'), 500_000); assert.equal(R.parseMoney('$250,000'), 250_000);
   assert.equal(R.parseMoney(''), null); assert.ok(Number.isNaN(R.parseMoney('lots')));
 });
+
+/* ---------- COI check ---------- */
+const am = { rating: 'A', size: 'VIII' };
+const tier1 = sample.groups.find(g => g.id === 'service-provider-tier-1');
+const wc = { carrier: 'X', amBest: am, expires: '2027-06-01', limits: { 'el-each-accident': 500_000, 'el-disease-each-employee': 500_000, 'el-disease-policy-limit': 500_000 } };
+const gl = (occ, agg) => ({ carrier: 'X', amBest: am, expires: '2027-06-01', limits: { 'each-occurrence': occ, 'general-aggregate': agg, 'products-completed-ops-aggregate': 2 * M } });
+const allConds = { 'additional-insured-ongoing': true, 'primary-noncontributory': true, 'waiver-of-subrogation': true, 'notice-of-cancellation': 30, 'deductible-disclosure': true };
+const coi = (policies, conditions) => ({ checkedOn: '2026-12-16', policies, conditions: conditions || allConds });
+
+test('COI that meets every tier 1 line and condition passes', () => {
+  const r = R.evaluateCoi(tier1, coi({ cgl: gl(M, 2 * M), 'wc-el': wc, auto: { applies: false }, professional: { applies: false } }));
+  assert.equal(r.overall, 'pass');
+});
+
+test('COI: short limit fails, expired policy fails, missing required line needs info', () => {
+  let r = R.evaluateCoi(tier1, coi({ cgl: gl(M, M), 'wc-el': wc, auto: { applies: false }, professional: { applies: false } }));
+  assert.equal(r.lines.find(l => l.id === 'cgl').result, 'fail');
+  r = R.evaluateCoi(tier1, coi({ cgl: gl(M, 2 * M), 'wc-el': { ...wc, expires: '2026-12-01' }, auto: { applies: false }, professional: { applies: false } }));
+  assert.equal(r.lines.find(l => l.id === 'wc-el').result, 'fail');
+  assert.match(r.lines.find(l => l.id === 'wc-el').reasons.join(' '), /Expired/);
+  r = R.evaluateCoi(tier1, coi({ cgl: gl(M, 2 * M), auto: { applies: false }, professional: { applies: false } }));
+  assert.equal(r.lines.find(l => l.id === 'wc-el').result, 'needs-info');
+  assert.equal(r.overall, 'needs-info');
+});
+
+test('COI: if-applicable lines need an answer; expiring soon is noted but still passes', () => {
+  const r = R.evaluateCoi(tier1, coi({ cgl: { ...gl(M, 2 * M), expires: '2026-12-30' }, 'wc-el': wc }));
+  assert.equal(r.lines.find(l => l.id === 'auto').result, 'needs-info');
+  assert.equal(r.lines.find(l => l.id === 'cgl').result, 'pass');
+  assert.match(r.lines.find(l => l.id === 'cgl').reasons.join(' '), /Expires in 14 days/);
+});
+
+test('COI: an umbrella fills per-occurrence limits only, and an expired one counts for nothing', () => {
+  const tier3 = sample.groups.find(g => g.id === 'service-provider-tier-3');
+  const base = { cgl: { ...gl(M, 4 * M), limits: { 'each-occurrence': M, 'general-aggregate': 4 * M, 'products-completed-ops-aggregate': 4 * M } },
+    umbrella: { carrier: 'X', amBest: am, expires: '2027-06-01', limits: { 'each-occurrence': M } } };
+  let r = R.evaluateCoi(tier3, coi(base));
+  assert.equal(r.lines.find(l => l.id === 'cgl').limits.find(x => x.key === 'each-occurrence').result, 'pass');
+  r = R.evaluateCoi(tier3, coi({ ...base, umbrella: { ...base.umbrella, expires: '2026-01-01' } }));
+  assert.equal(r.lines.find(l => l.id === 'cgl').limits.find(x => x.key === 'each-occurrence').result, 'fail');
+});
+
+test('COI: carrier under the AM Best floor fails; missing endorsement fails; short notice fails', () => {
+  const r = R.evaluateCoi(tier1, coi({ cgl: { ...gl(M, 2 * M), amBest: { rating: 'B+', size: 'VIII' } }, 'wc-el': wc, auto: { applies: false }, professional: { applies: false } },
+    { ...allConds, 'waiver-of-subrogation': false, 'notice-of-cancellation': 10 }));
+  assert.equal(r.lines.find(l => l.id === 'cgl').amBest, 'fail');
+  assert.equal(r.conditions.find(c => c.id === 'waiver-of-subrogation').result, 'fail');
+  assert.equal(r.conditions.find(c => c.id === 'notice-of-cancellation').result, 'fail');
+  assert.equal(r.overall, 'fail');
+});

@@ -730,6 +730,41 @@ try {
     await p.locator('.banner.ok', { hasText: 'Bank change approved' }).waitFor();
     await p.locator('#bank-card .banner.ok', { hasText: 'Approved by Bob Smith' }).waitFor();
 
+    /* COI check: limits, expiry and conditions against the tier, named insured against the W-9. */
+    await p.click('#coi-open');
+    await p.locator('#coi-card p', { hasText: 'Pick the tier first' }).waitFor();
+    await p.fill('#coi-insured', 'Sample HVAC Co');
+    await p.click('#coi-save');
+    await p.locator('#coi-card .banner.bad', { hasText: 'Pick the tier for this vendor first' }).waitFor();
+    await p.selectOption('#coi-group', 'service-provider-tier-1');
+    await p.locator('#coi-card .warnnote', { hasText: 'shipped sample requirements' }).waitFor();
+    await p.fill('#coi-insured', 'Sample Heating and Air LLC');
+    await p.locator('#coi-live .banner.bad', { hasText: "doesn't match the W-9 legal name" }).waitFor();
+    const future = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10);
+    const past = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10);
+    for (const [line, exp] of [['cgl', future], ['wc-el', past]]) {
+      await p.fill('#coi-carrier-' + line, 'Sample Mutual');
+      await p.selectOption('#coi-rating-' + line, 'A');
+      await p.selectOption('#coi-size-' + line, 'VIII');
+      await p.fill('#coi-exp-' + line, exp);
+    }
+    await p.fill('#coi-lim-cgl-each-occurrence', '1M');
+    await p.fill('#coi-lim-cgl-general-aggregate', '1M');
+    await p.fill('#coi-lim-cgl-products-completed-ops-aggregate', '2M');
+    for (const k of ['el-each-accident', 'el-disease-each-employee', 'el-disease-policy-limit']) await p.fill('#coi-lim-wc-el-' + k, '500k');
+    for (const line of ['auto', 'professional', 'umbrella']) await p.selectOption('#coi-applies-' + line, 'no');
+    for (const id of await p.$$eval('#coi-card select[id^=coi-cond-]', els => els.map(e => e.id))) await p.selectOption('#' + id, 'yes');
+    await p.fill('#coi-cond-notice-of-cancellation', '30');
+    await p.locator('#coi-live > .row .chip', { hasText: 'Does not meet' }).waitFor();
+    await p.locator('#coi-live td', { hasText: 'General aggregate: $1M is under the $2M minimum.' }).waitFor();
+    await p.locator('#coi-live td', { hasText: /Expired \d{4}-/ }).waitFor();
+    await p.fill('#coi-insured', 'Sample HVAC Company');
+    await p.locator('#coi-live .banner.ok', { hasText: 'matches the W-9 legal name' }).waitFor();
+    await p.click('#coi-save');
+    await p.locator('.banner', { hasText: 'COI check saved: does not meet' }).waitFor();
+    await p.locator('#coi-card > .row .chip', { hasText: 'Does not meet' }).waitFor();
+    await p.locator('td', { hasText: /COI checked against Service provider, Tier 1/ }).waitFor();
+
     /* Someone else is reviewing V-0003: read-only, approver can take over. */
     await p.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
@@ -741,6 +776,8 @@ try {
     await p.click('[data-tab="2 In Progress"]');
     await p.locator('[data-vendor=V-0003] td', { hasText: 'Lee Sample is reviewing' }).waitFor();
     await p.locator('[data-vendor=V-0003] button').first().click();
+    await p.locator('#coi-card .banner.bad', { hasText: 'different company type' }).waitFor();
+    await p.locator('#coi-card td', { hasText: 'Per load: $50k is under the $100k minimum.' }).waitFor();
     await p.locator('#locked', { hasText: 'Lee Sample is reviewing' }).waitFor();
     await p.click('#locked button');
     await p.locator('#locked').waitFor({ state: 'detached' });

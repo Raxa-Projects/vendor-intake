@@ -86,6 +86,11 @@ test('vendor events: invites carry a form and passphrase; callbacks use a number
     number: '(555) 010-0111', numberSource: 'on-file', outcome: 'Confirmed' };
   assert.ok(eventSchema(cb), errs(eventSchema));
   assert.equal(eventSchema({ ...cb, numberSource: 'from-request' }), false);
+  const coi = { schemaVersion: '1.0', kind: 'vendor-intake/event', type: 'coi-checked', at: '2026-12-15T10:00:00Z', vendorId: 'V-0001', by,
+    groupId: 'service-provider-tier-1', requirementsVersion: 1, coi: { insuredName: 'Sample HVAC Co', checkedOn: '2026-12-15', policies: {}, conditions: {} },
+    result: { overall: 'needs-info', lines: [], conditions: [] }, nameMatch: { result: 'match', ok: true } };
+  assert.ok(eventSchema(coi), errs(eventSchema));
+  assert.equal(eventSchema({ ...coi, requirementsVersion: undefined }), false, 'a COI check records the requirements version it was judged against');
 });
 
 test('settings accept the vendor contact and reviewer roles', () => {

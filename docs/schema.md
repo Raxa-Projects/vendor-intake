@@ -71,7 +71,9 @@ Vendor Records/
 | Not approved | 3 Failed |
 | Approved, Approved with exception, Inactive | 4 Complete |
 
-Log events (`schemas/vendor-event.schema.json`): `invited`, `form-reissued`, `submission-imported`, `review-started`, `status-fixed`, `bank-callback-logged`, `bank-change-approved`. Decisions come in build step 3.
+Log events (`schemas/vendor-event.schema.json`): `invited`, `form-reissued`, `submission-imported`, `review-started`, `status-fixed`, `bank-callback-logged`, `bank-change-approved`, `coi-checked`. Decisions come in build step 3.
+
+A `coi-checked` event keeps what the reviewer entered from the certificate (named insured, and per line the carrier, AM Best rating, expiry and limits), the conditions answered, the requirement group and version it was judged against, the result per line and condition, and the named insured vs W-9 name result. A COI has no tax ID box, so the name check compares the named insured with the W-9 legal name and DBA. Spelling and punctuation don't count; a different company type (LLC vs Inc) does.
 
 ## The sample certificate in a vendor form
 
