@@ -372,6 +372,8 @@
         const err = document.getElementById('passphrase-err'); err.textContent = '';
         pass.removeAttribute('aria-invalid');
         if (!SEAL.looksValid(pass.value)) { err.textContent = 'Enter the 12-character passphrase you got by phone, like ABCD-EFGH-JKLM.'; pass.setAttribute('aria-invalid', 'true'); pass.focus(); return; }
+        const gap = firstGap();
+        if (gap) { go(gap.at); showErrors(gap.problems); return; }
         btn.disabled = true; btn.textContent = 'Locking the file...';
         try {
           built = await buildSubmission(pass.value);
@@ -512,6 +514,15 @@
       if (m) m.textContent = e.message;
     }
     box.focus();
+  }
+  // Files and the tax ID live only in memory, so a resumed form can reach the last step without them.
+  // Check every earlier step again before building the file.
+  function firstGap() {
+    for (let i = 0; i < steps.length - 1; i++) {
+      const problems = V.checkStep(steps[i], F, ctx());
+      if (problems.length) return { at: i, problems };
+    }
+    return null;
   }
   function go(to) { idx = to; save(); render(); }
   function next() {
