@@ -52,7 +52,7 @@
     o[parts[parts.length - 1]] = v;
     save();
   }
-  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, insurance: { notes: {} }, agreements: {}, sign: {} }; }
+  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, insurance: { notes: {} }, agreements: {}, sign: {}, skipped: {} }; }
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -137,6 +137,103 @@
       input, status, h('span', { class: 'err', id: errId(id) }));
   }
 
+  /* ---------- contacts: reuse an earlier person, or not applicable ---------- */
+  function contactLabel(id) { const r = V.contactRoles(CFG.vendorType).find(x => x.id === id); return r ? r.label : id; }
+  function contactOf(id) { return ((F.contacts || {})[id]) || {}; }
+  /* Earlier roles someone can copy: Main contact always, others once they have their own name. */
+  function whoOptions(r, earlier) {
+    const c = contactOf(r.id);
+    const opts = [['other', 'Someone else']];
+    for (const e of earlier) {
+      const ec = contactOf(e.id);
+      const own = e.id === 'primary' || (!ec.sameAs && !ec.na && String(ec.name || '').trim());
+      if (own || c.sameAs === e.id) opts.push(['same:' + e.id, 'Same as ' + e.label]);
+    }
+    if (V.contactNaAllowed(r.id)) opts.push(['na', 'Not applicable']);
+    return opts;
+  }
+  function whoValue(id) { const c = contactOf(id); return c.na && V.contactNaAllowed(id) ? 'na' : c.sameAs ? 'same:' + c.sameAs : 'other'; }
+  function usingText(id) {
+    const c = contactOf(id);
+    const res = V.resolveContact(id, F.contacts, V.contactRoles(CFG.vendorType));
+    const who = 'Using ' + contactLabel(c.sameAs);
+    if (!res.contact) return who + '. Pick Someone else instead.';
+    const parts = [res.contact.name, res.contact.phone].map(x => String(x || '').trim()).filter(Boolean);
+    return parts.length ? who + ': ' + parts.join(', ') : who + '. Fill in ' + contactLabel(res.id) + ' first.';
+  }
+  /* Typing in one card updates the "Using" lines and the Same as choices in the others, without a redraw. */
+  function refreshContacts() {
+    const roles = V.contactRoles(CFG.vendorType);
+    roles.forEach((r, i) => {
+      const sel = document.getElementById('c-' + r.id + '-who');
+      if (sel && document.activeElement !== sel) {
+        const v = sel.value;
+        sel.replaceChildren(...whoOptions(r, roles.slice(0, i)).map(([val, t]) => h('option', { value: val }, t)));
+        sel.value = v;
+      }
+      const line = document.getElementById('c-' + r.id + '-using');
+      if (line) line.textContent = usingText(r.id);
+    });
+  }
+  function contactCard(r, earlier) {
+    const base = 'contacts.' + r.id + '.';
+    const f = (key, label, opts) => field('c-' + r.id + '-' + key, label, base + key,
+      Object.assign({ onInput: v => { set(base + key, v); refreshContacts(); } }, opts));
+    const personFields = () => [
+      f('name', 'Name', { required: true, autocomplete: r.id === 'primary' ? 'name' : 'off', max: 120 }),
+      f('phone', 'Phone', { required: true, type: 'tel', autocomplete: r.id === 'primary' ? 'tel' : 'off', max: 30 }),
+      f('email', 'Email', { required: r.id === 'primary', type: 'email', autocomplete: r.id === 'primary' ? 'email' : 'off', max: 200 })];
+    if (r.id === 'primary') return h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, 'Main contact (usually the owner)'), personFields());
+    const id = 'c-' + r.id + '-who';
+    const sel = h('select', { id, name: id, 'aria-describedby': errId(id) },
+      whoOptions(r, earlier).map(([v, t]) => h('option', { value: v }, t)));
+    const choice = whoValue(r.id);
+    sel.value = choice;
+    sel.addEventListener('change', () => {
+      const c = Object.assign({}, contactOf(r.id));
+      delete c.sameAs; delete c.na;
+      if (sel.value.startsWith('same:')) c.sameAs = sel.value.slice(5);
+      else if (sel.value === 'na') c.na = true;
+      F.contacts = F.contacts || {}; F.contacts[r.id] = c;
+      save(); render();
+    });
+    const titleId = 'c-' + r.id + '-title';
+    return h('div', { class: 'card', role: 'group', 'aria-labelledby': titleId },
+      h('h2', { style: 'margin-top:0', id: titleId }, r.label),
+      h('div', { class: 'field' }, h('label', { for: id }, 'Who is it?'), sel, h('span', { class: 'err', id: errId(id) })),
+      choice === 'other' ? personFields()
+        : choice === 'na' ? field('c-' + r.id + '-na-reason', 'Why does it not apply?', base + 'naReason',
+          { required: true, max: 300, hint: 'One short line, like: we do no work on site.' })
+        : h('p', { id: 'c-' + r.id + '-using', class: 'using' }, usingText(r.id)));
+  }
+
+  /* ---------- skipped and unfinished steps ---------- */
+  /* Drop skip notes for steps that now pass their checks. */
+  function syncSkipped() {
+    const sk = F.skipped || {};
+    let changed = false;
+    for (const st of Object.keys(sk)) if (!V.checkStep(st, F, ctx()).length) { delete sk[st]; changed = true; }
+    if (changed) save();
+  }
+  function unfinished() { return V.unfinishedSteps(F, ctx()); }
+  function whyUnfinished(st) {
+    const why = [];
+    const sk = (F.skipped || {})[st];
+    if (sk) why.push('Skipped: ' + trimDot(sk.reason) + '.');
+    if (st === 'tax') why.push('Your tax ID number and attached files are never saved on this device. If you came back later, add them again.');
+    if (!why.length) why.push('Not finished yet.');
+    return why.join(' ');
+  }
+  /* A list of steps to finish, each with a button that jumps to it. */
+  function finishList(list, intro) {
+    return h('div', { class: 'banner warn', id: 'unfinished' },
+      h('p', {}, h('b', {}, intro)),
+      h('ul', { class: 'todo' }, list.map(st => h('li', {},
+        h('span', { class: 'todo-name' }, V.STEP_LABEL[st]), h('span', { class: 'small todo-why' }, whyUnfinished(st)),
+        h('button', { class: 'btn', type: 'button', id: 'finish-' + st, onclick: () => go(steps.indexOf(st)) }, 'Finish ' + V.STEP_LABEL[st])))));
+  }
+  function trimDot(t) { return String(t || '').replace(/[.\s]+$/, ''); }
+  function skipCount() { return Object.keys(F.skipped || {}).length; }
   /* Big phone photos are redrawn as a JPEG no wider than 2000 pixels, so the file fits in an email.
      PDFs and anything the browser can't draw are left as they are. */
   const SHRINK_OVER = 1.5 * 1024 * 1024;
@@ -216,13 +313,11 @@
       ];
     },
     contacts() {
+      const roles = V.contactRoles(CFG.vendorType);
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Contacts'),
-        h('p', { class: 'mute' }, 'The same person can fill more than one role.'),
-        V.contactRoles(CFG.vendorType).map(r => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, r.label),
-          field('c-' + r.id + '-name', 'Name', 'contacts.' + r.id + '.name', { required: true, autocomplete: r.id === 'primary' ? 'name' : 'off', max: 120 }),
-          field('c-' + r.id + '-phone', 'Phone', 'contacts.' + r.id + '.phone', { required: true, type: 'tel', autocomplete: r.id === 'primary' ? 'tel' : 'off', max: 30 }),
-          field('c-' + r.id + '-email', 'Email', 'contacts.' + r.id + '.email', { required: r.id === 'primary', type: 'email', autocomplete: r.id === 'primary' ? 'email' : 'off', max: 200 })))
+        h('p', { class: 'mute' }, 'The same person can fill more than one role. Fill in the main contact, then pick them for the other roles.'),
+        roles.map((r, i) => contactCard(r, roles.slice(0, i)))
       ];
     },
     tax() {
@@ -312,19 +407,28 @@
       ];
     },
     sign() {
+      /* The main contact is usually the owner who signs: fill in their name when the step opens and the name is empty. */
+      const mainName = String(contactOf('primary').name || '').trim();
+      if (render.lastIdx !== idx && mainName && !String((F.sign || {}).name || '').trim()) set('sign.name', mainName);
       const s = F.sign || {};
       const b = F.business || {};
+      syncSkipped();
+      const todo = unfinished().filter(st => st !== 'sign');
       const rows = [['Business', b.legalName], ['Business type', V.ENTITY[b.entityType]], ['Main contact', ((F.contacts || {}).primary || {}).name],
         ['Tax ID', F.tax && F.tax.foreign ? 'W-8BEN-E attached' : (F.tax.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(F.tax.tinType, tin).last4 || '(retype it on the Tax step)')],
         ['Payment', (F.payment.method || '').toUpperCase() + (F.payment.last4 ? ', ' + F.payment.bankName + ' ending ' + F.payment.last4 : '')],
         CFG.insurance ? ['Insurance', (ctxFiles.coi ? 'COI attached' : 'No COI') + (insuranceBlock().notes.length ? ', ' + insuranceBlock().notes.length + ' note' + (insuranceBlock().notes.length > 1 ? 's' : '') : '')] : null,
         ['Attachments', Object.values(ctxFiles).map(f => f.name).join(', ') || 'None'],
         ['Agreements', CFG.agreements.filter(a => F.agreements[a.id]).length + ' of ' + CFG.agreements.length + ' agreed']];
+      const rowStep = { Business: 'business', 'Main contact': 'contacts', 'Tax ID': 'tax', Payment: 'payment', Agreements: 'agreements' };
+      for (const r of rows) if (todo.includes(rowStep[r[0]])) r[1] = 'Not finished';
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Review and sign'),
+        todo.length ? finishList(todo, 'Finish ' + (todo.length === 1 ? 'this step' : 'these ' + todo.length + ' steps') + ' before you can download the file:') : null,
         h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
         h('button', { class: 'btn link', type: 'button', onclick: () => go(1) }, 'Go back and change something'),
-        field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120 }),
+        field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120,
+          hint: mainName && s.name === mainName ? 'Filled in from your main contact. Change it if someone else signs.' : null }),
         field('sign-title', 'Your title', 'sign.title', { required: true, autocomplete: 'organization-title', max: 120 }),
         checkbox('paper', 'I will sign on paper instead: print this page, sign it, and attach a photo of it.', 'sign.paper', { rerender: true }),
         s.paper ? [h('button', { class: 'btn', type: 'button', onclick: () => window.print() }, 'Print this page'), fileInput('signed-file', 'Signed page', 'signed')]
@@ -365,6 +469,13 @@
       ];
     },
     download() {
+      syncSkipped();
+      const todo = unfinished();
+      if (todo.length) return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Download and send'),
+        h('p', {}, 'You can download the file once every step is finished.'),
+        finishList(todo, 'Still to finish:')
+      ];
       const pass = h('input', { type: 'text', id: 'passphrase', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': 'passphrase-hint passphrase-err', maxlength: '16' });
       const result = h('div', { id: 'result', 'aria-live': 'polite' });
       const btn = h('button', { class: 'btn pri', type: 'button', id: 'build' }, 'Download file');
@@ -427,6 +538,8 @@
     return { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic' }[type] || 'bin';
   }
   async function buildSubmission(passphrase) {
+    const todo = unfinished();
+    if (todo.length) throw new Error('Finish every step before you download. Still to finish: ' + todo.map(st => V.STEP_LABEL[st]).join(', ') + '.');
     const at = new Date().toISOString();
     const t = F.tax || {};
     const tinRes = t.foreign ? { ok: true, last4: '' } : V.checkTin(t.tinType, tin);
@@ -441,7 +554,7 @@
       schemaVersion: '1.0', kind: 'vendor-intake/submission', formId: CFG.formId, formVersion: CFG.formVersion,
       configSha256: await Z.sha256Hex(Z.bytes(document.getElementById('vi-config').textContent)),
       vendorId: CFG.vendorId, vendorType: CFG.vendorType, companyName: CFG.company.name, createdAt: at,
-      business: F.business, contacts: F.contacts,
+      business: F.business, contacts: V.resolveContacts(F.contacts, CFG.vendorType),
       tax: { foreign: !!t.foreign, nameOnReturn: t.foreign ? '' : t.nameOnReturn, classification: t.foreign ? '' : t.classification,
         tinType: t.foreign ? '' : t.tinType, tinLast4: tinRes.last4, w9Revision: t.foreign ? '' : (t.w9Revision || '') },
       payment: { method: F.payment.method, bankName: F.payment.bankName || '', last4: F.payment.last4 || '' },
@@ -480,7 +593,11 @@
       ['Payment', sub.payment.method + (sub.payment.last4 ? ', ' + sub.payment.bankName + ' ending ' + sub.payment.last4 : '')],
       ['Agreements', sub.agreements.map(a => a.name + ' v' + a.version).join('; ')], ['Signed', sub.signature.name + ', ' + sub.signature.title + ', ' + sub.signature.at + (sub.signature.paper ? ' (on paper, attached)' : ' (typed signature)')]];
     if (sub.insurance) for (const n of sub.insurance.notes || []) rows.push(['Insurance note: ' + n.label, (V.NOTE_REASON[n.reason] || 'Other') + '. ' + n.explain]);
-    for (const [id, c] of Object.entries(sub.contacts || {})) rows.push(['Contact: ' + id, [c.name, c.phone, c.email].filter(Boolean).join(', ')]);
+    const label = id => (V.contactRoles(sub.vendorType).find(r => r.id === id) || { label: id }).label;
+    for (const [id, c] of Object.entries(sub.contacts || {})) {
+      const person = [c.name, c.phone, c.email].filter(Boolean).join(', ');
+      rows.push(['Contact: ' + id, c.na ? 'N/A: ' + (c.naReason || '') : c.sameAs ? 'Same as ' + label(c.sameAs) + ': ' + person : person]);
+    }
     return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>Vendor submission ' + esc(sub.vendorId) + '</title>' +
       '<style>body{font:14px/1.5 system-ui,sans-serif;color:#1c2733;max-width:760px;margin:24px auto;padding:0 16px}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #d5dbe1}th{width:32%;color:#4f5b67}<\/style></head><body>' +
       '<h1>Vendor submission for ' + esc(sub.companyName) + '</h1><p>Made with Vendor Intake. Printable copy of what the vendor sent.</p><table>' +
@@ -500,13 +617,16 @@
   }
 
   /* ---------- navigation, errors, focus ---------- */
-  function showErrors(list) {
+  function showErrors(list, opts) {
     const box = document.getElementById('errors');
+    const skip = !!(opts && opts.skip);
     for (const el of app.querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
     for (const el of app.querySelectorAll('.err')) el.textContent = '';
     if (!list.length) { box.replaceChildren(); return; }
     box.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, h('b', {}, 'Fix ' + (list.length === 1 ? 'this' : 'these ' + list.length) + ' before you go on:'),
-      h('ul', {}, list.map(e => h('li', {}, h('a', { href: '#' + e.field, onclick: ev => { ev.preventDefault(); const t = document.getElementById(e.field); if (t) (t.querySelector('input') || t).focus(); } }, e.message))))));
+      h('ul', {}, list.map(e => h('li', {}, h('a', { href: '#' + e.field, onclick: ev => { ev.preventDefault(); const t = document.getElementById(e.field); if (t) (t.querySelector('input') || t).focus(); } }, e.message)))),
+      skip ? h('p', { style: 'margin:8px 0 0' }, h('a', { href: '#skip-reason', onclick: ev => { ev.preventDefault(); document.getElementById('skip-reason').focus(); } }, 'Can\'t finish this now? Skip it for now.')) : null));
+    if (skip && !document.getElementById('skip-box')) app.append(skipBox());
     for (const e of list) {
       const el = document.getElementById(e.field);
       if (el) el.setAttribute('aria-invalid', 'true');
@@ -526,9 +646,34 @@
   }
   function go(to) { idx = to; save(); render(); }
   function next() {
-    const problems = V.checkStep(steps[idx], F, ctx());
-    if (problems.length) return showErrors(problems);
+    const step = steps[idx];
+    const problems = V.checkStep(step, F, ctx());
+    if (problems.length) return showErrors(problems, { skip: V.canSkip(step) });
+    if (F.skipped && F.skipped[step]) delete F.skipped[step];
     go(idx + 1);
+  }
+  /* Move on without finishing. The reason is kept on this device only and never goes in the file. */
+  function skipBox() {
+    const step = steps[idx];
+    const prev = (F.skipped || {})[step];
+    const reason = h('input', { type: 'text', id: 'skip-reason', name: 'skip-reason', autocomplete: 'off', maxlength: '200', 'aria-required': 'true',
+      'aria-describedby': 'skip-reason-hint skip-reason-err', value: prev ? prev.reason : '' });
+    const btn = h('button', { class: 'btn', type: 'button', id: 'skip-btn' }, 'Skip for now');
+    btn.addEventListener('click', () => {
+      const err = document.getElementById('skip-reason-err');
+      const r = reason.value.trim();
+      if (!r) { err.textContent = 'Say why you are skipping this step.'; reason.setAttribute('aria-invalid', 'true'); reason.focus(); return; }
+      F.skipped = F.skipped || {};
+      F.skipped[step] = { reason: r, at: new Date().toISOString() };
+      go(idx + 1);
+    });
+    return h('div', { class: 'card', id: 'skip-box', role: 'group', 'aria-labelledby': 'skip-title' },
+      h('h2', { id: 'skip-title', style: 'margin-top:0' }, 'Can\'t finish this now?'),
+      h('p', {}, 'Skip it and come back later. You need to finish every step before you can download the file.'),
+      h('div', { class: 'field' }, h('label', { for: 'skip-reason' }, 'Why are you skipping it?'),
+        h('span', { class: 'hint', id: 'skip-reason-hint' }, 'A few words for yourself, like: waiting on the signed W-9.'),
+        reason, h('span', { class: 'err', id: 'skip-reason-err' })),
+      btn);
   }
   function render() {
     const step = steps[idx];
@@ -538,8 +683,14 @@
       h('span', { class: 'lbl' }, 'Step ' + (idx + 1) + ' of ' + steps.length + ': ' + V.STEP_LABEL[step]),
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Form progress', 'aria-valuemin': '1', 'aria-valuemax': String(steps.length), 'aria-valuenow': String(idx + 1) },
         h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })),
-      h('span', { class: 'small mute saved', id: 'saved-note' }));
+      h('span', { class: 'small mute saved', id: 'saved-note' }),
+      skipCount() && idx > 0 ? h('span', { class: 'small to-finish', id: 'to-finish' }, skipCount() + (skipCount() === 1 ? ' step' : ' steps') + ' to finish') : '');
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
+    const sk = (F.skipped || {})[step];
+    if (sk && V.canSkip(step)) {
+      const title = document.getElementById('step-title');
+      if (title) title.after(h('div', { class: 'banner warn', id: 'skipped-note' }, 'You skipped this step: ' + trimDot(sk.reason) + '. Finish it to download the file.'));
+    }
     app.dataset.step = step;   /* help.js adds the step's ? button */
     const nav = document.getElementById('nav');
     nav.replaceChildren(...[
