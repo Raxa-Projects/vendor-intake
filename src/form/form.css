@@ -85,3 +85,8 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
   .nav #next{flex:2}
   .nav #back{flex:1}
 }
+/* Final copy */
+.fc{padding:12px 14px}
+.fc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fc-top .edit{min-height:44px}
+.size-bar{margin-top:10px}

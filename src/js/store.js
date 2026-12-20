@@ -291,6 +291,16 @@
     await writeJson(d, name, doc);
     return doc;
   }
+  /* Every version of every agreement this company ever saved: "id@version" -> SHA-256. */
+  async function agreementHistory(root) {
+    const d = await dir(root, AG_DIR, true);
+    const out = new Map();
+    for (const v of await listAgreementVersions(root)) {
+      const doc = await readJson(d, 'index-' + versionFile(v));
+      for (const a of doc.agreements || []) out.set(a.id + '@' + a.version, a.sha256);
+    }
+    return out;
+  }
   async function readAgreementFile(root, entry) { return readBytes(await dir(root, AG_DIR), entry.file); }
 
   async function writeTop(root, folder, name, data) {
@@ -304,6 +314,6 @@
     listVersions, loadCurrentRequirements, loadRequirementsVersion, saveRequirementsVersion, readJson, writeJson,
     writeBytes, readBytes, freeName, listNames, listVendors, readEvents, writeEvent, rebuildSummary, createVendor,
     moveVendor, setAside, hashTree, readLock, writeLock, clearLock, listAgreementVersions, loadAgreements, saveAgreement,
-    readAgreementFile, writeTop
+    readAgreementFile, agreementHistory, writeTop
   };
 });

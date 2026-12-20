@@ -117,6 +117,7 @@
     const agreed = new Set((s.acknowledged || []).map(a => a.id));
     for (const a of input.agreements || []) if (!agreed.has(a.id)) add('agreement-missing', 'Has not agreed to ' + a.name + '.');
     for (const r of agreementsToReack(s.acknowledged || [], input.agreements || [])) add('agreement-old', 'Agreed to an older version of ' + r.name + ' (v' + r.agreed + ', now v' + r.current + ').');
+    for (const c of input.checks || []) if (!c.ok) add(c.id === 'form' ? 'form-changed' : 'agreement-changed', c.text);
     if (!sub) return out;   /* older records without a saved submission.json: only the checks above apply */
     const b = sub.business || {}, t = sub.tax || {}, sig = sub.signature || {}, c = sub.contacts || {};
     if (!t.foreign && t.nameOnReturn && b.legalName && norm(t.nameOnReturn) !== norm(b.legalName))
@@ -136,6 +137,28 @@
         add('insurance-note', n.label + ': different from what you asked for. Vendor says ' + (NOTE_SHORT[n.reason] || 'other reason') +
           (n.explain ? ': "' + String(n.explain).trim() + '"' : '') + '.' + (proof ? ' Proof attached.' : '') + ' Your call.');
       }
+    }
+    return out;
+  }
+
+  /* ---------- import checks against the company's own records ----------
+     sentConfigSha: the settings hash recorded when the form was sent (null for older invites).
+     ownAgreement(id, version): the company's own copy's SHA-256 for that version, or null.
+     A vendor who edits the form's text gets caught here. Someone who also rewrites the form's
+     code could hide it, so the company's own copy of each agreement is always the one that counts. */
+  function formChecks(input) {
+    const sub = input.sub || {}, out = [];
+    if (input.sentConfigSha) {
+      const same = sub.configSha256 === input.sentConfigSha;
+      out.push({ id: 'form', ok: same, text: same ? 'This is the form you sent, unchanged.'
+        : 'This form was changed after you sent it. Its answers are kept, but check them against your own requirements and agreements.' });
+    }
+    for (const a of sub.agreements || []) {
+      const own = input.ownAgreement ? input.ownAgreement(a.id, a.version) : null;
+      if (!own) { out.push({ id: 'agreement:' + a.id, ok: false, text: a.name + ': you have no version ' + a.version + ' on file. Treat it as not agreed.' }); continue; }
+      const ok = a.sha256 === own && a.shownSha256 === own;
+      out.push({ id: 'agreement:' + a.id, ok, text: ok ? a.name + ': the text they agreed to matches your version ' + a.version + '.'
+        : a.name + ": the text they saw doesn't match your version " + a.version + '. Treat it as not agreed until they agree to your copy.' });
     }
     return out;
   }
@@ -161,8 +184,10 @@
   }
 
   /* ---------- vendor form steps for build step 2 ---------- */
-  const STEPS = ['welcome', 'business', 'contacts', 'tax', 'payment', 'agreements', 'sign', 'download'];
-  const STEP_LABEL = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', insurance: 'Insurance', agreements: 'Agreements', sign: 'Review and sign', download: 'Download' };
+  const STEPS = ['welcome', 'business', 'contacts', 'tax', 'payment', 'agreements', 'sign', 'final', 'download'];
+  /* Email services take about 20 to 25 MB, and email adds about a third on the way, so the file aims under 14 MB. */
+  const EMAIL_SAFE_BYTES = 14 * 1024 * 1024;
+  const STEP_LABEL = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', insurance: 'Insurance', agreements: 'Agreements', sign: 'Review and sign', final: 'Final copy', download: 'Download' };
   /* The Insurance step shows only when the company asked for insurance in this form. */
   function stepsFor(cfg) {
     if (!(cfg && cfg.insurance)) return STEPS.slice();
@@ -373,7 +398,7 @@
 
   return {
     TYPE_LABEL, STATUS_LABEL, STATUS_FOLDER, STATUS_CHIP, folderFor, EVENT_STATUS, formatId, parseId, nextId, safeName, vendorFolderName, stamp,
-    sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, stepsFor, insuranceLines, NOTE_REASON, ENTITY, contactRoles, checkStep, phoneOk,
+    sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, formChecks, EMAIL_SAFE_BYTES, STEPS, STEP_LABEL, stepsFor, insuranceLines, NOTE_REASON, ENTITY, contactRoles, checkStep, phoneOk,
     submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, agreementsToReack, LOCK_MINUTES, lockState,
     isConflictCopy, REGISTER_HEAD, registerRows, findGaps
   };

@@ -260,6 +260,9 @@
     sign: [
       ['Typed signature', 'Typing your name and checking the boxes signs the form electronically.'],
       ['Sign on paper', 'Prefer paper? Print the page, sign it and attach a photo of it.']],
+    final: [
+      ['Final copy', 'This is exactly what {co} gets. After you lock it, changes mean sending a new file.'],
+      ['File size', 'Email can only carry so much. Big photos are made smaller for you, and this step says if one is still too big.']],
     download: [
       ['Locked file', 'One file holds your answers and attachments. Only the passphrase opens it.'],
       ['Check code', 'A short code that proves the file was not changed. Read it to {co} if they ask.']]
