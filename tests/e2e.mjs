@@ -403,6 +403,10 @@ try {
     await page.locator('.chip', { hasText: 'Submitted' }).first().waitFor();
     await page.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
     assert.equal(await page.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
+    /* What's missing names each gap from fixed rules; this vendor used one phone number for every contact. */
+    await page.locator('#gaps h3', { hasText: "What's missing (1)" }).waitFor();
+    assert.equal(await page.textContent('#gaps li[data-gap=emergency-phone]'), '24-hour emergency number is the same as the main number.');
+    await page.locator('#gaps', { hasText: 'the final call is yours' }).waitFor();
     const files = await page.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       const v = await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co');

@@ -99,6 +99,38 @@
     return { days, stale: summary.status === 'invited' && days >= STALE_DAYS };
   }
 
+  /* ---------- what's missing: fixed rules, no AI, the reviewer decides ---------- */
+  /* Each gap says exactly what is missing. Insurance is not checked here (it waits on its own review). */
+  function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function findGaps(input) {
+    const s = input.summary, sub = input.submission || null, out = [];
+    const add = (id, text) => out.push({ id, text });
+    if (s.status === 'invited') {
+      const age = inviteAge(s, input.now || new Date());
+      add('no-submission', 'No submission yet.' + (age.stale ? ' The form is ' + age.days + ' days old.' : ''));
+      return out;
+    }
+    if (s.bank && s.bank.flagged && !s.bank.approved) {
+      if (!s.bank.callbacks.length) add('bank-callback', 'Bank change not called back yet.');
+      else add('bank-approval', 'Bank change needs a second person to approve it.');
+    }
+    const agreed = new Set((s.acknowledged || []).map(a => a.id));
+    for (const a of input.agreements || []) if (!agreed.has(a.id)) add('agreement-missing', 'Has not agreed to ' + a.name + '.');
+    for (const r of agreementsToReack(s.acknowledged || [], input.agreements || [])) add('agreement-old', 'Agreed to an older version of ' + r.name + ' (v' + r.agreed + ', now v' + r.current + ').');
+    if (!sub) return out;   /* older records without a saved submission.json: only the checks above apply */
+    const b = sub.business || {}, t = sub.tax || {}, sig = sub.signature || {}, c = sub.contacts || {};
+    if (!t.foreign && t.nameOnReturn && b.legalName && norm(t.nameOnReturn) !== norm(b.legalName))
+      add('w9-name', 'W-9 name "' + t.nameOnReturn + '" does not match the legal name "' + b.legalName + '".');
+    if (t.foreign) add('foreign', 'Foreign business: sent a W-8BEN-E instead of a W-9. Check it.');
+    if (!(sub.documents || []).some(d => d.role === (t.foreign ? 'w8' : 'w9'))) add('tax-form', 'No signed ' + (t.foreign ? 'W-8BEN-E' : 'W-9') + ' attached.');
+    if (sig.paper) add('paper-signature', (sub.documents || []).some(d => d.role === 'signed')
+      ? 'Signed on paper. Check the signed page is readable.' : 'Signed on paper, but no signed page is attached.');
+    if (!b.remitSame && b.remitAddress && norm(b.remitAddress) !== norm(b.physicalAddress)) add('remit-address', 'Payments go to a different address than the business address.');
+    if (c.emergency && c.primary && c.emergency.phone && norm(c.emergency.phone) === norm(c.primary.phone))
+      add('emergency-phone', '24-hour emergency number is the same as the main number.');
+    return out;
+  }
+
   /* ---------- tax id format check (offline, no IRS matching) ---------- */
   const EIN_PREFIXES = new Set(('01 02 03 04 05 06 10 11 12 13 14 15 16 20 21 22 23 24 25 26 27 30 31 32 33 34 35 36 37 38 39 ' +
     '40 41 42 43 44 45 46 47 48 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 71 72 73 74 75 76 77 80 81 82 83 84 85 86 87 88 ' +
@@ -303,6 +335,6 @@
     TYPE_LABEL, STATUS_LABEL, STATUS_FOLDER, STATUS_CHIP, folderFor, EVENT_STATUS, formatId, parseId, nextId, safeName, vendorFolderName, stamp,
     sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, ENTITY, contactRoles, checkStep, phoneOk,
     submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, agreementsToReack, LOCK_MINUTES, lockState,
-    isConflictCopy, REGISTER_HEAD, registerRows
+    isConflictCopy, REGISTER_HEAD, registerRows, findGaps
   };
 });
