@@ -89,7 +89,7 @@ test('vendor terms put the company name in and cover the common insurance words'
 });
 
 test('the vendor summary keeps the requirements group from the invite and any new form', () => {
-  const who = { name: 'Dana Ortiz', title: 'Office Manager' };
+  const who = { name: 'Jane Doe', title: 'Office Manager' };
   const inv = { type: 'invited', at: '2026-12-01T10:00:00.000Z', vendorId: 'V-0007', vendorName: 'Sample Landscaping', vendorType: 'service-provider', by: who, formId: 'a', passphrase: 'ABCD-EFGH-JKLM', requirementsGroup: 'service-provider-tier-1' };
   assert.equal(V.summarize([inv]).requirementsGroup, 'service-provider-tier-1');
   const again = { type: 'form-reissued', at: '2026-12-05T10:00:00.000Z', vendorId: 'V-0007', by: who, formId: 'b', passphrase: 'ABCD-EFGH-JKLN', requirementsGroup: 'service-provider-tier-2' };

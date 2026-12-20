@@ -16,24 +16,24 @@
   },
   "contacts": {
     "primary": {
-      "name": "Sam Example",
+      "name": "Joe Sample",
       "phone": "(555) 010-0110",
       "email": "sam@samplehvac.example"
     },
     "ar": {
-      "name": "Sam Example",
+      "name": "Joe Sample",
       "phone": "(555) 010-0110"
     },
     "safety": {
-      "name": "Sam Example",
+      "name": "Joe Sample",
       "phone": "(555) 010-0110"
     },
     "emergency": {
-      "name": "Sam Example",
+      "name": "Joe Sample",
       "phone": "(555) 010-0110"
     },
     "banking": {
-      "name": "Sam Example",
+      "name": "Joe Sample",
       "phone": "(555) 010-0111"
     }
   },
@@ -60,7 +60,7 @@
     }
   ],
   "signature": {
-    "name": "Sam Example",
+    "name": "Joe Sample",
     "title": "Owner",
     "paper": false,
     "consent": true,
