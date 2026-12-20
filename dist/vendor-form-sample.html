@@ -1577,6 +1577,8 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
         const err = document.getElementById('passphrase-err'); err.textContent = '';
         pass.removeAttribute('aria-invalid');
         if (!SEAL.looksValid(pass.value)) { err.textContent = 'Enter the 12-character passphrase you got by phone, like ABCD-EFGH-JKLM.'; pass.setAttribute('aria-invalid', 'true'); pass.focus(); return; }
+        const gap = firstGap();
+        if (gap) { go(gap.at); showErrors(gap.problems); return; }
         btn.disabled = true; btn.textContent = 'Locking the file...';
         try {
           built = await buildSubmission(pass.value);
@@ -1727,6 +1729,15 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
     }
     box.focus();
   }
+  // Files and the tax ID live only in memory, so a resumed form can reach the last step without them.
+  // Check every earlier step again before building the file.
+  function firstGap() {
+    for (let i = 0; i < steps.length - 1; i++) {
+      const problems = V.checkStep(steps[i], F, ctx());
+      if (problems.length) return { at: i, problems };
+    }
+    return null;
+  }
   function go(to) { idx = to; save(); render(); }
   function next() {
     const step = steps[idx];
@@ -1776,10 +1787,10 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
     }
     app.dataset.step = step;   /* help.js adds the step's ? button */
     const nav = document.getElementById('nav');
-    nav.replaceChildren(
+    nav.replaceChildren(...[
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
       idx === 0 && resume ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: () => { const to = resume.step; resume = null; go(to); } }, 'Continue where I left off')
-        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : step === 'final' ? 'Looks right. Lock and download' : 'Next') : h('span'));
+        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : step === 'final' ? 'Looks right. Lock and download' : 'Next') : h('span')].filter(Boolean));
     document.getElementById('nav-extra').replaceChildren(
       idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : '');
     showSaved();

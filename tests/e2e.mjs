@@ -22,7 +22,24 @@ catch { browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chro
 
 const errors = [];
 let passed = 0;
-async function step(name, fn) { await fn(); passed++; console.log('ok  ' + name); }
+// Every page records any text node that is only a code word like "null" (replaceChildren and append
+// turn a null argument into the text "null"). Checked after every step.
+const STRAY = () => {
+  window.__stray = [];
+  const bad = /^(?:null|undefined|NaN)+$/;
+  const scan = n => { if (n.nodeType === 3 && bad.test(n.nodeValue.trim())) { window.__stray.push(n.nodeValue.trim()); console.error('stray text on page: ' + n.nodeValue.trim()); }
+    else if (n.nodeType === 1) for (const c of n.childNodes) scan(c); };
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(scan)))
+    .observe(document, { childList: true, subtree: true });
+};
+async function noStrayText(name) {
+  for (const p of browser.contexts().flatMap(c => c.pages())) {
+    if (p.isClosed()) continue;
+    const hits = await p.evaluate(() => window.__stray || []).catch(() => []);
+    assert.deepEqual(hits, [], `${name}: page showed stray text ${JSON.stringify(hits)}`);
+  }
+}
+async function step(name, fn) { await fn(); await noStrayText(name); passed++; console.log('ok  ' + name); }
 async function downloaded(page, click) {
   const [dl] = await Promise.all([page.waitForEvent('download'), click()]);
   return { name: dl.suggestedFilename(), bytes: readFileSync(await dl.path()) };
@@ -38,6 +55,7 @@ const fakePdf = Buffer.from('%PDF-1.4\n% made-up W-9 for tests\n%%EOF\n');
 
 try {
   const page = await browser.newPage();
+  await page.addInitScript(STRAY);
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('request', r => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push('Unexpected network request: ' + r.url()); });
@@ -221,6 +239,7 @@ try {
   await step('vendor form on a phone: checks each step, never saves the tax id, downloads a locked file', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
     const f = await ctx.newPage(); watch(f, 'vendor form');
+    await f.addInitScript(STRAY);
     await f.goto(url + 'form.html');
     await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
     await f.locator('p', { hasText: 'Take your time; you can stop and pick up where you left off.' }).waitFor();
@@ -318,6 +337,31 @@ try {
     await f.click('[data-part=business] .edit');
     await f.locator('#step-title', { hasText: 'Your business' }).waitFor();
     for (let i = 0; i < 7; i++) await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
+    await f.click('#next');
+    /* Codex review: a resumed form loses its attachments and tax ID, so download must send the vendor back. */
+    await f.reload();
+    await f.locator('#resume', { hasText: 'step 9 of 10, Final copy' }).waitFor();
+    await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
+    await f.click('#next');
+    /* Download lists what the reload lost and hides the passphrase until it is back. */
+    await f.locator('#finish-tax').waitFor();
+    await f.locator('#finish-insurance').waitFor();
+    assert.equal(await f.locator('#passphrase').count(), 0, 'no passphrase field while a step is unfinished');
+    await f.click('#finish-tax');
+    await f.locator('#step-title', { hasText: 'Tax' }).waitFor();
+    await f.fill('#tin', '12-3456789');
+    await f.setInputFiles('#w9-file', { name: 'w9 signed.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#w9-file-status', { hasText: 'Attached' }).waitFor();
+    await f.click('#next');
+    await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Insurance' }).waitFor();
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'certificate of insurance' }).waitFor();
+    await f.setInputFiles('#coi-file', { name: 'coi 2026.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#coi-file-status', { hasText: 'Attached' }).waitFor();
+    for (let i = 0; i < 3; i++) await f.click('#next');
     await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
     await f.click('#next');
     await f.fill('#passphrase', 'WRONG');
@@ -430,6 +474,7 @@ try {
   await step('save your spot: progress stays on the device, reopens on Welcome back, and Start over erases it', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const f = await ctx.newPage(); watch(f, 'save your spot');
+    await f.addInitScript(STRAY);
     await f.goto(url + 'form.html');
     await f.click('#next');
     await f.fill('#legalName', 'Sample Plumbing LLC');
@@ -641,6 +686,7 @@ try {
   await step('sample vendors, stale invite chip, bank change callback and second-person approval', async () => {
     const ctx = await browser.newContext({ acceptDownloads: true });
     const p = await ctx.newPage(); watch(p, 'demo 2');
+    await p.addInitScript(STRAY);
     await p.goto(url + '?demo');
     await p.fill('#company', 'Sample Manufacturing Co');
     await p.fill('#me-name', 'Jane Doe');
