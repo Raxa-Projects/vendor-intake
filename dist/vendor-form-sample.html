@@ -1767,7 +1767,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Form progress', 'aria-valuemin': '1', 'aria-valuemax': String(steps.length), 'aria-valuenow': String(idx + 1) },
         h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })),
       h('span', { class: 'small mute saved', id: 'saved-note' }),
-      skipCount() && idx > 0 ? h('span', { class: 'small to-finish', id: 'to-finish' }, skipCount() + (skipCount() === 1 ? ' step' : ' steps') + ' to finish') : null);
+      skipCount() && idx > 0 ? h('span', { class: 'small to-finish', id: 'to-finish' }, skipCount() + (skipCount() === 1 ? ' step' : ' steps') + ' to finish') : '');
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
     const sk = (F.skipped || {})[step];
     if (sk && V.canSkip(step)) {
