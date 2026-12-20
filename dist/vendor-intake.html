@@ -2455,14 +2455,19 @@ window.VIScreens = function (api) {
     const prev = last ? last.coi : null;
     const insured = h('input', { type: 'text', id: 'coi-insured', value: prev ? prev.insuredName : '', placeholder: 'Exactly as printed under INSURED' });
     const checkedOn = h('input', { type: 'date', id: 'coi-date', value: today() });
+    /* Start on the tier last checked, else the tier this vendor was invited under. Never guess a tier. */
+    const invited = groups.find(g => g.id === s.requirementsGroup);
+    const startId = last && groups.some(g => g.id === last.groupId) ? last.groupId : invited ? invited.id : '';
     const pick = h('select', { id: 'coi-group' }, groups.length > 1 ? h('option', { value: '' }, 'Pick the tier for this vendor') : null,
-      groups.map(g => h('option', { value: g.id, selected: (last ? last.groupId === g.id : false) || null }, g.label)));
+      groups.map(g => h('option', { value: g.id, selected: g.id === startId || null }, g.label)));
+    const fromInvite = h('p', { class: 'small mute', id: 'coi-group-from' });
     const sampleNote = h('div');
     const lineBox = h('div'), live = h('div', { id: 'coi-live' }), msg = h('div');
     let inputs = null;
 
     function buildLines() {
       const g = groups.find(x => x.id === pick.value);
+      fromInvite.textContent = g && invited && g.id === invited.id ? 'This is the tier on the vendor\'s invite. Change it if their work has changed.' : '';
       sampleNote.replaceChildren(g && g.status === 'sample' ? h('p', { class: 'small warnnote' }, 'These are the shipped sample requirements. Nobody has accepted or edited them yet, so check them under Insurance requirements.') : '');
       if (!g) { inputs = null; lineBox.replaceChildren(h('p', { class: 'mute' }, 'Pick the tier first. Each tier has different limits.')); live.replaceChildren(); return; }
       const old = prev && last.groupId === g.id ? prev : null;
@@ -2563,7 +2568,7 @@ window.VIScreens = function (api) {
     pick.addEventListener('change', buildLines);
     box.replaceChildren(h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 'coi-insured' }, 'Named insured on the COI'), insured),
-        h('div', { class: 'field' }, h('label', { for: 'coi-group' }, 'Requirements to check against'), pick),
+        h('div', { class: 'field' }, h('label', { for: 'coi-group' }, 'Requirements to check against'), pick, fromInvite),
         h('div', { class: 'field' }, h('label', { for: 'coi-date' }, 'Checked on'), checkedOn)),
       h('p', { class: 'small mute' }, 'W-9 legal name: ' + (l.legalName || 'none on file yet') + (l.dba ? '. DBA: ' + l.dba : '') +
         '. A COI has no tax ID box, so the check compares names. The full tax ID stays on the W-9.'),

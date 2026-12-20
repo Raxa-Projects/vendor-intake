@@ -658,6 +658,12 @@ try {
     await page.locator('[data-vendor=V-0001] button').first().click();
     await page.click('#start-review');
     await page.locator('.banner.ok', { hasText: 'moved to 2 In Progress' }).waitFor();
+    /* The COI check starts on the tier the vendor was invited under, and says so. */
+    await page.click('#coi-open');
+    assert.equal(await page.inputValue('#coi-group'), 'service-provider-tier-2', 'tier comes from the invite');
+    await page.locator('#coi-group-from', { hasText: "tier on the vendor's invite" }).waitFor();
+    await page.selectOption('#coi-group', 'service-provider-tier-1');
+    assert.equal((await page.textContent('#coi-group-from')).trim(), '', 'note goes away when the reviewer picks another tier');
     const where = await page.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       const n = async f => { const a = []; for await (const [k] of (await root.getDirectoryHandle(f)).entries()) a.push(k); return a; };
