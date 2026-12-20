@@ -36,6 +36,11 @@
       "type": "string",
       "maxLength": 60
     },
+    "configSha256": {
+      "description": "SHA-256 of the form settings as the vendor's browser read them. Import compares it with the one recorded at Invite.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
     "vendorId": {
       "type": "string",
       "pattern": "^V-\\d{4,}$"
@@ -202,6 +207,74 @@
         }
       }
     },
+    "insurance": {
+      "description": "Null when the form asked for no insurance. The reviewer checks against its own requirements, never against this.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "asked",
+            "notes"
+          ],
+          "properties": {
+            "groupId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 80
+            },
+            "asked": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 40
+              }
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "line",
+                  "label",
+                  "reason",
+                  "explain"
+                ],
+                "properties": {
+                  "line": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "reason": {
+                    "enum": [
+                      "not-required",
+                      "exempt",
+                      "waived",
+                      "other"
+                    ]
+                  },
+                  "explain": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     "agreements": {
       "type": "array",
       "items": {
@@ -230,6 +303,11 @@
           "agreedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "shownSha256": {
+            "description": "SHA-256 of the agreement text or PDF the vendor's browser showed. Import compares it with the company's own copy of that version.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
           }
         }
       }
@@ -280,15 +358,13 @@
         ],
         "properties": {
           "role": {
-            "enum": [
-              "w9",
-              "w8",
-              "signed"
-            ]
+            "type": "string",
+            "pattern": "^(w9|w8|signed|coi|endorsements|proof-[a-z0-9-]{1,40})$",
+            "description": "proof-<coverage id> is optional proof for a vendor's insurance note."
           },
           "file": {
             "type": "string",
-            "pattern": "^documents/[a-z0-9]+\\.[a-z0-9]{2,5}$"
+            "pattern": "^documents/[a-z0-9-]+\\.[a-z0-9]{2,5}$"
           },
           "originalName": {
             "type": "string",
