@@ -101,6 +101,69 @@ test('vendor form step checks name the field that needs fixing', () => {
   assert.deepEqual(fields('sign', { files: {} }), ['signed-file']);
 });
 
+const main = { name: 'Jane Doe', phone: '(555) 010-0110', email: 'jane@sample.example' };
+const contactFields = (contacts, type) => V.checkStep('contacts', { contacts }, { vendorType: type || 'service-provider' }).map(e => e.field);
+
+test('contacts: Same as Main contact passes and needs no name or phone of its own', () => {
+  const c = { primary: main, ar: { sameAs: 'primary' }, safety: { sameAs: 'primary' }, emergency: { sameAs: 'primary' }, banking: { sameAs: 'primary' } };
+  assert.deepEqual(contactFields(c), []);
+  assert.deepEqual(contactFields({ primary: main, ar: { sameAs: 'primary' }, banking: { sameAs: 'primary' } }, 'broker-forwarder'), []);
+  const out = V.resolveContacts(c, 'service-provider');
+  assert.deepEqual(out.banking, { name: 'Jane Doe', phone: '(555) 010-0110', email: 'jane@sample.example', sameAs: 'primary' });
+  assert.equal(V.submissionSummary({ contacts: out }).bankingPhone, '(555) 010-0110', 'reviewer code sees the real phone');
+});
+
+test('contacts: Same as an unfinished Main contact points at the choice, not hidden fields', () => {
+  const f = contactFields({ primary: { name: 'Jane' }, ar: { sameAs: 'primary' }, banking: { name: 'Bo', phone: '5550100111' } }, 'broker-forwarder');
+  assert.deepEqual(f, ['c-primary-phone', 'c-primary-email', 'c-ar-who']);
+});
+
+test('contacts: a Same as chain resolves to the person at the end', () => {
+  const c = { primary: main, ar: { name: 'Al Ray', phone: '5550100112' }, safety: { sameAs: 'ar' }, emergency: { sameAs: 'safety' }, banking: { sameAs: 'emergency' } };
+  assert.deepEqual(contactFields(c), []);
+  const out = V.resolveContacts(c, 'service-provider');
+  assert.equal(out.banking.name, 'Al Ray');
+  assert.equal(out.banking.sameAs, 'emergency');
+  assert.equal(V.resolveContact('banking', c, V.contactRoles('service-provider')).id, 'ar');
+});
+
+test('contacts: a Same as loop fails cleanly with one message per role', () => {
+  const c = { primary: main, ar: { sameAs: 'banking' }, banking: { sameAs: 'ar' } };
+  assert.deepEqual(V.resolveContact('ar', c, V.contactRoles('broker-forwarder')), { problem: 'loop' });
+  assert.deepEqual(contactFields(c, 'broker-forwarder'), ['c-ar-who', 'c-banking-who']);
+});
+
+test('contacts: Not applicable needs a reason and is only for safety and emergency', () => {
+  const ok = { primary: main, ar: { sameAs: 'primary' }, banking: { sameAs: 'primary' } };
+  assert.deepEqual(contactFields(Object.assign({}, ok, { safety: { na: true }, emergency: { sameAs: 'primary' } })), ['c-safety-na-reason']);
+  assert.deepEqual(contactFields(Object.assign({}, ok, { safety: { na: true, naReason: '  ' }, emergency: { sameAs: 'primary' } })), ['c-safety-na-reason']);
+  const withReason = Object.assign({}, ok, { safety: { na: true, naReason: 'We do no work on site.', name: 'old' }, emergency: { sameAs: 'primary' } });
+  assert.deepEqual(contactFields(withReason), []);
+  assert.deepEqual(V.resolveContacts(withReason, 'service-provider').safety, { na: true, naReason: 'We do no work on site.' }, 'no leftover name');
+  assert.deepEqual(contactFields({ primary: main, ar: { na: true, naReason: 'x' }, banking: { na: true, naReason: 'x' } }, 'broker-forwarder'), ['c-ar-who', 'c-banking-who']);
+  assert.deepEqual(contactFields({ primary: Object.assign({ na: true, naReason: 'x' }, main), ar: { sameAs: 'primary' }, banking: { sameAs: 'primary' } }, 'broker-forwarder'), ['c-primary-name', 'c-ar-who', 'c-banking-who']);
+  assert.deepEqual(contactFields(Object.assign({}, ok, { safety: { na: true, naReason: 'none' }, emergency: { sameAs: 'safety' } })), ['c-emergency-who'], 'Same as a role that does not apply');
+});
+
+test('skip for now: only the five answer steps can be skipped', () => {
+  assert.deepEqual(V.STEPS.filter(V.canSkip), ['business', 'contacts', 'tax', 'payment', 'agreements']);
+  for (const s of ['welcome', 'sign', 'download']) assert.equal(V.canSkip(s), false, s);
+});
+
+test('unfinished steps are checked fresh, not read from skip notes', () => {
+  const done = {
+    business: { legalName: 'Sample HVAC Co', entityType: 'llc', physicalAddress: '1 Sample St', remitSame: true },
+    contacts: { primary: main, ar: { sameAs: 'primary' }, banking: { sameAs: 'primary' } },
+    tax: { tinType: 'ein', nameOnReturn: 'Sample HVAC Co', classification: 'llc' }, payment: { method: 'check' },
+    agreements: { terms: true }, sign: { name: 'Jane Doe', title: 'Owner', consent: true, intent: true }, skipped: { tax: { reason: 'old note', at: 'x' } }
+  };
+  const ctx = { vendorType: 'broker-forwarder', tin: '12-3456789', files: { w9: {} }, agreements: [{ id: 'terms', name: 'Terms' }] };
+  assert.deepEqual(V.unfinishedSteps(done, ctx), [], 'a stale skip note does not block a finished step');
+  assert.deepEqual(V.unfinishedSteps(Object.assign({}, done, { skipped: {} }), Object.assign({}, ctx, { tin: '' })), ['tax'], 'the tax id is not saved, so Tax is unfinished after a reload');
+  const blankForm = { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, agreements: {}, sign: {} };
+  assert.deepEqual(V.unfinishedSteps(blankForm, ctx), ['business', 'contacts', 'tax', 'payment', 'agreements', 'sign']);
+});
+
 const base = {
   business: { legalName: 'Sample HVAC Co', physicalAddress: '1 Sample St', remitSame: true },
   contacts: { primary: { name: 'Sam', phone: '5550100110', email: 'sam@sample.example' } },

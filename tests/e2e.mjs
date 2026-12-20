@@ -254,11 +254,40 @@ try {
     await f.fill('#physicalAddress', '100 Sample Way, Anytown, CA 90000');
     await f.check('#remitSame');
     await f.click('#next');
-    for (const r of ['primary', 'ar', 'safety', 'emergency', 'banking']) {
-      await f.fill(`#c-${r}-name`, 'Joe Sample');
-      await f.fill(`#c-${r}-phone`, '(555) 010-0110');
-    }
+    /* Contacts: type the main contact once, then reuse them. Safety does not apply, with a reason. */
+    await f.locator('h2', { hasText: 'Main contact (usually the owner)' }).waitFor();
+    await f.fill('#c-primary-name', 'Sam Example');
+    await f.fill('#c-primary-phone', '(555) 010-0110');
     await f.fill('#c-primary-email', 'sam@samplehvac.example');
+    assert.deepEqual(await f.locator('#c-ar-who option').evaluateAll(o => o.map(x => x.value)), ['other', 'same:primary'], 'no Not applicable for accounts receivable');
+    await f.focus('#c-ar-who');
+    await f.selectOption('#c-ar-who', 'same:primary');
+    await f.locator('#c-ar-using', { hasText: 'Using Main contact: Sam Example, (555) 010-0110' }).waitFor();
+    assert.equal(await f.locator('#c-ar-name').count(), 0, 'fields fold away');
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'c-ar-who', 'focus stays on the choice after the redraw');
+    await f.fill('#c-primary-phone', '(555) 010-0119');
+    await f.locator('#c-ar-using', { hasText: '(555) 010-0119' }).waitFor();
+    await f.fill('#c-primary-phone', '(555) 010-0110');
+    await f.selectOption('#c-safety-who', 'na');
+    await f.selectOption('#c-emergency-who', 'same:primary');
+    await f.selectOption('#c-banking-who', 'same:primary');
+    {
+      const problems = await f.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll('input,select,textarea')) if (!(el.labels && el.labels.length)) out.push('no label: ' + el.id);
+        for (const el of document.querySelectorAll('button,a[href],input[type=checkbox],input[type=radio]')) {
+          const r = el.getBoundingClientRect(); if (r.width && (r.width < 24 || r.height < 24)) out.push('small target: ' + el.id);
+        }
+        if (document.documentElement.scrollWidth > window.innerWidth) out.push('sideways scroll');
+        return out;
+      });
+      assert.deepEqual(problems, [], 'contacts step basics');
+    }
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'Safety contact: say why it does not apply.' }).waitFor();
+    await f.locator('[role=alert] a[href="#c-safety-na-reason"]').click();
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'c-safety-na-reason', 'error link goes to the reason field');
+    await f.fill('#c-safety-na-reason', 'We do no work on your site.');
     await f.click('#next');
     await f.fill('#nameOnReturn', 'Sample HVAC Co LLC');
     await f.selectOption('#classification', 'llc');
@@ -293,8 +322,9 @@ try {
     await f.check('#ag-site-safety-rules');
     await f.click('#next');
     await f.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
+    assert.equal(await f.inputValue('#sign-name'), 'Sam Example', 'signer name comes from the main contact');
+    await f.fill('#sign-name', 'Sam Example');
     await f.locator('dd', { hasText: 'COI attached, 1 note' }).waitFor();
-    await f.fill('#sign-name', 'Joe Sample');
     await f.fill('#sign-title', 'Owner');
     await f.check('#consent');
     await f.check('#intent');
@@ -315,10 +345,12 @@ try {
     await f.click('#next');
     await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
     await f.click('#next');
-    await f.fill('#passphrase', passphrase);
-    await f.click('#build');
+    /* Download lists what the reload lost and hides the passphrase until it is back. */
+    await f.locator('#finish-tax').waitFor();
+    await f.locator('#finish-insurance').waitFor();
+    assert.equal(await f.locator('#passphrase').count(), 0, 'no passphrase field while a step is unfinished');
+    await f.click('#finish-tax');
     await f.locator('#step-title', { hasText: 'Tax' }).waitFor();
-    await f.locator('[role=alert]', { hasText: 'Attach your signed W-9' }).waitFor();
     await f.fill('#tin', '12-3456789');
     await f.setInputFiles('#w9-file', { name: 'w9 signed.pdf', mimeType: 'application/pdf', buffer: fakePdf });
     await f.locator('#w9-file-status', { hasText: 'Attached' }).waitFor();
@@ -461,6 +493,85 @@ try {
     await ctx.close();
   });
 
+  await step('skip for now: skip Tax with a reason, Review shows it, Download waits until Tax is finished', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    const f = await ctx.newPage(); watch(f, 'skip for now');
+    await f.goto(url + 'form.html');
+    await f.click('#next');
+    await f.fill('#legalName', 'Sample HVAC Co LLC');
+    await f.selectOption('#entityType', 'llc');
+    await f.fill('#physicalAddress', '100 Sample Way, Anytown, CA 90000');
+    await f.check('#remitSame');
+    await f.click('#next');
+    await f.fill('#c-primary-name', 'Sam Example');
+    await f.fill('#c-primary-phone', '(555) 010-0110');
+    await f.fill('#c-primary-email', 'sam@samplehvac.example');
+    for (const r of ['ar', 'safety', 'emergency', 'banking']) await f.selectOption(`#c-${r}-who`, 'same:primary');
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Tax (W-9)' }).waitFor();
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'Skip it for now' }).waitFor();
+    await f.locator('#skip-box h2', { hasText: "Can't finish this now?" }).waitFor();
+    await f.locator('[role=alert] a[href="#skip-reason"]').click();
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'skip-reason', 'the skip link goes to the reason');
+    await f.click('#skip-btn');
+    await f.locator('#skip-reason-err', { hasText: 'Say why' }).waitFor();
+    assert.equal(await f.getAttribute('#skip-reason', 'aria-invalid'), 'true');
+    await f.fill('#skip-reason', 'Waiting on the signed W-9');
+    await f.click('#skip-btn');
+    await f.locator('h1', { hasText: 'Payment' }).waitFor();
+    await f.locator('#to-finish', { hasText: '1 step to finish' }).waitFor();
+    const stored = JSON.parse(await f.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('vi.form.'))[1]));
+    assert.equal(stored.skipped.tax.reason, 'Waiting on the signed W-9', 'the skip note autosaves');
+    await f.click('#method-check');
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Insurance' }).waitFor();
+    await f.setInputFiles('#coi-file', { name: 'coi 2026.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#coi-file-status', { hasText: 'Attached' }).waitFor();
+    await f.click('#next');
+    await f.check('#ag-site-safety-rules');
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Review and sign' }).waitFor();
+    await f.locator('#unfinished', { hasText: 'Skipped: Waiting on the signed W-9.' }).waitFor();
+    await f.locator('#unfinished', { hasText: 'never saved on this device' }).waitFor();
+    await f.locator('dt:has-text("Tax ID") + dd', { hasText: 'Not finished' }).waitFor();
+    await f.fill('#sign-title', 'Owner');
+    await f.check('#consent');
+    await f.check('#intent');
+    await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Download and send' }).waitFor();
+    assert.equal(await f.locator('#passphrase').count(), 0, 'no passphrase field while a step is unfinished');
+    assert.equal(await f.locator('#build').count(), 0, 'no Download button while a step is unfinished');
+    await f.click('#finish-tax');
+    await f.locator('h1', { hasText: 'Tax (W-9)' }).waitFor();
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'step-title', 'focus moves to the step heading');
+    await f.locator('#skipped-note', { hasText: 'You skipped this step: Waiting on the signed W-9.' }).waitFor();
+    await f.fill('#nameOnReturn', 'Sample HVAC Co LLC');
+    await f.selectOption('#classification', 'llc');
+    await f.fill('#tin', '12-3456789');
+    await f.setInputFiles('#w9-file', { name: 'w9 signed.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#w9-file-status', { hasText: 'Attached' }).waitFor();
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Payment' }).waitFor();
+    assert.equal(await f.locator('#to-finish').count(), 0, 'nothing left to finish');
+    await f.click('#next');
+    await f.click('#next');
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Review and sign' }).waitFor();
+    assert.equal(await f.locator('#unfinished').count(), 0, 'banner gone once Tax is finished');
+    await f.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
+    await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
+    await f.click('#next');
+    await f.fill('#passphrase', passphrase);
+    const dl = await downloaded(f, () => f.click('#build'));
+    assert.equal(dl.name, 'V-0001 Sample HVAC Co LLC submission.visub');
+    assert.equal(dl.bytes.subarray(0, 7).toString(), 'VISUB1\n');
+    await ctx.close();
+  });
+
   await step('import unlocks the file, matches every check code and saves to the vendor folder', async () => {
     await page.click('nav button[data-view=import]');
     await page.setInputFiles('#imp-file', { name: submission.name, mimeType: 'application/octet-stream', buffer: submission.bytes });
@@ -495,6 +606,19 @@ try {
     assert.ok(files.docs.some(n => /w9\.pdf$/.test(n)), files.docs.join(','));
     assert.ok(files.subs.some(n => /submission\.visub$/.test(n)));
     assert.equal(files.vj.includes('3456789'), false, 'vendor.json keeps the last 4 only');
+    const out = await page.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const v = await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co');
+      const read = async (dir, re) => { const d = await v.getDirectoryHandle(dir); for await (const [k, h] of d.entries()) if (re.test(k)) return (await h.getFile()).text(); };
+      return { sub: JSON.parse(await read('submissions', /submission\.json$/)), summary: await read('documents', /summary\.html$/), vj: JSON.parse(await (await (await v.getFileHandle('vendor.json')).getFile()).text()) };
+    });
+    const sam = { name: 'Sam Example', phone: '(555) 010-0110', email: 'sam@samplehvac.example' };
+    assert.deepEqual(out.sub.contacts.primary, sam);
+    for (const r of ['ar', 'emergency', 'banking']) assert.deepEqual(out.sub.contacts[r], Object.assign({ sameAs: 'primary' }, sam), r + ' resolved to real values');
+    assert.deepEqual(out.sub.contacts.safety, { na: true, naReason: 'We do no work on your site.' });
+    assert.equal(out.vj.latest.bankingPhone, '(555) 010-0110', 'bank callback number comes through');
+    assert.ok(out.summary.includes('Same as Main contact: Sam Example, (555) 010-0110'), 'summary says same as');
+    assert.ok(out.summary.includes('N/A: We do no work on your site.'), 'summary shows the reason');
     assert.ok(files.top.includes('Vendor Register.xlsx'));
   });
 

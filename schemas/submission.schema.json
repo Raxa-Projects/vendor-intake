@@ -140,6 +140,24 @@
           "email": {
             "type": "string",
             "maxLength": 200
+          },
+          "sameAs": {
+            "description": "The vendor picked Same as this earlier role. name, phone and email hold that role's values.",
+            "enum": [
+              "primary",
+              "ar",
+              "safety",
+              "emergency",
+              "banking"
+            ]
+          },
+          "na": {
+            "description": "The vendor said this role does not apply. Safety and emergency only.",
+            "type": "boolean"
+          },
+          "naReason": {
+            "type": "string",
+            "maxLength": 300
           }
         }
       }
