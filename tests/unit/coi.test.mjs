@@ -89,11 +89,25 @@ test('vendor terms put the company name in and cover the common insurance words'
 });
 
 test('the vendor summary keeps the requirements group from the invite and any new form', () => {
-  const who = { name: 'Dana Ortiz', title: 'Office Manager' };
+  const who = { name: 'Jane Doe', title: 'Office Manager' };
   const inv = { type: 'invited', at: '2026-12-01T10:00:00.000Z', vendorId: 'V-0007', vendorName: 'Sample Landscaping', vendorType: 'service-provider', by: who, formId: 'a', passphrase: 'ABCD-EFGH-JKLM', requirementsGroup: 'service-provider-tier-1' };
   assert.equal(V.summarize([inv]).requirementsGroup, 'service-provider-tier-1');
   const again = { type: 'form-reissued', at: '2026-12-05T10:00:00.000Z', vendorId: 'V-0007', by: who, formId: 'b', passphrase: 'ABCD-EFGH-JKLN', requirementsGroup: 'service-provider-tier-2' };
   assert.equal(V.summarize([inv, again]).requirementsGroup, 'service-provider-tier-2');
   const old = Object.assign({}, inv); delete old.requirementsGroup;
   assert.equal(V.summarize([old]).requirementsGroup, null);
+});
+
+test('every vendor form step has short help with the company name filled in', () => {
+  for (const step of V.STEPS) {
+    const items = C.stepHelp(step, 'Sample Manufacturing Co');
+    assert.ok(items.length >= 2 && items.length <= 3, step);
+    for (const i of items) {
+      assert.ok(i.term && i.text, step);
+      assert.ok(!i.text.includes('{co}'), step);
+      assert.ok(i.text.split(/\s+/).length <= 40, step + ': keep it short');
+    }
+  }
+  assert.match(C.stepHelp('payment', 'Sample Manufacturing Co')[1].text, /Sample Manufacturing Co calls you/);
+  assert.deepEqual(C.stepHelp('nope', 'X'), []);
 });
