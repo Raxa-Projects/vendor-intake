@@ -68,10 +68,38 @@ dl.sum dd{margin:0;overflow-wrap:anywhere}
 .agree{border:1px solid var(--soft);border-radius:8px;padding:12px;margin-bottom:12px;background:#fff}
 .agree pre{white-space:pre-wrap;font:inherit;font-size:15px;max-height:280px;overflow:auto;border:1px solid var(--soft);border-radius:6px;padding:10px;background:#fafbfc}
 .foot{margin-top:24px}
+.nav-extra{text-align:center}
 a{color:var(--brand)}
 main a{display:inline-block;min-height:24px;line-height:24px}
+.helpbtn{margin-left:auto;min-height:44px;border:2px solid #fff;background:transparent;color:#fff;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer}
+dialog#help{border:0;border-radius:12px;padding:0;width:min(680px,100vw);max-width:100vw;max-height:100vh;background:var(--bg);color:var(--ink)}
+dialog#help::backdrop{background:rgba(15,25,35,.55)}
+.help-body{padding:16px}
+.stephelp{display:block;min-height:44px;margin:-4px 0 8px;font-size:16px}
+.help-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.help-head h1{margin:0 auto 0 0}
+@media (max-width:520px){dialog#help{width:100vw;height:100vh;border-radius:0}}
 @media print{.top,.nav,.skip,#progress,.foot{display:none}body{background:#fff}.card{border:0}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Insurance step: one card per coverage asked for */
+.cover-h{font-size:17px;margin:0 0 4px}
+.cover .check{padding:4px 0}
+/* Phones: bigger text, and Back and Next stay at the bottom of the screen */
+@media (max-width:600px){
+  body{font-size:17px}
+  h1{font-size:24px}
+  .hint,.small,.err{font-size:15px}
+  html{scroll-padding-bottom:96px}
+  .nav{position:sticky;bottom:0;z-index:3;background:var(--bg);margin:16px -16px 0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--soft)}
+  .nav #next{flex:2}
+  .nav #back{flex:1}
+}
+/* Final copy */
+.fc{padding:12px 14px}
+.fc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fc-top .edit{min-height:44px}
+.size-bar{margin-top:10px}
 
 </style>
 </head>
@@ -80,15 +108,18 @@ main a{display:inline-block;min-height:24px;line-height:24px}
 <header class="top">
   <span class="logo" id="logo" aria-hidden="true"></span>
   <span><b id="company"></b><br><span class="small">Vendor setup form</span></span>
+  <button type="button" id="help-btn" class="helpbtn" hidden>What this means</button>
 </header>
+<dialog id="help" aria-labelledby="help-title"></dialog>
 <main>
   <div id="progress" class="progress"></div>
   <div id="errors" tabindex="-1"></div>
   <section id="step" aria-labelledby="step-title"></section>
   <nav class="nav" id="nav" aria-label="Form steps"></nav>
+  <div id="nav-extra" class="nav-extra"></div>
   <p class="small mute foot">Made with Vendor Intake, a free tool. Nothing on this page is sent anywhere. Not legal, tax or insurance advice.</p>
 </main>
-<script type="application/json" id="vi-config">{"schemaVersion":"1.0","kind":"vendor-intake/form-config","formId":"SAMPLE-0001","formVersion":"0.2.0","createdAt":"2026-12-15T00:00:00Z","vendorId":"V-0001","vendorName":"Sample HVAC Co","vendorType":"service-provider","company":{"name":"Sample Manufacturing Co","contactEmail":"ap@samplemfg.example","contactPhone":"(555) 010-0142"},"agreements":[{"id":"site-rules","name":"Site safety rules","kind":"text","version":1,"sha256":"made-up-sample-hash","text":"SAMPLE. Made-up text for trying the form.\n\n1. Check in at the front office.\n2. Wear the safety gear the job calls for.\n3. Report every injury or near miss the same day."}]}</script>
+<script type="application/json" id="vi-config">{"schemaVersion":"1.0","kind":"vendor-intake/form-config","formId":"SAMPLE-0001","formVersion":"0.2.0","createdAt":"2026-12-15T00:00:00Z","vendorId":"V-0001","vendorName":"Sample HVAC Co","vendorType":"service-provider","company":{"name":"Sample Manufacturing Co","contactEmail":"ap@samplemfg.example","contactPhone":"(555) 010-0142"},"agreements":[{"id":"site-rules","name":"Site safety rules","kind":"text","version":1,"sha256":"made-up-sample-hash","text":"SAMPLE. Made-up text for trying the form.\n\n1. Check in at the front office.\n2. Wear the safety gear the job calls for.\n3. Report every injury or near miss the same day."}],"insurance":{"kind":"vendor-intake/sample-certificate","groupId":"service-provider-tier-2","groupLabel":"Service provider, Tier 2 Medium hazard","company":"Sample Manufacturing Co","holder":"Sample Manufacturing Co","insured":"Sample HVAC Co","agent":"Example Insurance Agency","agentPhone":"(555) 010-0170","rows":[{"id":"cgl","label":"Commercial general liability","policy":"Insurer A, GL-0000001","dates":"01/01/26 to 01/01/27","limits":["$1M each occ.","$2M aggregate","$2M products and completed ops"],"when":null},{"id":"auto","label":"Auto liability","policy":"Insurer A, CA-0000002","dates":"01/01/26 to 01/01/27","limits":["$1M combined single limit"],"when":null},{"id":"wc-el","label":"Workers' comp and employer's liability","policy":"Insurer B, WC-0000003","dates":"01/01/26 to 01/01/27","limits":["Statutory","$1M EL each accident","$1M EL disease each employee","$1M EL disease policy limit"],"when":null}],"ifApplicable":[{"id":"professional","label":"Professional / E&O (claims-made)","policy":"Insurer C, PL-0000004","dates":"01/01/26 to 01/01/27","limits":["$1M each claim","$2M aggregate"],"when":"your work includes design or professional advice"},{"id":"pollution","label":"Pollution liability","policy":"Insurer D, PO-0000005","dates":"01/01/26 to 01/01/27","limits":["$1M each occ.","$1M aggregate"],"when":"your work involves pollutants or environmental cleanup"},{"id":"cyber","label":"Cyber liability","policy":"Insurer E, CY-0000006","dates":"01/01/26 to 01/01/27","limits":["$5M each claim"],"when":"you handle their data or connect to their systems"}],"description":"Sample Manufacturing Co, its officers and employees are additional insureds on general liability (ongoing and completed work) and auto liability, on a primary and noncontributory basis, as required by written contract. Waiver of subrogation in favor of Sample Manufacturing Co applies to general liability, auto liability and workers' comp. Endorsements attached.","endorsements":["Additional insured endorsement, ongoing work (CG 20 10 or equivalent)","Additional insured endorsement, completed work (CG 20 37 or equivalent)","Additional insured endorsement for auto liability","Waiver of subrogation endorsements for general liability, auto liability and workers' comp","Primary and noncontributory endorsement, if it is not part of the additional insured form","Notice of cancellation endorsement (30 days), if your insurer offers one"],"accepted":["Blanket endorsements that cover anyone you agree to add in a written contract","An umbrella or excess policy that makes up the difference to the limits asked for","Policy dates that cover the whole job","Insurers rated A- VII or better by AM Best"],"sentBack":["Sample Manufacturing Co named only as certificate holder, with no additional insured endorsement","Wording like \"endorsement available on request\" instead of the endorsement pages","Expired or future-dated policies","Limits under what is asked for, with no umbrella to make up the difference","Insurers rated below A- VII by AM Best"],"noticeDays":30,"amBest":"A- VII"}}</script>
 <script>
 /* Vendor Intake zip and hashing: no outside library.
    Writes and reads "stored" (uncompressed) zip files, the same format
@@ -348,12 +379,12 @@ main a{display:inline-block;min-height:24px;line-height:24px}
     const s = {
       schemaVersion: '1.0', kind: 'vendor-intake/vendor', id: first.vendorId, name: first.vendorName,
       type: first.vendorType, email: first.vendorEmail || '', status: 'invited',
-      invitedAt: first.at, invitedBy: first.by, lastInviteAt: first.at, submissions: [], latest: null,
+      invitedAt: first.at, invitedBy: first.by, lastInviteAt: first.at, requirementsGroup: first.requirementsGroup || null, submissions: [], latest: null,
       bank: { flagged: false, callbacks: [], approved: null }, coi: null, acknowledged: [], history: []
     };
     for (const e of ev) {
       if (EVENT_STATUS[e.type] && !e.keepStatus) s.status = EVENT_STATUS[e.type];
-      if (e.type === 'form-reissued') s.lastInviteAt = e.at;
+      if (e.type === 'form-reissued') { s.lastInviteAt = e.at; if (e.requirementsGroup) s.requirementsGroup = e.requirementsGroup; }
       if (e.type === 'submission-imported') {
         s.submissions.push({ at: e.at, file: e.file, checkCode: e.checkCode, received: e.received || null });
         s.latest = e.summary || null;
@@ -393,6 +424,70 @@ main a{display:inline-block;min-height:24px;line-height:24px}
     return { days, stale: summary.status === 'invited' && days >= STALE_DAYS };
   }
 
+  /* ---------- what's missing: fixed rules, no AI, the reviewer decides ---------- */
+  /* Each gap says exactly what is missing. Insurance: a missing COI and the vendor's own notes show here; limits are not checked yet. */
+  function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function findGaps(input) {
+    const s = input.summary, sub = input.submission || null, out = [];
+    const add = (id, text) => out.push({ id, text });
+    if (s.status === 'invited') {
+      const age = inviteAge(s, input.now || new Date());
+      add('no-submission', 'No submission yet.' + (age.stale ? ' The form is ' + age.days + ' days old.' : ''));
+      return out;
+    }
+    if (s.bank && s.bank.flagged && !s.bank.approved) {
+      if (!s.bank.callbacks.length) add('bank-callback', 'Bank change not called back yet.');
+      else add('bank-approval', 'Bank change needs a second person to approve it.');
+    }
+    const agreed = new Set((s.acknowledged || []).map(a => a.id));
+    for (const a of input.agreements || []) if (!agreed.has(a.id)) add('agreement-missing', 'Has not agreed to ' + a.name + '.');
+    for (const r of agreementsToReack(s.acknowledged || [], input.agreements || [])) add('agreement-old', 'Agreed to an older version of ' + r.name + ' (v' + r.agreed + ', now v' + r.current + ').');
+    for (const c of input.checks || []) if (!c.ok) add(c.id === 'form' ? 'form-changed' : 'agreement-changed', c.text);
+    if (!sub) return out;   /* older records without a saved submission.json: only the checks above apply */
+    const b = sub.business || {}, t = sub.tax || {}, sig = sub.signature || {}, c = sub.contacts || {};
+    if (!t.foreign && t.nameOnReturn && b.legalName && norm(t.nameOnReturn) !== norm(b.legalName))
+      add('w9-name', 'W-9 name "' + t.nameOnReturn + '" does not match the legal name "' + b.legalName + '".');
+    if (t.foreign) add('foreign', 'Foreign business: sent a W-8BEN-E instead of a W-9. Check it.');
+    if (!(sub.documents || []).some(d => d.role === (t.foreign ? 'w8' : 'w9'))) add('tax-form', 'No signed ' + (t.foreign ? 'W-8BEN-E' : 'W-9') + ' attached.');
+    if (sig.paper) add('paper-signature', (sub.documents || []).some(d => d.role === 'signed')
+      ? 'Signed on paper. Check the signed page is readable.' : 'Signed on paper, but no signed page is attached.');
+    if (!b.remitSame && b.remitAddress && norm(b.remitAddress) !== norm(b.physicalAddress)) add('remit-address', 'Payments go to a different address than the business address.');
+    if (c.emergency && c.primary && c.emergency.phone && norm(c.emergency.phone) === norm(c.primary.phone))
+      add('emergency-phone', '24-hour emergency number is the same as the main number.');
+    const ins = sub.insurance;
+    if (ins && (ins.asked || []).length) {
+      if (!(sub.documents || []).some(d => d.role === 'coi')) add('coi-missing', 'No certificate of insurance attached.');
+      for (const n of ins.notes || []) {
+        const proof = (sub.documents || []).some(d => d.role === 'proof-' + n.line);
+        add('insurance-note', n.label + ': different from what you asked for. Vendor says ' + (NOTE_SHORT[n.reason] || 'other reason') +
+          (n.explain ? ': "' + String(n.explain).trim() + '"' : '') + '.' + (proof ? ' Proof attached.' : '') + ' Your call.');
+      }
+    }
+    return out;
+  }
+
+  /* ---------- import checks against the company's own records ----------
+     sentConfigSha: the settings hash recorded when the form was sent (null for older invites).
+     ownAgreement(id, version): the company's own copy's SHA-256 for that version, or null.
+     A vendor who edits the form's text gets caught here. Someone who also rewrites the form's
+     code could hide it, so the company's own copy of each agreement is always the one that counts. */
+  function formChecks(input) {
+    const sub = input.sub || {}, out = [];
+    if (input.sentConfigSha) {
+      const same = sub.configSha256 === input.sentConfigSha;
+      out.push({ id: 'form', ok: same, text: same ? 'This is the form you sent, unchanged.'
+        : 'This form was changed after you sent it. Its answers are kept, but check them against your own requirements and agreements.' });
+    }
+    for (const a of sub.agreements || []) {
+      const own = input.ownAgreement ? input.ownAgreement(a.id, a.version) : null;
+      if (!own) { out.push({ id: 'agreement:' + a.id, ok: false, text: a.name + ': you have no version ' + a.version + ' on file. Treat it as not agreed.' }); continue; }
+      const ok = a.sha256 === own && a.shownSha256 === own;
+      out.push({ id: 'agreement:' + a.id, ok, text: ok ? a.name + ': the text they agreed to matches your version ' + a.version + '.'
+        : a.name + ": the text they saw doesn't match your version " + a.version + '. Treat it as not agreed until they agree to your copy.' });
+    }
+    return out;
+  }
+
   /* ---------- tax id format check (offline, no IRS matching) ---------- */
   const EIN_PREFIXES = new Set(('01 02 03 04 05 06 10 11 12 13 14 15 16 20 21 22 23 24 25 26 27 30 31 32 33 34 35 36 37 38 39 ' +
     '40 41 42 43 44 45 46 47 48 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 71 72 73 74 75 76 77 80 81 82 83 84 85 86 87 88 ' +
@@ -414,8 +509,31 @@ main a{display:inline-block;min-height:24px;line-height:24px}
   }
 
   /* ---------- vendor form steps for build step 2 ---------- */
-  const STEPS = ['welcome', 'business', 'contacts', 'tax', 'payment', 'agreements', 'sign', 'download'];
-  const STEP_LABEL = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', agreements: 'Agreements', sign: 'Review and sign', download: 'Download' };
+  const STEPS = ['welcome', 'business', 'contacts', 'tax', 'payment', 'agreements', 'sign', 'final', 'download'];
+  /* Email services take about 20 to 25 MB, and email adds about a third on the way, so the file aims under 14 MB. */
+  const EMAIL_SAFE_BYTES = 14 * 1024 * 1024;
+  const STEP_LABEL = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', insurance: 'Insurance', agreements: 'Agreements', sign: 'Review and sign', final: 'Final copy', download: 'Download' };
+  /* The Insurance step shows only when the company asked for insurance in this form. */
+  function stepsFor(cfg) {
+    if (!(cfg && cfg.insurance)) return STEPS.slice();
+    const out = STEPS.slice();
+    out.splice(out.indexOf('payment') + 1, 0, 'insurance');
+    return out;
+  }
+  /* Each coverage the form asks for: always-required lines first, then if-applicable ones. */
+  function insuranceLines(spec) {
+    if (!spec) return [];
+    return (spec.rows || []).map(r => ({ id: r.id, label: r.label, limits: r.limits || [], when: null }))
+      .concat((spec.ifApplicable || []).map(r => ({ id: r.id, label: r.label, limits: r.limits || [], when: r.when || null })));
+  }
+  /* Why a vendor's coverage differs from the ask. The reviewer reads the note and decides. */
+  const NOTE_REASON = {
+    'not-required': 'Not required for my business (for example, no employees)',
+    exempt: 'Exempt under state law',
+    waived: 'The company already waived it',
+    other: 'Other'
+  };
+  const NOTE_SHORT = { 'not-required': 'not required for their business', exempt: 'exempt under state law', waived: 'already waived by you', other: 'other reason' };
   const ENTITY = { 'sole-prop': 'Sole proprietor or single-member LLC', partnership: 'Partnership', 'c-corp': 'C corporation', 's-corp': 'S corporation', llc: 'LLC taxed as partnership or corporation', other: 'Other' };
 
   function contactRoles(type) {
@@ -475,6 +593,16 @@ main a{display:inline-block;min-height:24px;line-height:24px}
       if (p.method === 'ach' || p.method === 'wire') {
         req(e, p, 'bankName', 'Enter your bank name.');
         if (!/^\d{4}$/.test(String(p.last4 || ''))) e.push({ field: 'last4', message: 'Enter only the last 4 digits of the account number.' });
+      }
+    }
+    if (step === 'insurance') {
+      const ins = form.insurance || {};
+      if (!(ctx && ctx.files && ctx.files.coi)) e.push({ field: 'coi-file', message: 'Attach your certificate of insurance (COI).' });
+      for (const l of insuranceLines(ctx && ctx.insurance)) {
+        const n = (ins.notes || {})[l.id];
+        if (!n || !n.open) continue;
+        if (!NOTE_REASON[n.reason]) e.push({ field: 'note-' + l.id + '-reason', message: l.label + ': pick why it is different.' });
+        if (!String(n.explain || '').trim()) e.push({ field: 'note-' + l.id + '-explain', message: l.label + ': add a short note.' });
       }
     }
     if (step === 'agreements') {
@@ -637,10 +765,294 @@ main a{display:inline-block;min-height:24px;line-height:24px}
 
   return {
     TYPE_LABEL, STATUS_LABEL, STATUS_FOLDER, STATUS_CHIP, folderFor, EVENT_STATUS, formatId, parseId, nextId, safeName, vendorFolderName, stamp,
-    sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, STEPS, STEP_LABEL, ENTITY, contactRoles, checkStep, phoneOk,
+    sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, formChecks, EMAIL_SAFE_BYTES, STEPS, STEP_LABEL, stepsFor, insuranceLines, NOTE_REASON, ENTITY, contactRoles, checkStep, phoneOk,
     submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, nameParts, nameMatch, agreementsToReack, LOCK_MINUTES, lockState,
-    isConflictCopy, REGISTER_HEAD, registerRows
+    isConflictCopy, REGISTER_HEAD, registerRows, findGaps
   };
+});
+
+</script>
+<script>
+/* Vendor Intake help content and the sample certificate.
+   Pure functions, no DOM, no files. Runs in the reviewer app, in the vendor form
+   (window.VICoi) and in Node tests (require).
+   The sample certificate is guidance only: it shows a vendor's agent what the company
+   asks for. It never looks up, reads or checks a real certificate.
+   The layout is original to Vendor Intake. It is not an ACORD form. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VICoi = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const SHORT = {
+    cgl: 'general liability', auto: 'auto liability', 'wc-el': "workers' comp", umbrella: 'umbrella',
+    professional: 'professional liability', pollution: 'pollution liability', cyber: 'cyber liability',
+    cargo: 'cargo', 'contingent-auto': 'contingent auto liability', 'contingent-cargo': 'contingent cargo',
+    'broker-bond': 'broker bond or trust'
+  };
+  const TRIGGER = {
+    'vehicles-on-site': 'you bring vehicles onto their sites',
+    'drives-for-work': 'you drive for this work',
+    'design-or-advice': 'your work includes design or professional advice',
+    'environmental-work': 'your work involves pollutants or environmental cleanup',
+    'sensitive-data': 'you handle their data or connect to their systems',
+    hazmat: 'you haul hazardous materials',
+    employees: 'you have employees'
+  };
+  const LIMIT_SHORT = {
+    'each-occurrence': 'each occ.', 'general-aggregate': 'aggregate', 'products-completed-ops-aggregate': 'products and completed ops',
+    'combined-single-limit': 'combined single limit', 'each-claim': 'each claim', aggregate: 'aggregate',
+    'el-each-accident': 'EL each accident', 'el-disease-each-employee': 'EL disease each employee', 'el-disease-policy-limit': 'EL disease policy limit',
+    'cargo-per-load': 'per load', 'bond-amount': 'bond or trust'
+  };
+  const POLICY_PREFIX = { cgl: 'GL', auto: 'CA', 'wc-el': 'WC', umbrella: 'UM', professional: 'PL', pollution: 'PO', cyber: 'CY', cargo: 'MC', 'contingent-auto': 'CN', 'contingent-cargo': 'CC', 'broker-bond': 'BD' };
+
+  function live(group) { return !!group && (group.status === 'accepted' || group.status === 'edited'); }
+
+  function money(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return '';
+    if (n >= 1e6 && n % 1e5 === 0) return '$' + (n / 1e6) + 'M';
+    if (n >= 1e3 && n % 1e3 === 0) return '$' + (n / 1e3) + 'k';
+    return '$' + n.toLocaleString('en-US');
+  }
+  function list(words) {
+    if (words.length < 2) return words.join('');
+    return words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
+  }
+  function limitsText(line) {
+    const out = [];
+    if (line.statutory) out.push('Statutory');
+    for (const l of line.limits || []) if (l.target != null) out.push(money(l.target) + ' ' + (LIMIT_SHORT[l.key] || l.label));
+    return out;
+  }
+
+  /* The sample certificate for one requirements group. Null when the group is not decided
+     or asks for no insurance. Everything comes from the group the company accepted. */
+  function sampleSpec(group, company, opts) {
+    if (!live(group)) return null;
+    const o = opts || {};
+    const co = (company && company.name) || 'the company';
+    const lines = (group.lines || []).filter(l => l.requirement === 'always' || l.requirement === 'if-applicable');
+    if (!lines.length) return null;
+    const has = id => lines.some(l => l.id === id);
+    const cond = id => (group.conditions || []).find(c => c.id === id && c.required) || null;
+    const onLines = c => (c && c.appliesTo ? c.appliesTo : []).filter(has);
+    const names = ids => list(ids.map(id => SHORT[id] || id));
+
+    const year = (o.today ? new Date(o.today) : new Date()).getUTCFullYear() % 100;
+    const dates = '01/01/' + String(year).padStart(2, '0') + ' to 01/01/' + String((year + 1) % 100).padStart(2, '0');
+    const insurers = {};
+    let next = 0;
+    const row = (l, i) => {
+      const key = l.id === 'wc-el' ? 'wc' : l.id === 'auto' || l.id === 'cgl' ? 'a' : l.id;
+      if (!insurers[key]) insurers[key] = 'Insurer ' + 'ABCDEFGHIJ'[next++ % 10];
+      return { id: l.id, label: l.label, policy: insurers[key] + ', ' + (POLICY_PREFIX[l.id] || 'PO') + '-000000' + (i + 1), dates, limits: limitsText(l),
+        when: l.requirement === 'if-applicable' ? (TRIGGER[l.appliesWhen] || 'it applies to your work') : null };
+    };
+    const rows = lines.filter(l => l.requirement === 'always').map(row);
+    const ifApplicable = lines.filter(l => l.requirement === 'if-applicable').map((l, i) => row(l, rows.length + i));
+
+    const ai = cond('additional-insured-ongoing');
+    const aiDone = cond('additional-insured-completed');
+    const pnc = cond('primary-noncontributory');
+    const waiver = cond('waiver-of-subrogation');
+    const notice = cond('notice-of-cancellation');
+    const best = cond('am-best');
+    const aiLines = onLines(ai);
+    const sentences = [];
+    if (aiLines.length) {
+      const parts = aiLines.map(id => id === 'cgl' && aiDone && onLines(aiDone).includes('cgl') ? SHORT.cgl + ' (ongoing and completed work)' : SHORT[id]);
+      const pncLines = onLines(pnc);
+      const sameP = pncLines.length && pncLines.every(id => aiLines.includes(id)) && aiLines.every(id => pncLines.includes(id));
+      sentences.push(co + ', its officers and employees are additional insureds on ' + list(parts) +
+        (sameP ? ', on a primary and noncontributory basis,' : '') + ' as required by written contract.');
+      if (pncLines.length && !sameP) sentences.push('Coverage is primary and noncontributory on ' + names(pncLines) + '.');
+    } else if (onLines(pnc).length) {
+      sentences.push('Coverage is primary and noncontributory on ' + names(onLines(pnc)) + ' as required by written contract.');
+    }
+    if (onLines(waiver).length) sentences.push('Waiver of subrogation in favor of ' + co + ' applies to ' + names(onLines(waiver)) + '.');
+    const umb = (group.lines || []).find(l => l.id === 'umbrella' && l.requirement !== 'not-required');
+    if (umb && (umb.underlyingMustList || []).length) sentences.push('Umbrella follows form over ' + names(umb.underlyingMustList) + '.');
+    if (sentences.length) sentences.push('Endorsements attached.');
+
+    const endorsements = [];
+    if (aiLines.includes('cgl')) endorsements.push('Additional insured endorsement, ongoing work (CG 20 10 or equivalent)');
+    if (aiDone && onLines(aiDone).includes('cgl')) endorsements.push('Additional insured endorsement, completed work (CG 20 37 or equivalent)');
+    for (const id of aiLines.filter(id => id !== 'cgl')) endorsements.push('Additional insured endorsement for ' + SHORT[id]);
+    if (onLines(waiver).length) endorsements.push('Waiver of subrogation endorsements for ' + names(onLines(waiver)));
+    if (onLines(pnc).length) endorsements.push('Primary and noncontributory endorsement, if it is not part of the additional insured form');
+    if (notice) endorsements.push('Notice of cancellation endorsement (' + (notice.noticeDays || 30) + ' days), if your insurer offers one');
+
+    const bestText = best && best.amBest && best.amBest.minimum ? best.amBest.minimum.rating + ' ' + best.amBest.minimum.size : null;
+    const accepted = [
+      'Blanket endorsements that cover anyone you agree to add in a written contract',
+      umb || has('cgl') ? 'An umbrella or excess policy that makes up the difference to the limits asked for' : null,
+      'Policy dates that cover the whole job',
+      bestText ? 'Insurers rated ' + bestText + ' or better by AM Best' : null
+    ].filter(Boolean);
+    const sentBack = [
+      aiLines.length ? co + ' named only as certificate holder, with no additional insured endorsement' : null,
+      endorsements.length ? 'Wording like "endorsement available on request" instead of the endorsement pages' : null,
+      'Expired or future-dated policies',
+      'Limits under what is asked for, with no umbrella to make up the difference',
+      bestText ? 'Insurers rated below ' + bestText + ' by AM Best' : null
+    ].filter(Boolean);
+
+    return {
+      kind: 'vendor-intake/sample-certificate', groupId: group.id, groupLabel: group.label, company: co,
+      holder: co, insured: o.vendorName || 'Sample Vendor LLC', agent: 'Example Insurance Agency', agentPhone: '(555) 010-0170',
+      rows, ifApplicable, description: sentences.join(' '), endorsements, accepted, sentBack,
+      noticeDays: notice ? (notice.noticeDays || 30) : null, amBest: bestText
+    };
+  }
+
+  /* ---------- HTML for the sample. Every value is escaped. ---------- */
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  const CSS = [
+    '.coi{position:relative;border:2px solid #1f2a37;border-radius:6px;background:#fff;color:#1f2a37;padding:14px;font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}',
+    '.coi .wm{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%) rotate(-24deg);font-size:72px;font-weight:800;letter-spacing:6px;color:rgba(185,28,28,.13);pointer-events:none;white-space:nowrap}',
+    '.coi h3{margin:0 0 2px;font-size:16px;letter-spacing:1px}.coi .tag{display:inline-block;background:#b91c1c;color:#fff;font-size:11px;font-weight:700;padding:1px 8px;border-radius:3px;margin-left:6px;vertical-align:2px}',
+    '.coi .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:10px 0}.coi .lab{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:#5b6675}',
+    '.coi table{width:100%;border-collapse:collapse;margin:8px 0}.coi th,.coi td{border:1px solid #c9d1db;padding:5px 7px;text-align:left;vertical-align:top}.coi th{background:#f1f4f7;font-size:11px;text-transform:uppercase}',
+    '.coi .desc{border:2px dashed #c58a00;background:#fff8e1;padding:8px;border-radius:4px}.coi .note{font-size:11px;color:#8a5a00;font-weight:600}',
+    '.coi-list h4{margin:14px 0 4px}.coi-list ul{margin:0;padding-left:20px}.coi-list li{margin:3px 0}.coi-foot{font-size:12px;color:#5b6675;margin-top:10px}'
+  ].join('\n');
+
+  function bodyHtml(spec) {
+    if (!spec) return '';
+    const tr = r => '<tr><td>' + esc(r.label) + (r.when ? '<br><span class="note">Only if ' + esc(r.when) + '</span>' : '') + '<br>' + esc(r.policy) +
+      '</td><td>' + esc(r.dates) + '</td><td>' + r.limits.map(esc).join('<br>') + '</td></tr>';
+    const ul = (title, items) => items.length ? '<h4>' + esc(title) + '</h4><ul>' + items.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul>' : '';
+    return '<div class="coi" role="group" aria-label="Sample certificate of insurance with made-up data">' +
+      '<div class="wm" aria-hidden="true">SAMPLE</div>' +
+      '<h3>PROOF OF INSURANCE<span class="tag">SAMPLE</span></h3>' +
+      '<div class="two"><div><div class="lab">Insured (you)</div>' + esc(spec.insured) + '<br>100 Sample Way, Anytown, ST</div>' +
+      '<div><div class="lab">Agent</div>' + esc(spec.agent) + '<br>' + esc(spec.agentPhone) + '</div></div>' +
+      '<table><thead><tr><th>Coverage</th><th>Dates</th><th>Limits</th></tr></thead><tbody>' + spec.rows.map(tr).join('') + spec.ifApplicable.map(tr).join('') + '</tbody></table>' +
+      (spec.description ? '<div class="lab">Description of operations</div><div class="desc"><span class="note">This wording matters most.</span><br>' + esc(spec.description) + '</div>' : '') +
+      '<div class="two"><div><div class="lab">Certificate holder</div>' + esc(spec.holder) + '<br>Address on file</div>' +
+      '<div><div class="lab">Signed by</div>Authorized representative of the agent</div></div>' +
+      '<div class="coi-foot">Made-up policy data. An original Vendor Intake layout, not an ACORD form.</div></div>' +
+      '<div class="coi-list">' + ul('Attach these with the certificate', spec.endorsements) + ul('Usually accepted', spec.accepted) + ul('Usually sent back', spec.sentBack) + '</div>' +
+      '<p class="coi-foot">General information, not legal or insurance advice. ' + esc(spec.company) + ' decides what it accepts.</p>';
+  }
+
+  /* A standalone page the vendor can download, print or email to their agent. */
+  function sampleHtml(spec) {
+    if (!spec) return '';
+    return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">' +
+      '<title>Sample certificate for ' + esc(spec.company) + '</title><style>body{max-width:760px;margin:20px auto;padding:0 14px;font:14px/1.45 system-ui,sans-serif;color:#1f2a37}' + CSS + '<\/style></head><body>' +
+      '<h1 style="font-size:20px">Sample certificate for ' + esc(spec.company) + '</h1>' +
+      '<p>For your insurance agent: this shows what ' + esc(spec.company) + ' asks to see on your certificate of insurance. The policy data is made up.</p>' +
+      bodyHtml(spec) + '</body></html>\n';
+  }
+
+  /* ---------- glossary ---------- */
+  /* vendor: short plain note shown in the vendor form ({co} is the company name).
+     what, asked, watch: columns of the reviewer help table. */
+  const TERMS = [
+    { id: 'coi', term: 'Certificate of insurance (COI)',
+      vendor: "A one- or two-page summary your agent issues that shows your policies, dates and limits. It's proof of coverage, but it doesn't change your policy.",
+      what: "The agent's summary of the vendor's policies. Information only; it doesn't change coverage.",
+      asked: 'A current certificate plus the endorsement pages your contract calls for.',
+      watch: "A certificate alone doesn't prove additional insured status." },
+    { id: 'additional-insured', term: 'Additional insured',
+      vendor: 'Adds {co} to your policy for claims that come from your work for them. It needs an endorsement on your policy. Being listed as the certificate holder is not the same thing.',
+      what: "Your company covered under the vendor's policy for claims from the vendor's work.",
+      asked: 'GL ongoing and completed operations (CG 20 10 and CG 20 37 or equivalent), plus auto.',
+      watch: 'Certificate holder only; ongoing without completed operations; scheduled endorsements that leave you off.' },
+    { id: 'endorsement', term: 'Endorsement',
+      vendor: 'A page that changes or adds to a policy. Attach the actual endorsement pages, not just a line on the certificate that says they exist.',
+      what: 'A form that changes or adds to a policy.',
+      asked: 'The endorsement pages themselves, attached to the certificate.',
+      watch: '"Available on request" instead of the pages.' },
+    { id: 'primary-noncontributory', term: 'Primary and noncontributory',
+      vendor: "Your policy pays first for claims from your work, and doesn't ask {co}'s insurance to share the cost.",
+      what: "The vendor's policy responds first and doesn't seek a share from yours.",
+      asked: 'On GL and auto, by endorsement or in the additional insured form.',
+      watch: 'Certificate wording with no endorsement behind it.' },
+    { id: 'waiver-of-subrogation', term: 'Waiver of subrogation',
+      vendor: "Your insurer agrees not to go after {co} to get back what it paid on a claim. It's set per policy, so it may be needed on general liability, auto and workers' comp.",
+      what: 'The vendor\'s insurer gives up the right to recover from you after paying a claim.',
+      asked: "GL, auto and workers' comp, each by endorsement.",
+      watch: "Missing on workers' comp is a common gap." },
+    { id: 'umbrella', term: 'Umbrella or excess, follow form',
+      vendor: 'Extra limits on top of your general liability, auto and employer\'s liability. It can make up the difference when a policy is under the limit asked for.',
+      what: "Extra limits over the vendor's GL, auto and EL, on the same terms.",
+      asked: 'An underlying schedule that lists GL, auto and EL.',
+      watch: 'Umbrellas that leave out auto or EL; your requirements set whether it counts toward limits.' },
+    { id: 'limits', term: 'Each occurrence and aggregate',
+      vendor: 'Each occurrence is the most the policy pays for one claim. Aggregate is the most it pays for all claims in the policy year.',
+      what: 'Per-claim and per-year caps on what the policy pays.',
+      asked: 'Your Insurance requirements screen sets the target and minimum for each.',
+      watch: 'An aggregate shared across many projects can run out.' },
+    { id: 'notice-of-cancellation', term: 'Notice of cancellation',
+      vendor: 'A promise to tell {co} before a policy cancels. Most certificates can\'t promise this on their own; ask your agent for the endorsement if your insurer offers one.',
+      what: 'Advance notice to you before a policy cancels.',
+      asked: '30 days, by endorsement if the insurer offers it.',
+      watch: 'Most certificates say notice follows the policy, so the certificate alone is not a promise.' },
+    { id: 'claims-made', term: 'Claims-made and retro date',
+      vendor: 'Professional and some pollution policies pay claims made while the policy is active. The retro date should be on or before your work starts.',
+      what: 'Policies that pay claims made while active, for work after the retro date.',
+      asked: 'A retro date on or before the work starts, and a tail after it ends.',
+      watch: 'Retro dates after the work began.' },
+    { id: 'am-best', term: 'AM Best rating',
+      vendor: "An outside rating of your insurer's financial strength and size. Your agent can tell you your insurer's rating.",
+      what: "An outside rating of the insurer's financial strength and size.",
+      asked: 'A- VII or better is common; your Insurance requirements screen sets yours.',
+      watch: 'Unrated or non-admitted insurers; check with your broker.' }
+  ];
+  /* Short help for each vendor form step: two or three plain notes, {co} is the company name. */
+  const STEP_HELP = {
+    welcome: [
+      ['Passphrase', '{co} gives you a short code by phone. It locks your finished file so only they can open it.'],
+      ['Nothing is sent', 'This form never goes online. At the end you download one file and email it yourself.']],
+    business: [
+      ['Legal name', 'The exact name on your tax return. It has to match your W-9.'],
+      ['DBA', '"Doing business as." The trade name customers know, if it is different from your legal name.'],
+      ['Remit-to address', 'Where {co} mails payments.']],
+    contacts: [
+      ['Why so many contacts', '{co} needs to know who to call for each kind of question. One person can fill more than one role.'],
+      ['Accounts receivable', 'The person who handles your invoices and payments.'],
+      ['Banking contact', 'The person {co} calls to confirm your bank details before paying you.']],
+    tax: [
+      ['W-9', 'The IRS form that gives {co} your legal name and tax ID. Sign it and attach it here.'],
+      ['Tax ID (TIN)', 'Your EIN, or your Social Security number if you are a sole proprietor. Only the last 4 digits go in the file, and it is never saved on this device.']],
+    payment: [
+      ['No full account numbers', 'Never type a full bank account number here or in email. {co} gets it through a secure channel.'],
+      ['Callback', 'Before paying a new or changed account, {co} calls you on a number it already has. This stops payment fraud.']],
+    insurance: [
+      ['Certificate of insurance (COI)', 'A one-page summary of your policies from your insurance agent. Ask them for one made out to {co}, with the endorsements.'],
+      ['Different from the ask', 'If a coverage or limit is different from what {co} asks for, add a note. {co} reads it and decides.']],
+    agreements: [
+      ['What you are agreeing to', 'Read each document. Your file records which version you agreed to.'],
+      ['Questions', 'Ask {co} before you agree if anything is unclear. You can come back to this step.']],
+    sign: [
+      ['Typed signature', 'Typing your name and checking the boxes signs the form electronically.'],
+      ['Sign on paper', 'Prefer paper? Print the page, sign it and attach a photo of it.']],
+    final: [
+      ['Final copy', 'This is exactly what {co} gets. After you lock it, changes mean sending a new file.'],
+      ['File size', 'Email can only carry so much. Big photos are made smaller for you, and this step says if one is still too big.']],
+    download: [
+      ['Locked file', 'One file holds your answers and attachments. Only the passphrase opens it.'],
+      ['Check code', 'A short code that proves the file was not changed. Read it to {co} if they ask.']]
+  };
+  function stepHelp(step, companyName) {
+    const co = companyName || 'the company';
+    return (STEP_HELP[step] || []).map(([term, text]) => ({ term, text: text.replace(/\{co\}/g, co) }));
+  }
+
+  function vendorTerms(companyName) {
+    const co = companyName || 'the company';
+    return TERMS.map(t => ({ id: t.id, term: t.term, text: t.vendor.replace(/\{co\}/g, co) }));
+  }
+
+  return { SHORT, TRIGGER, live, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
 });
 
 </script>
@@ -663,7 +1075,7 @@ main a{display:inline-block;min-height:24px;line-height:24px}
   }
 
   const KEY = 'vi.form.' + CFG.formId;
-  const steps = V.STEPS;
+  const steps = V.stepsFor(CFG);
   const ctxFiles = {};          // attachments live in memory only
   let tin = '';                 // never stored
   let built = null;             // last download, for the check code
@@ -699,7 +1111,7 @@ main a{display:inline-block;min-height:24px;line-height:24px}
     o[parts[parts.length - 1]] = v;
     save();
   }
-  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, agreements: {}, sign: {} }; }
+  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, insurance: { notes: {} }, agreements: {}, sign: {} }; }
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -727,7 +1139,7 @@ main a{display:inline-block;min-height:24px;line-height:24px}
       : 'This browser is not saving your progress. Use Save a copy to finish later.';
   }
 
-  function ctx() { return { vendorType: CFG.vendorType, tin, files: ctxFiles, agreements: CFG.agreements }; }
+  function ctx() { return { vendorType: CFG.vendorType, tin, files: ctxFiles, agreements: CFG.agreements, insurance: CFG.insurance || null }; }
 
   /* ---------- fields ---------- */
   function errId(id) { return id + '-err'; }
@@ -774,13 +1186,48 @@ main a{display:inline-block;min-height:24px;line-height:24px}
       err.textContent = '';
       if (!f) return;
       if (f.size > MAX_FILE) { err.textContent = 'That file is over 10 MB. Try a smaller scan or photo.'; input.value = ''; return; }
-      ctxFiles[key] = { name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) };
-      status.textContent = 'Attached: ' + f.name;
+      status.textContent = 'Attaching...';
+      const small = await shrinkPhoto(f);
+      ctxFiles[key] = small || { name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) };
+      status.textContent = 'Attached: ' + ctxFiles[key].name + (small ? ' (made smaller: ' + mb(f.size) + ' to ' + mb(small.data.length) + ')' : '');
     });
     return h('div', { class: 'field' }, h('label', { for: id }, label),
       h('span', { class: 'hint', id: id + '-hint' }, hint || 'PDF or photo, up to 10 MB. Attachments are not saved if you leave this page.'),
       input, status, h('span', { class: 'err', id: errId(id) }));
   }
+
+  /* Big phone photos are redrawn as a JPEG no wider than 2000 pixels, so the file fits in an email.
+     PDFs and anything the browser can't draw are left as they are. */
+  const SHRINK_OVER = 1.5 * 1024 * 1024;
+  async function shrinkPhoto(f) {
+    if (!/^image\/(jpeg|png|heic|heif|webp)$/i.test(f.type || '') || f.size <= SHRINK_OVER || typeof createImageBitmap !== 'function') return null;
+    try {
+      const img = await createImageBitmap(f);
+      const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+      if (!blob || blob.size >= f.size) return null;
+      return { name: f.name.replace(/\.[a-z0-9]+$/i, '') + '.jpg', type: 'image/jpeg', data: new Uint8Array(await blob.arrayBuffer()) };
+    } catch (e) { return null; }
+  }
+  function mb(n) { return (n / (1024 * 1024)).toFixed(1) + ' MB'; }
+  /* The attachments that go in the file, with the role each one has. */
+  function includedFiles() {
+    const t = F.tax || {}, out = [];
+    for (const [role, f] of Object.entries(ctxFiles)) {
+      if (role === 'w9' && t.foreign) continue;
+      if (role === 'w8' && !t.foreign) continue;
+      if (role === 'signed' && !(F.sign || {}).paper) continue;
+      if (/^proof-/.test(role) && !((((F.insurance || {}).notes || {})[role.slice(6)]) || {}).open) continue;
+      if ((role === 'coi' || role === 'endorsements' || /^proof-/.test(role)) && !CFG.insurance) continue;
+      out.push([role, f]);
+    }
+    return out;
+  }
+  const ROLE_LABEL = { w9: 'Signed W-9', w8: 'Signed W-8BEN-E', signed: 'Signed page', coi: 'Certificate of insurance', endorsements: 'Endorsements' };
+  function roleLabel(role) { return ROLE_LABEL[role] || (/^proof-/.test(role) ? 'Proof for your insurance note' : role); }
 
   /* ---------- steps ---------- */
   const STEP = {
@@ -802,7 +1249,7 @@ main a{display:inline-block;min-height:24px;line-height:24px}
       ];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Welcome, ' + CFG.vendorName),
-        h('p', {}, CFG.company.name + ' asked you to fill in this vendor setup form. It takes about 15 minutes.'),
+        h('p', {}, 'Thanks for working with ' + CFG.company.name + '. Take your time; you can stop and pick up where you left off.'),
         h('h2', {}, 'Have these ready'), h('ul', { class: 'need' }, need.map(n => h('li', {}, n))),
         h('div', { class: 'banner info' },
           h('p', {}, 'Nothing is sent anywhere. At the end you download one locked file and send it to ', h('b', {}, CFG.company.contactEmail || CFG.company.name), '.'),
@@ -873,6 +1320,45 @@ main a{display:inline-block;min-height:24px;line-height:24px}
         h('div', { class: 'banner info' }, CFG.company.name + ' gets your full banking details through a secure channel and confirms them with you by phone. Never put a full account number in this form or in email.')
       ];
     },
+    insurance() {
+      const co = CFG.company.name;
+      const lines = V.insuranceLines(CFG.insurance);
+      if (!F.insurance) F.insurance = { notes: {} };
+      if (!F.insurance.notes) F.insurance.notes = {};
+      const notes = F.insurance.notes;
+      const anyOpen = lines.some(l => (notes[l.id] || {}).open);
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Insurance'),
+        h('p', {}, 'Attach your certificate of insurance (COI) and endorsements. Your insurance agent can send them, often the same day.'),
+        fileInput('coi-file', 'Certificate of insurance (COI)', 'coi'),
+        fileInput('endorsements-file', 'Endorsements, if they are a separate file', 'endorsements', 'Optional. PDF or photo, up to 10 MB.'),
+        h('h2', {}, 'What ' + co + ' asks for'),
+        lines.map(l => {
+          const n = notes[l.id] || {};
+          const card = h('div', { class: 'card cover', 'data-line': l.id },
+            h('h3', { class: 'cover-h' }, l.label),
+            h('p', { class: 'small mute', style: 'margin:0 0 6px' }, (l.limits.length ? 'Asks for ' + l.limits.join(', ') : 'Asks for this coverage') + (l.when ? ', if ' + l.when : '') + '.'));
+          if (!n.open) {
+            card.append(h('button', { class: 'btn link', type: 'button', id: 'note-' + l.id + '-open', onclick: () => { notes[l.id] = Object.assign({}, n, { open: true }); save(); render(); } },
+              'Different from what we asked for? Add a note'));
+            return card;
+          }
+          const reason = h('fieldset', { id: 'note-' + l.id + '-reason', 'aria-describedby': errId('note-' + l.id + '-reason') },
+            h('legend', {}, 'Different from what we asked for? Add a note.'),
+            Object.entries(V.NOTE_REASON).map(([v, t]) => {
+              const r = h('input', { type: 'radio', name: 'note-' + l.id + '-reason', value: v, id: 'note-' + l.id + '-' + v, checked: n.reason === v });
+              r.addEventListener('change', () => { notes[l.id].reason = v; save(); });
+              return h('label', { class: 'check', for: 'note-' + l.id + '-' + v }, r, h('span', {}, v === 'waived' ? co + ' already waived it' : t));
+            }), h('span', { class: 'err', id: errId('note-' + l.id + '-reason') }));
+          card.append(reason,
+            field('note-' + l.id + '-explain', 'Explain', 'insurance.notes.' + l.id + '.explain', { required: true, textarea: true, max: 500 }),
+            fileInput('proof-' + l.id + '-file', 'Proof, like an exemption form or a signed waiver', 'proof-' + l.id, 'Optional. PDF or photo, up to 10 MB.'),
+            h('button', { class: 'btn link', type: 'button', id: 'note-' + l.id + '-remove', onclick: () => { delete notes[l.id]; delete ctxFiles['proof-' + l.id]; save(); render(); } }, 'Remove this note'));
+          return card;
+        }),
+        anyOpen ? h('div', { class: 'banner info', id: 'note-thanks' }, 'Thanks for letting us know. ' + co + ' will read your note and follow up if needed.') : null
+      ];
+    },
     agreements() {
       if (!CFG.agreements.length) return [h('h1', { id: 'step-title', tabindex: '-1' }, 'Agreements'), h('p', {}, CFG.company.name + ' has no agreements for you to read. Go on to the next step.')];
       return [
@@ -890,11 +1376,12 @@ main a{display:inline-block;min-height:24px;line-height:24px}
       const rows = [['Business', b.legalName], ['Business type', V.ENTITY[b.entityType]], ['Main contact', ((F.contacts || {}).primary || {}).name],
         ['Tax ID', F.tax && F.tax.foreign ? 'W-8BEN-E attached' : (F.tax.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(F.tax.tinType, tin).last4 || '(retype it on the Tax step)')],
         ['Payment', (F.payment.method || '').toUpperCase() + (F.payment.last4 ? ', ' + F.payment.bankName + ' ending ' + F.payment.last4 : '')],
+        CFG.insurance ? ['Insurance', (ctxFiles.coi ? 'COI attached' : 'No COI') + (insuranceBlock().notes.length ? ', ' + insuranceBlock().notes.length + ' note' + (insuranceBlock().notes.length > 1 ? 's' : '') : '')] : null,
         ['Attachments', Object.values(ctxFiles).map(f => f.name).join(', ') || 'None'],
         ['Agreements', CFG.agreements.filter(a => F.agreements[a.id]).length + ' of ' + CFG.agreements.length + ' agreed']];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Review and sign'),
-        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
+        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
         h('button', { class: 'btn link', type: 'button', onclick: () => go(1) }, 'Go back and change something'),
         field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120 }),
         field('sign-title', 'Your title', 'sign.title', { required: true, autocomplete: 'organization-title', max: 120 }),
@@ -903,6 +1390,37 @@ main a{display:inline-block;min-height:24px;line-height:24px}
           : [checkbox('consent', 'I agree to use electronic records and signatures for this form.', 'sign.consent'),
             checkbox('intent', 'I intend my typed name to be my signature.', 'sign.intent'),
             h('p', { class: 'small mute' }, 'Your signature is dated when you download the file.')]
+      ];
+    },
+    final() {
+      const b = F.business || {}, t = F.tax || {}, p = F.payment || {}, sg = F.sign || {};
+      const jump = (name) => h('button', { class: 'btn link edit', type: 'button', onclick: () => go(steps.indexOf(name)) }, 'Edit');
+      const part = (title, name, lines) => h('div', { class: 'card fc', 'data-part': name },
+        h('div', { class: 'fc-top' }, h('h2', { style: 'margin:0' }, title), jump(name)), lines.filter(Boolean).map(l => h('p', { style: 'margin:4px 0 0' }, l)));
+      const ins = insuranceBlock();
+      const files = includedFiles();
+      const total = files.reduce((n, [, f]) => n + f.data.length, 0);
+      const big = total > V.EMAIL_SAFE_BYTES;
+      const biggest = files.slice().sort((x, y) => y[1].data.length - x[1].data.length)[0];
+      const pct = Math.min(100, Math.round((total / V.EMAIL_SAFE_BYTES) * 100));
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Check your final copy'),
+        h('p', {}, 'This is exactly what ' + CFG.company.name + ' gets. Once you lock it, it can\'t be changed. To fix something later, you send a new file.'),
+        part('Your business', 'business', [b.legalName + (b.dba ? ' (DBA ' + b.dba + ')' : ''), V.ENTITY[b.entityType], b.physicalAddress]),
+        part('Contacts', 'contacts', Object.values(F.contacts || {}).map(c => [c.name, c.phone].filter(Boolean).join(', '))),
+        part('Tax and payment', 'tax', [t.foreign ? 'Foreign business, W-8BEN-E attached' : (t.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(t.tinType, tin).last4 || '(retype it on the Tax step)'),
+          (p.method || '').toUpperCase() + (p.last4 ? ', ' + p.bankName + ' ending ' + p.last4 : '')]),
+        ins ? part('Insurance', 'insurance', [(ctxFiles.coi ? 'COI attached' : 'No COI attached')].concat(ins.notes.map(n => 'Note on ' + n.label + ': ' + n.explain))) : null,
+        CFG.agreements.length ? part('Agreements', 'agreements', CFG.agreements.map(a => a.name + ' v' + a.version + (F.agreements[a.id] ? ': agreed' : ': not agreed'))) : null,
+        part('Signature', 'sign', [sg.name + ', ' + sg.title + (sg.paper ? ' (on paper)' : ' (typed)')]),
+        h('div', { class: 'card', id: 'size-card' },
+          h('h2', { style: 'margin-top:0' }, 'Attachments'),
+          files.length ? h('dl', { class: 'sum' }, files.map(([role, f]) => [h('dt', {}, roleLabel(role)), h('dd', {}, f.name + ', ' + mb(f.data.length))])) : h('p', { class: 'mute' }, 'None.'),
+          h('div', { class: 'bar size-bar', role: 'meter', 'aria-label': 'File size', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
+            h('span', { style: 'width:' + pct + '%;background:' + (big ? 'var(--bad)' : 'var(--ok)') })),
+          big ? h('p', { class: 'err', id: 'size-note', style: 'margin-top:8px' }, 'File size ' + mb(total) + '. That may be too big to email. Make ' + roleLabel(biggest[0]).toLowerCase() + ' smaller, like a lower-resolution scan, then attach it again.')
+            : h('p', { id: 'size-note', style: 'margin:8px 0 0;color:var(--ok);font-weight:600' }, 'File size ' + mb(total) + '. Small enough to email.'),
+          h('p', { class: 'small mute', style: 'margin:6px 0 0' }, 'Big photos are made smaller for you when you attach them.'))
       ];
     },
     download() {
@@ -971,20 +1489,21 @@ main a{display:inline-block;min-height:24px;line-height:24px}
     const tinRes = t.foreign ? { ok: true, last4: '' } : V.checkTin(t.tinType, tin);
     if (!tinRes.ok) throw new Error('Go back to the Tax step and retype your tax ID number.');
     const docs = [];
-    for (const [role, f] of Object.entries(ctxFiles)) {
-      if (role === 'w9' && t.foreign) continue;
-      if (role === 'w8' && !t.foreign) continue;
-      if (role === 'signed' && !(F.sign || {}).paper) continue;
+    for (const [role, f] of includedFiles()) {
       docs.push({ role, name: 'documents/' + role + '.' + extOf(f.name, f.type), originalName: f.name, data: f.data, size: f.data.length, sha256: await Z.sha256Hex(f.data) });
     }
+    const shown = {};
+    for (const a of CFG.agreements) shown[a.id] = await Z.sha256Hex(a.kind === 'pdf' ? SEAL.unb64(a.dataB64 || '') : Z.bytes(a.text || ''));
     const sub = {
       schemaVersion: '1.0', kind: 'vendor-intake/submission', formId: CFG.formId, formVersion: CFG.formVersion,
+      configSha256: await Z.sha256Hex(Z.bytes(document.getElementById('vi-config').textContent)),
       vendorId: CFG.vendorId, vendorType: CFG.vendorType, companyName: CFG.company.name, createdAt: at,
       business: F.business, contacts: F.contacts,
       tax: { foreign: !!t.foreign, nameOnReturn: t.foreign ? '' : t.nameOnReturn, classification: t.foreign ? '' : t.classification,
         tinType: t.foreign ? '' : t.tinType, tinLast4: tinRes.last4, w9Revision: t.foreign ? '' : (t.w9Revision || '') },
       payment: { method: F.payment.method, bankName: F.payment.bankName || '', last4: F.payment.last4 || '' },
-      agreements: CFG.agreements.filter(a => F.agreements[a.id]).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, agreedAt: at })),
+      insurance: insuranceBlock(),
+      agreements: CFG.agreements.filter(a => F.agreements[a.id]).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, shownSha256: shown[a.id], agreedAt: at })),
       signature: { name: F.sign.name, title: F.sign.title, paper: !!F.sign.paper, consent: !!F.sign.consent, intent: !!F.sign.intent, at },
       documents: docs.map(d => ({ role: d.role, file: d.name, originalName: d.originalName, size: d.size, sha256: d.sha256 }))
     };
@@ -1001,6 +1520,15 @@ main a{display:inline-block;min-height:24px;line-height:24px}
     return { bytes, fileName, checkCode: code };
   }
 
+  /* What was asked and the vendor's notes. The reviewer checks against its own requirements, not this. */
+  function insuranceBlock() {
+    if (!CFG.insurance) return null;
+    const lines = V.insuranceLines(CFG.insurance);
+    const notes = (F.insurance || {}).notes || {};
+    return { groupId: CFG.insurance.groupId || null, asked: lines.map(l => l.id),
+      notes: lines.filter(l => (notes[l.id] || {}).open).map(l => ({ line: l.id, label: l.label, reason: notes[l.id].reason, explain: String(notes[l.id].explain || '').trim() })) };
+  }
+
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function summaryHtml(sub) {
     const b = sub.business || {};
@@ -1008,6 +1536,7 @@ main a{display:inline-block;min-height:24px;line-height:24px}
       ['Physical address', b.physicalAddress], ['Remit-to', b.remitSame ? 'Same as physical' : b.remitAddress], ['Tax ID', sub.tax.foreign ? 'Foreign: W-8BEN-E' : sub.tax.tinType.toUpperCase() + ' ending ' + sub.tax.tinLast4],
       ['Payment', sub.payment.method + (sub.payment.last4 ? ', ' + sub.payment.bankName + ' ending ' + sub.payment.last4 : '')],
       ['Agreements', sub.agreements.map(a => a.name + ' v' + a.version).join('; ')], ['Signed', sub.signature.name + ', ' + sub.signature.title + ', ' + sub.signature.at + (sub.signature.paper ? ' (on paper, attached)' : ' (typed signature)')]];
+    if (sub.insurance) for (const n of sub.insurance.notes || []) rows.push(['Insurance note: ' + n.label, (V.NOTE_REASON[n.reason] || 'Other') + '. ' + n.explain]);
     for (const [id, c] of Object.entries(sub.contacts || {})) rows.push(['Contact: ' + id, [c.name, c.phone, c.email].filter(Boolean).join(', ')]);
     return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>Vendor submission ' + esc(sub.vendorId) + '</title>' +
       '<style>body{font:14px/1.5 system-ui,sans-serif;color:#1c2733;max-width:760px;margin:24px auto;padding:0 16px}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #d5dbe1}th{width:32%;color:#4f5b67}<\/style></head><body>' +
@@ -1059,20 +1588,115 @@ main a{display:inline-block;min-height:24px;line-height:24px}
         h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })),
       h('span', { class: 'small mute saved', id: 'saved-note' }));
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
+    app.dataset.step = step;   /* help.js adds the step's ? button */
     const nav = document.getElementById('nav');
     nav.replaceChildren(
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
-      idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : null,
       idx === 0 && resume ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: () => { const to = resume.step; resume = null; go(to); } }, 'Continue where I left off')
-        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : step === 'final' ? 'Looks right. Lock and download' : 'Next') : h('span'));
+    document.getElementById('nav-extra').replaceChildren(
+      idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : '');
     showSaved();
     /* Focus moves to the heading only when the step changes, not when a choice redraws the step. */
     const title = document.getElementById('step-title');
     if (title && render.lastIdx != null && render.lastIdx !== idx) title.focus();
     else if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
     render.lastIdx = idx;
+    document.dispatchEvent(new CustomEvent('vi:step', { detail: step }));
   }
   render();
+})();
+
+</script>
+<script>
+/* Vendor form help: "What this means" and the sample certificate.
+   Opens in a dialog over any step, so the vendor never loses their place.
+   The sample is built at Invite from the requirements the company accepted (config.insurance).
+   It is guidance for the vendor's agent. Nothing here reads or checks a real certificate. */
+(function () {
+  'use strict';
+  const C = window.VICoi;
+  const CFG = JSON.parse(document.getElementById('vi-config').textContent) || {};
+  const btn = document.getElementById('help-btn');
+  const dlg = document.getElementById('help');
+  if (!btn || !dlg || !CFG.vendorId) { if (btn) btn.hidden = true; return; }
+  const co = (CFG.company && CFG.company.name) || 'the company';
+  const spec = CFG.insurance || null;
+
+  const style = document.createElement('style');
+  style.textContent = C.CSS;
+  document.head.append(style);
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    return el;
+  }
+  function safeName(s) { return String(s).replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'company'; }
+  function download(text, name) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/html' }));
+    const a = h('a', { href: url, download: name, style: 'display:none' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  function head(title, back) {
+    return h('div', { class: 'help-head' },
+      h('h1', { id: 'help-title', tabindex: '-1' }, title),
+      back ? h('button', { class: 'btn', type: 'button', onclick: () => show('terms') }, 'Back') : null,
+      h('button', { class: 'btn', type: 'button', id: 'help-close', onclick: () => dlg.close() }, 'Close'));
+  }
+
+  function terms() {
+    return [head('What this means'),
+      h('p', {}, 'Plain-English notes on the insurance words in this form. Your insurance agent can set most of this up, often the same day.'),
+      C.vendorTerms(co).map(t => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.term), h('p', { style: 'margin:0' }, t.text))),
+      spec ? h('button', { class: 'btn pri', type: 'button', id: 'help-sample', onclick: () => show('sample') }, 'See a sample certificate')
+        : h('p', { class: 'mute' }, co + ' did not include insurance requirements in this form. Ask them what they need.'),
+      h('p', { class: 'small mute', style: 'margin-top:14px' }, 'General information, not legal or insurance advice. Your agent and your policy decide what applies to you.')];
+  }
+  function sample() {
+    const box = h('div');
+    box.innerHTML = C.bodyHtml(spec);   // every value is escaped in bodyHtml
+    return [head('Sample certificate', true),
+      h('p', {}, 'Show this to your insurance agent. It is built from what ' + co + ' asks for. The yellow box holds the wording that matters most.'),
+      box,
+      h('button', { class: 'btn pri', type: 'button', id: 'help-download', onclick: () => download(C.sampleHtml(spec), 'Sample certificate for ' + safeName(co) + '.html') },
+        'Download this sample for my agent')];
+  }
+  const STEP_NAME = { welcome: 'Welcome', business: 'Your business', contacts: 'Contacts', tax: 'Tax (W-9)', payment: 'Payment', agreements: 'Agreements', sign: 'Review and sign', download: 'Download and send' };
+  function stepView(step) {
+    return [head('Help: ' + (STEP_NAME[step] || 'this step')),
+      C.stepHelp(step, co).map(t => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.term), h('p', { style: 'margin:0' }, t.text))),
+      h('button', { class: 'btn', type: 'button', id: 'help-all', onclick: () => show('terms') }, 'See all insurance terms')];
+  }
+  /* A ? button under each step's heading opens that step's notes. */
+  function addStepButton() {
+    const step = document.getElementById('step').dataset.step;
+    const title = document.getElementById('step-title');
+    if (!title || !C.stepHelp(step, co).length || document.getElementById('step-help')) return;
+    title.after(h('button', { class: 'btn link stephelp', type: 'button', id: 'step-help', 'aria-haspopup': 'dialog',
+      onclick: () => { show('step', step); dlg.showModal(); dlg.querySelector('#help-title').focus(); } }, '? Help with this step'));
+  }
+  document.addEventListener('vi:step', addStepButton);
+  addStepButton();
+
+  function show(view, step) {
+    dlg.replaceChildren(h('div', { class: 'help-body' }, view === 'sample' ? sample() : view === 'step' ? stepView(step) : terms()));
+    const t = dlg.querySelector('#help-title');
+    if (t) t.focus();
+  }
+
+  btn.hidden = false;
+  btn.addEventListener('click', () => { show('terms'); dlg.showModal(); dlg.querySelector('#help-title').focus(); });
+  let opener = btn;
+  document.addEventListener('click', e => { const b = e.target.closest('#help-btn, #step-help'); if (b) opener = b; }, true);
+  dlg.addEventListener('close', () => (document.contains(opener) ? opener : btn).focus());
 })();
 
 </script>

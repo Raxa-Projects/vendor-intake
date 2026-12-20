@@ -6,7 +6,7 @@
 window.VIScreens = function (api) {
   'use strict';
   const { state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL } = api;
-  const R = window.VIRules, S = window.VIStore, V = window.VIVendor, Z = window.VIZip, SEAL = window.VISeal, X = window.VIXlsx;
+  const R = window.VIRules, S = window.VIStore, V = window.VIVendor, Z = window.VIZip, SEAL = window.VISeal, X = window.VIXlsx, C = window.VICoi;
   const FORM = JSON.parse(document.getElementById('form-template').textContent);
   const FORM_VERSION = (document.querySelector('meta[name=generator]') || {}).content || 'Vendor Intake';
 
@@ -106,13 +106,14 @@ window.VIScreens = function (api) {
     const types = state.settings.vendorTypes;
     render(
       flash(),
-      h('div', { class: 'row', style: 'justify-content:space-between' },
+      needsCard(L.vendors),
+      h('div', { class: 'row desk-only', style: 'justify-content:space-between' },
         h('h1', {}, state.settings.company.name),
         h('div', { class: 'row' },
           h('button', { class: 'btn', id: 'go-import', onclick: () => show('import') }, 'Import submission'),
           h('button', { class: 'btn pri', id: 'go-invite', onclick: () => show('invite') }, 'Invite vendor'))),
       warnings,
-      h('div', { class: 'card' },
+      h('div', { class: 'card desk-only', id: 'vendors-card' },
         h('div', { class: 'row', style: 'justify-content:space-between' },
           h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Status folders' }, S.STATUS_FOLDERS.map(f =>
             h('button', { role: 'tab', 'aria-selected': f === tab ? 'true' : 'false', class: f === tab ? 'on' : '', 'data-tab': f,
@@ -123,13 +124,13 @@ window.VIScreens = function (api) {
       state.mode === 'demo' && !L.vendors.length ? h('div', { class: 'card' }, h('h3', {}, 'Demo'),
         h('p', { class: 'small mute' }, 'Add four made-up vendors to see each status. They stay in this browser only.'),
         h('button', { class: 'btn', id: 'seed', onclick: seedDemo }, 'Add sample vendors')) : null,
-      h('div', { class: 'card' }, h('h3', {}, 'Records'),
+      h('div', { class: 'card desk-only' }, h('h3', {}, 'Records'),
         h('div', { class: 'row' },
           h('button', { class: 'btn', id: 'register', onclick: rebuildRegister }, 'Rebuild Vendor Register.xlsx'),
           h('button', { class: 'btn', onclick: () => show('agreements') }, 'Agreements (' + state.agreements.agreements.length + ')')),
         h('p', { class: 'small mute', style: 'margin-top:8px' }, 'The register is rebuilt from the vendor folders. Don\'t type in it; changes there are overwritten.')),
-      h('h2', { style: 'margin-top:18px' }, 'Insurance requirements'),
-      h('div', { class: 'grid2' }, types.map(t => {
+      h('h2', { class: 'desk-only', style: 'margin-top:18px' }, 'Insurance requirements'),
+      h('div', { class: 'grid2 desk-only' }, types.map(t => {
         const gate = R.inviteGate(state.req, t);
         return h('div', { class: 'card', 'data-gate': t },
           h('h3', {}, TYPE_LABEL[t]),
@@ -138,6 +139,39 @@ window.VIScreens = function (api) {
               h('ul', { class: 'small' }, gate.waiting.map(w => h('li', {}, w)))),
           h('button', { class: 'btn', onclick: () => { state.groupId = state.req.groups.find(g => g.vendorType === t).id; show('requirements'); } }, 'Open requirements'));
       })));
+  }
+
+  /* Phones: the vendors that need someone, as big tappable cards (mockup P1). */
+  function needsMe(v) {
+    const s = v.summary;
+    return s.status === 'submitted' || s.status === 'in-review' || (s.bank.flagged && !s.bank.approved) || V.inviteAge(s).stale;
+  }
+  function needsCard(all) {
+    const showAll = state.needsAll === true;
+    const need = all.filter(needsMe);
+    const list = (showAll ? all : need).slice().sort((a, b) => (a.summary.updatedAt < b.summary.updatedAt ? 1 : -1));
+    const toggle = (on, label) => h('button', { class: 'pill' + (showAll === on ? ' on' : ''), 'aria-pressed': showAll === on ? 'true' : 'false',
+      id: on ? 'needs-all' : 'needs-me', onclick: () => { state.needsAll = on; state.seq = (state.seq || 0) + 1; home(); } }, label);
+    return h('section', { class: 'phone-only', id: 'needs', 'aria-labelledby': 'needs-h' },
+      h('h1', { id: 'needs-h' }, need.length ? need.length + (need.length === 1 ? ' vendor needs you' : ' vendors need you') : 'Nothing needs you right now'),
+      h('div', { class: 'row', style: 'gap:8px;margin-bottom:12px' }, toggle(false, 'Needs me'), toggle(true, 'All')),
+      list.map(v => {
+        const s = v.summary;
+        const gapLine = h('div', { class: 'need-gap', 'data-gaps': v.id }, quickLine(v, null));
+        latestSubmission(v).then(sub => { gapLine.textContent = quickLine(v, sub); }).catch(() => {});
+        return h('button', { class: 'need-card', 'data-need': v.id, onclick: () => openVendor(v.id) },
+          h('span', { class: 'need-top' }, h('b', {}, s.name), chip(V.STATUS_LABEL[s.status], V.STATUS_CHIP[s.status])),
+          h('span', { class: 'need-sub' }, V.TYPE_LABEL[s.type] + '. Updated ' + short(s.updatedAt) + '.'), gapLine);
+      }),
+      list.length ? null : h('p', { class: 'mute' }, showAll ? 'No vendors yet.' : 'Tap All to see every vendor.'),
+      h('p', { class: 'small mute', style: 'margin-top:12px' }, 'Invite, Import and Settings are under Menu. They work best on a computer.'));
+  }
+  function quickLine(v, sub) {
+    const imp = v.events.filter(e => e.type === 'submission-imported').pop();
+    const g = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date(), checks: imp && imp.formChecks });
+    if (!g.length) return 'Nothing missing';
+    if (g.length === 1) return g[0].text;
+    return g.length + ' things missing';
   }
 
   function vendorRow(v) {
@@ -180,6 +214,14 @@ window.VIScreens = function (api) {
     const open = s.vendorTypes.filter(t => R.inviteGate(state.req, t).open);
     const type = h('select', { id: 'inv-type' }, s.vendorTypes.map(t => h('option', { value: t, disabled: !open.includes(t) || null }, TYPE_LABEL[t] + (open.includes(t) ? '' : ' (requirements not decided)'))));
     if (open.length) type.value = open[0];
+    const group = h('select', { id: 'inv-group' });
+    const fillGroups = () => {
+      const live = groupsFor(type.value);
+      group.replaceChildren(...(live.length ? live.map(g => h('option', { value: g.id }, g.label)) : [h('option', { value: '' }, 'No insurance asked for this vendor type')]));
+      group.disabled = live.length < 2;
+    };
+    type.addEventListener('change', fillGroups);
+    fillGroups();
     const name = h('input', { type: 'text', id: 'inv-name', maxlength: '120' });
     const email = h('input', { type: 'email', id: 'inv-email', maxlength: '200' });
     const box = h('div');
@@ -195,6 +237,7 @@ window.VIScreens = function (api) {
       box,
       h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 'inv-type' }, 'Vendor type'), type),
+        h('div', { class: 'field' }, h('label', { for: 'inv-group' }, 'Insurance requirements (the vendor sees a sample certificate built from these)'), group),
         h('div', { class: 'field' }, h('label', { for: 'inv-name' }, 'Vendor name'), name),
         h('div', { class: 'field' }, h('label', { for: 'inv-email' }, 'Vendor email (for your records only; nothing is sent)'), email)),
       h('p', { class: 'small mute' }, state.agreements.agreements.length + ' agreement(s) go in the form. ', h('button', { class: 'linkish', onclick: () => show('agreements') }, 'Manage agreements')),
@@ -203,12 +246,19 @@ window.VIScreens = function (api) {
           if (!name.value.trim()) return err(box, 'Enter the vendor name.');
           if (email.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value)) return err(box, 'That email address does not look right.');
           if (!R.inviteGate(state.req, type.value).open) return err(box, 'Requirements for this vendor type are not decided yet.');
-          try { await createInvite(type.value, name.value.trim(), email.value.trim()); }
+          try { await createInvite(type.value, name.value.trim(), email.value.trim(), group.value || null); }
           catch (e) { err(box, e.message); }
         } }, 'Create vendor form'))));
   }
 
-  async function formConfig(id, vendorName, vendorType, formId) {
+  /* Decided requirement groups for a vendor type. Groups marked not required ask for no insurance. */
+  function groupsFor(vendorType) { return ((state.req && state.req.groups) || []).filter(g => g.vendorType === vendorType && C.live(g)); }
+  function pickGroup(vendorType, wanted) {
+    const live = groupsFor(vendorType);
+    return live.find(g => g.id === wanted) || live[0] || null;
+  }
+
+  async function formConfig(id, vendorName, vendorType, formId, groupId) {
     const agreements = [];
     for (const a of state.agreements.agreements) {
       const data = await S.readAgreementFile(state.root, a);
@@ -218,38 +268,41 @@ window.VIScreens = function (api) {
     }
     const c = state.settings.company;
     return { schemaVersion: '1.0', kind: 'vendor-intake/form-config', formId, formVersion: FORM_VERSION, createdAt: nowIso(),
-      vendorId: id, vendorName, vendorType, company: { name: c.name, contactEmail: c.contactEmail || '', contactPhone: c.contactPhone || '' }, agreements };
+      vendorId: id, vendorName, vendorType, company: { name: c.name, contactEmail: c.contactEmail || '', contactPhone: c.contactPhone || '' }, agreements,
+      insurance: C.sampleSpec(pickGroup(vendorType, groupId), c, { vendorName }) };
   }
-  function formHtml(config) {
-    const json = JSON.stringify(config).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
-    return FORM.html.replace(FORM.marker, () => json);
-  }
+  function configJson(config) { return JSON.stringify(config).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'); }
+  function formHtml(json) { return FORM.html.replace(FORM.marker, () => json); }
   function newFormId(id) { const r = crypto.getRandomValues(new Uint8Array(4)); return id + '-' + Array.from(r, b => b.toString(16).padStart(2, '0')).join(''); }
 
-  async function writeForm(id, vendorName, vendorType) {
+  async function writeForm(id, vendorName, vendorType, groupId) {
     const formId = newFormId(id);
     const passphrase = SEAL.newPassphrase();
-    const html = formHtml(await formConfig(id, vendorName, vendorType, formId));
+    const group = pickGroup(vendorType, groupId);
+    const json = configJson(await formConfig(id, vendorName, vendorType, formId, group ? group.id : null));
+    const html = formHtml(json);
+    const configSha256 = await Z.sha256Hex(Z.bytes(json));
     const invites = await state.root.getDirectoryHandle('invites', { create: true });
     const file = await S.freeName(invites, V.safeName(id + ' ' + vendorName, 70) + ' vendor form.html');
     await S.writeBytes(invites, file, new TextEncoder().encode(html));
-    return { formId, passphrase, html, file };
+    return { formId, passphrase, html, file, requirementsGroup: group ? group.id : null, configSha256 };
   }
 
-  async function createInvite(type, vendorName, vendorEmail) {
+  async function createInvite(type, vendorName, vendorEmail, groupId) {
     const names = state.list.vendors.map(v => v.dirName);
     for await (const [n] of (await state.root.getDirectoryHandle('invites', { create: true })).entries()) names.push(n);
     const id = V.nextId(names);
-    const f = await writeForm(id, vendorName, type);
+    const f = await writeForm(id, vendorName, type, groupId);
     await S.createVendor(state.root, { type: 'invited', at: nowIso(), vendorId: id, vendorName, vendorType: type, vendorEmail, by: by(),
-      formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version });
+      formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version,
+      requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
     inviteDone(id, vendorName, f);
   }
 
   async function reissue(v) {
-    const f = await writeForm(v.id, v.summary.name, v.summary.type);
+    const f = await writeForm(v.id, v.summary.name, v.summary.type, v.summary.requirementsGroup);
     await S.writeEvent(v.handle, { type: 'form-reissued', at: nowIso(), vendorId: v.id, by: by(), formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase,
-      agreementsVersion: state.agreements.version });
+      agreementsVersion: state.agreements.version, requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
     await S.rebuildSummary(v.handle);
     inviteDone(v.id, v.summary.name, f, true);
   }
@@ -341,8 +394,18 @@ window.VIScreens = function (api) {
     try { return await S.readJson(await vendor.handle.getDirectoryHandle('submissions'), last.jsonFile); } catch (e) { return null; }
   }
 
+  /* Checks against this company's own records: the form it sent and its own agreement text. Never against the vendor's file. */
+  async function ownChecks(vendor, sub) {
+    const sent = vendor.events.filter(e => (e.type === 'invited' || e.type === 'form-reissued') && e.formId === sub.formId).pop();
+    const hist = await S.agreementHistory(state.root);
+    return V.formChecks({ sub, sentConfigSha: sent && sent.configSha256, ownAgreement: (id, ver) => hist.get(id + '@' + ver) || null });
+  }
+
   async function preview(bytes, passphrase, vendor, box) {
     const o = await openSubmission(bytes, passphrase);
+    o.checks = await ownChecks(vendor, o.sub);
+    const sent = vendor.events.filter(e => (e.type === 'invited' || e.type === 'form-reissued') && e.formId === o.sub.formId).pop();
+    const group = sent && sent.requirementsGroup ? ((state.req && state.req.groups) || []).find(g => g.id === sent.requirementsGroup) : null;
     const prev = await previousSubmission(vendor);
     const diff = V.diffSubmissions(prev, o.sub);
     const bank = V.bankChanged(prev, o.sub);
@@ -355,6 +418,12 @@ window.VIScreens = function (api) {
     });
     box.replaceChildren(
       h('div', { class: 'banner ok', role: 'status' }, 'Unlocked. All ' + o.matched + ' file check codes match. Check code ', h('b', { id: 'imp-code' }, o.checkCode), '.'),
+      h('div', { class: 'card', id: 'own-checks' }, h('h3', {}, 'Checked against your own records, not the vendor\'s file'),
+        h('ul', { class: 'checks' }, o.checks.map(c => h('li', { class: c.ok ? 'ok' : 'bad', 'data-check': c.id }, h('span', { 'aria-hidden': 'true' }, c.ok ? '\u2713 ' : '\u2717 '), c.text)),
+          sent && sent.requirementsGroup ? h('li', { class: 'ok', 'data-check': 'insurance' }, h('span', { 'aria-hidden': 'true' }, '\u2713 '),
+            'Insurance is compared to your own requirements' + (group ? ' (' + group.label + ')' : '') + ', never to anything in their file.') : null)),
+      o.checks.some(c => !c.ok) ? h('div', { class: 'banner bad', id: 'tamper-flag' }, h('b', {}, 'Something in this file doesn\'t match your records. '),
+        'You can still save it. It shows on What\'s missing until you sort it out.') : null,
       prev ? h('div', { class: 'banner info' }, 'This is a re-submission. Changes since ' + short(prev.createdAt) + ' are marked.') : null,
       bank ? h('div', { class: 'banner bad', id: 'bank-flag' }, h('b', {}, 'Payment details changed. '),
         'Bank ' + ((prev.payment || {}).bankName || '') + ' ending ' + ((prev.payment || {}).last4 || '') + ' is now ' + (o.sub.payment.bankName || '') + ' ending ' + (o.sub.payment.last4 || '') +
@@ -386,7 +455,7 @@ window.VIScreens = function (api) {
     await S.writeBytes(docsDir, summ, o.byName.get('summary.html'));
     const keep = vendor.folder === '4 Complete';
     await S.writeEvent(vendor.handle, { type: 'submission-imported', at, vendorId: vendor.id, by: by(), file: 'submissions/' + sealed, jsonFile,
-      checkCode: o.checkCode, filesMatched: o.matched, documents: saved, received: day, keepStatus: keep || undefined,
+      checkCode: o.checkCode, filesMatched: o.matched, documents: saved, received: day, keepStatus: keep || undefined, formChecks: o.checks,
       summary: V.submissionSummary(o.sub), bankChanged: bank || undefined,
       bankFrom: bank ? { bankName: prev.payment.bankName, last4: prev.payment.last4 } : undefined,
       bankTo: bank ? { bankName: o.sub.payment.bankName, last4: o.sub.payment.last4 } : undefined });
@@ -414,11 +483,30 @@ window.VIScreens = function (api) {
     if (!readOnly) { await S.writeLock(state.root, id, person()); openId = id; }
     await S.rebuildSummary(v.handle);
     if (seq !== state.seq) { if (!readOnly) await S.clearLock(state.root, id, person()); openId = null; return; }
+    const sub = await latestSubmission(v);
+    if (seq !== state.seq) return;
     state.view = 'vendor';
-    vendorScreen(v, readOnly, ls);
+    vendorScreen(v, readOnly, ls, sub);
   }
 
-  function vendorScreen(v, readOnly, ls) {
+  /* The newest imported submission.json, or null. */
+  async function latestSubmission(v) {
+    const e = v.events.filter(x => x.type === 'submission-imported' && x.jsonFile).pop();
+    if (!e) return null;
+    try { return await S.readJson(await v.handle.getDirectoryHandle('submissions'), e.jsonFile); } catch (err) { return null; }
+  }
+
+  /* What's missing: each gap named, from fixed rules. The reviewer makes the call. */
+  function gapsCard(v, sub) {
+    const imp = v.events.filter(e => e.type === 'submission-imported').pop();
+    const gaps = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date(), checks: imp && imp.formChecks });
+    const foot = h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Insurance limits are not checked here yet. These are fixed rules, not advice; the final call is yours.');
+    if (!gaps.length) return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing"), h('div', { class: 'banner ok', style: 'margin:0' }, 'Nothing missing by these rules.'), foot);
+    return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing (" + gaps.length + ')'),
+      h('ul', { class: 'gaps' }, gaps.map(g => h('li', { 'data-gap': g.id }, g.text))), foot);
+  }
+
+  function vendorScreen(v, readOnly, ls, sub) {
     const s = v.summary, l = s.latest || {};
     const reack = V.agreementsToReack(s.acknowledged, state.agreements.agreements);
     const actions = [];
@@ -429,11 +517,17 @@ window.VIScreens = function (api) {
       openVendor(v.id);
     } }, 'Start review'));
     if (!readOnly && s.status === 'invited') actions.push(h('button', { class: 'btn', onclick: () => reissue(v) }, 'Make a new form'));
-    actions.push(h('button', { class: 'btn', id: 'save-file', onclick: () => saveVendorFile(v) }, 'Save Vendor File.html'));
-    actions.push(h('button', { class: 'btn', onclick: () => window.print() }, 'Print'));
+    actions.push(h('button', { class: 'btn desk-only', id: 'save-file', onclick: () => saveVendorFile(v) }, 'Save Vendor File.html'));
+    actions.push(h('button', { class: 'btn desk-only', onclick: () => window.print() }, 'Print'));
 
+    const full = h('button', { class: 'btn phone-only', type: 'button', id: 'open-full', 'aria-expanded': 'false', onclick: () => {
+      const open = document.body.classList.toggle('full-file');
+      full.setAttribute('aria-expanded', open ? 'true' : 'false');
+      full.textContent = open ? 'Hide the full file' : 'Open the full file';
+    } }, 'Open the full file');
+    document.body.classList.remove('full-file');
     render(flash(),
-      h('div', { class: 'row', style: 'justify-content:space-between' }, backLink(), h('div', { class: 'row' }, actions)),
+      h('div', { class: 'row', style: 'justify-content:space-between' }, backLink(), h('div', { class: 'row', id: 'vendor-actions' }, actions, full)),
       readOnly ? h('div', { class: 'banner warn', id: 'locked' }, ls.name + ' is reviewing this vendor (since ' + fmtDate(ls.at) + '). You can look; changes are off. ',
         person().role === 'approver' ? h('button', { class: 'btn', onclick: () => openVendor(v.id, { takeOver: true }) }, 'Take over') : 'An approver can take over.') : null,
       v.conflicts.length ? h('div', { class: 'banner warn' }, 'Sync conflict copies in this vendor\'s log: ' + v.conflicts.join('; ') + '. Nothing was deleted.') : null,
@@ -446,15 +540,16 @@ window.VIScreens = function (api) {
             ['Payment', l.paymentMethod + (l.bankLast4 ? ', ' + l.bankName + ' ending ' + l.bankLast4 : '')],
             ['Signed', l.signedBy + ', ' + fmtDate(l.signedAt)]].filter(r => r[1]).map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))
           : h('p', { class: 'mute' }, 'No submission yet. Invited ' + short(s.invitedAt) + ' by ' + s.invitedBy.name + '.')),
+      gapsCard(v, sub),
       coiCard(v, readOnly),
       bankCard(v, readOnly),
       reack.length ? h('div', { class: 'banner warn', id: 'reack' }, h('b', {}, 'Agreement changed since this vendor agreed. '),
         reack.map(r => r.name + ' (agreed v' + r.agreed + ', now v' + r.current + ')').join('; '), '. Ask them to agree again at their next requalification.') : null,
-      h('div', { class: 'card' }, h('h3', {}, 'Every record, oldest first'),
+      h('div', { class: 'card more' }, h('h3', {}, 'Every record, oldest first'),
         h('table', {}, h('tbody', {}, s.history.map(e => h('tr', {}, h('td', { class: 'small', style: 'white-space:nowrap' }, fmtDate(e.at)), h('td', {}, e.text), h('td', { class: 'small mute' }, e.by))))),
         h('p', { class: 'small mute' }, 'Nothing is deleted. Each record is its own dated file in log/.')),
       documentsCard(v),
-      h('div', { class: 'card' }, h('h3', {}, 'Incidents and job ratings'), h('p', { class: 'small mute' }, 'Reserved for build step 6. Incident Intake reports that name ' + v.id + ' and post-job ratings will show here.')));
+      h('div', { class: 'card more' }, h('h3', {}, 'Incidents and job ratings'), h('p', { class: 'small mute' }, 'Reserved for build step 6. Incident Intake reports that name ' + v.id + ' and post-job ratings will show here.')));
   }
 
   function bankCard(v, readOnly) {
@@ -678,7 +773,7 @@ window.VIScreens = function (api) {
         list.replaceChildren(...(names.length ? names.map(n => h('li', {}, h('button', { class: 'linkish', onclick: async () => saveBlob(await S.readBytes(d, n.name), n.name) }, n.name))) : [h('li', { class: 'mute' }, 'None yet.')]));
       } catch (e) { list.replaceChildren(h('li', { class: 'mute' }, 'None yet.')); }
     })();
-    return h('div', { class: 'card' }, h('h3', {}, 'Documents'), list, h('p', { class: 'small mute' }, 'The full tax ID is only on the attached W-9. The records keep the last 4 digits.'));
+    return h('div', { class: 'card more' }, h('h3', {}, 'Documents'), list, h('p', { class: 'small mute' }, 'The full tax ID is only on the attached W-9. The records keep the last 4 digits.'));
   }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -776,12 +871,12 @@ window.VIScreens = function (api) {
 
   /* ---------- demo vendors: made-up data only ---------- */
   async function seedDemo() {
-    const who = { name: 'Dana Ortiz', title: 'Office Manager' };
+    const who = { name: 'Jane Doe', title: 'Office Manager' };
     const daysAgo = n => new Date(Date.now() - n * 86400000).toISOString();
     const make = async (id, vendorName, vendorType, invitedDaysAgo) => S.createVendor(state.root, { type: 'invited', at: daysAgo(invitedDaysAgo), vendorId: id, vendorName, vendorType,
       vendorEmail: 'office@' + vendorName.toLowerCase().replace(/[^a-z]+/g, '') + '.example', by: who, formId: id + '-demo', formFile: '', passphrase: 'DEMO-DEMO-DEMO', requirementsVersion: 0, agreementsVersion: 0 });
     const sub = (name, bankName, last4, bankingPhone) => ({ legalName: name, dba: '', entityType: 'llc', stateOfFormation: 'CA', email: 'office@sample.example', phone: '(555) 010-0110',
-      bankingPhone, tinType: 'ein', tinLast4: '0000', paymentMethod: 'ach', bankName, bankLast4: last4, agreements: [], signedBy: 'Sam Example', signedAt: daysAgo(3) });
+      bankingPhone, tinType: 'ein', tinLast4: '0000', paymentMethod: 'ach', bankName, bankLast4: last4, agreements: [], signedBy: 'Joe Sample', signedAt: daysAgo(3) });
     await make('V-0001', 'Sample HVAC Co', 'service-provider', 20);
     let v = (await findVendor('V-0001'));
     await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(12), vendorId: 'V-0001', by: who, file: '', jsonFile: '', checkCode: '0000 0000 0000 0000', filesMatched: 3, received: daysAgo(12).slice(0, 10), summary: sub('Sample HVAC Co', 'Sample Bank', '4417', '(555) 010-0111') });

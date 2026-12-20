@@ -75,6 +75,12 @@ Log events (`schemas/vendor-event.schema.json`): `invited`, `form-reissued`, `su
 
 A `coi-checked` event keeps what the reviewer entered from the certificate (named insured, and per line the carrier, AM Best rating, expiry and limits), the conditions answered, the requirement group and version it was judged against, the result per line and condition, and the named insured vs W-9 name result. A COI has no tax ID box, so the name check compares the named insured with the W-9 legal name and DBA. Spelling and punctuation don't count; a different company type (LLC vs Inc) does.
 
+## The sample certificate in a vendor form
+
+At Invite the reviewer picks the insurance requirements group that fits the work. The form config gets an `insurance` block built from that group by `sampleSpec()` in `src/js/coi.js`: coverage rows with the target limits, lines that apply only in some cases (with the reason), the description of operations wording (additional insured, primary and noncontributory, waiver of subrogation), the endorsements to attach, and what is usually accepted or sent back. Policy numbers, insurers and the agent are made up. The block is null when the vendor type asks for no insurance. The `invited` and `form-reissued` events record the group as `requirementsGroup`.
+
+It is guidance for the vendor's agent. Nothing reads, looks up or checks a real certificate.
+
 ## The locked submission file (.visub)
 
 `VISUB1` + newline, a 4-byte header length, a small JSON header (vendor ID, form ID, salt, IV, rounds), then AES-256-GCM ciphertext. The header is bound to the ciphertext, so it can't be swapped. Inside is a plain zip:
@@ -82,7 +88,8 @@ A `coi-checked` event keeps what the reviewer entered from the certificate (name
 | File | What it is |
 |---|---|
 | `submission.json` | The answers (`schemas/submission.schema.json`). Tax ID and bank account: last 4 digits only |
-| `documents/w9.pdf` | Signed W-9 (or `w8`, `signed`) |
+| | `insurance` lists what the form asked for and any note the vendor added ("Different from what we asked for? Add a note"). The reviewer app checks against its own requirements, never against this list |
+| `documents/w9.pdf` | Signed W-9 (or `w8`, `signed`, `coi`, `endorsements`, and `proof-<coverage>` for an insurance note) |
 | `summary.html` | Printable copy |
 | `manifest.json` | SHA-256 for every file. The check code is the first 16 hex digits of the manifest's own SHA-256 |
 

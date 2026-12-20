@@ -16,7 +16,7 @@
   }
 
   const KEY = 'vi.form.' + CFG.formId;
-  const steps = V.STEPS;
+  const steps = V.stepsFor(CFG);
   const ctxFiles = {};          // attachments live in memory only
   let tin = '';                 // never stored
   let built = null;             // last download, for the check code
@@ -52,7 +52,7 @@
     o[parts[parts.length - 1]] = v;
     save();
   }
-  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, agreements: {}, sign: {} }; }
+  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, insurance: { notes: {} }, agreements: {}, sign: {} }; }
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -80,7 +80,7 @@
       : 'This browser is not saving your progress. Use Save a copy to finish later.';
   }
 
-  function ctx() { return { vendorType: CFG.vendorType, tin, files: ctxFiles, agreements: CFG.agreements }; }
+  function ctx() { return { vendorType: CFG.vendorType, tin, files: ctxFiles, agreements: CFG.agreements, insurance: CFG.insurance || null }; }
 
   /* ---------- fields ---------- */
   function errId(id) { return id + '-err'; }
@@ -127,13 +127,48 @@
       err.textContent = '';
       if (!f) return;
       if (f.size > MAX_FILE) { err.textContent = 'That file is over 10 MB. Try a smaller scan or photo.'; input.value = ''; return; }
-      ctxFiles[key] = { name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) };
-      status.textContent = 'Attached: ' + f.name;
+      status.textContent = 'Attaching...';
+      const small = await shrinkPhoto(f);
+      ctxFiles[key] = small || { name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) };
+      status.textContent = 'Attached: ' + ctxFiles[key].name + (small ? ' (made smaller: ' + mb(f.size) + ' to ' + mb(small.data.length) + ')' : '');
     });
     return h('div', { class: 'field' }, h('label', { for: id }, label),
       h('span', { class: 'hint', id: id + '-hint' }, hint || 'PDF or photo, up to 10 MB. Attachments are not saved if you leave this page.'),
       input, status, h('span', { class: 'err', id: errId(id) }));
   }
+
+  /* Big phone photos are redrawn as a JPEG no wider than 2000 pixels, so the file fits in an email.
+     PDFs and anything the browser can't draw are left as they are. */
+  const SHRINK_OVER = 1.5 * 1024 * 1024;
+  async function shrinkPhoto(f) {
+    if (!/^image\/(jpeg|png|heic|heif|webp)$/i.test(f.type || '') || f.size <= SHRINK_OVER || typeof createImageBitmap !== 'function') return null;
+    try {
+      const img = await createImageBitmap(f);
+      const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+      if (!blob || blob.size >= f.size) return null;
+      return { name: f.name.replace(/\.[a-z0-9]+$/i, '') + '.jpg', type: 'image/jpeg', data: new Uint8Array(await blob.arrayBuffer()) };
+    } catch (e) { return null; }
+  }
+  function mb(n) { return (n / (1024 * 1024)).toFixed(1) + ' MB'; }
+  /* The attachments that go in the file, with the role each one has. */
+  function includedFiles() {
+    const t = F.tax || {}, out = [];
+    for (const [role, f] of Object.entries(ctxFiles)) {
+      if (role === 'w9' && t.foreign) continue;
+      if (role === 'w8' && !t.foreign) continue;
+      if (role === 'signed' && !(F.sign || {}).paper) continue;
+      if (/^proof-/.test(role) && !((((F.insurance || {}).notes || {})[role.slice(6)]) || {}).open) continue;
+      if ((role === 'coi' || role === 'endorsements' || /^proof-/.test(role)) && !CFG.insurance) continue;
+      out.push([role, f]);
+    }
+    return out;
+  }
+  const ROLE_LABEL = { w9: 'Signed W-9', w8: 'Signed W-8BEN-E', signed: 'Signed page', coi: 'Certificate of insurance', endorsements: 'Endorsements' };
+  function roleLabel(role) { return ROLE_LABEL[role] || (/^proof-/.test(role) ? 'Proof for your insurance note' : role); }
 
   /* ---------- steps ---------- */
   const STEP = {
@@ -155,7 +190,7 @@
       ];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Welcome, ' + CFG.vendorName),
-        h('p', {}, CFG.company.name + ' asked you to fill in this vendor setup form. It takes about 15 minutes.'),
+        h('p', {}, 'Thanks for working with ' + CFG.company.name + '. Take your time; you can stop and pick up where you left off.'),
         h('h2', {}, 'Have these ready'), h('ul', { class: 'need' }, need.map(n => h('li', {}, n))),
         h('div', { class: 'banner info' },
           h('p', {}, 'Nothing is sent anywhere. At the end you download one locked file and send it to ', h('b', {}, CFG.company.contactEmail || CFG.company.name), '.'),
@@ -226,6 +261,45 @@
         h('div', { class: 'banner info' }, CFG.company.name + ' gets your full banking details through a secure channel and confirms them with you by phone. Never put a full account number in this form or in email.')
       ];
     },
+    insurance() {
+      const co = CFG.company.name;
+      const lines = V.insuranceLines(CFG.insurance);
+      if (!F.insurance) F.insurance = { notes: {} };
+      if (!F.insurance.notes) F.insurance.notes = {};
+      const notes = F.insurance.notes;
+      const anyOpen = lines.some(l => (notes[l.id] || {}).open);
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Insurance'),
+        h('p', {}, 'Attach your certificate of insurance (COI) and endorsements. Your insurance agent can send them, often the same day.'),
+        fileInput('coi-file', 'Certificate of insurance (COI)', 'coi'),
+        fileInput('endorsements-file', 'Endorsements, if they are a separate file', 'endorsements', 'Optional. PDF or photo, up to 10 MB.'),
+        h('h2', {}, 'What ' + co + ' asks for'),
+        lines.map(l => {
+          const n = notes[l.id] || {};
+          const card = h('div', { class: 'card cover', 'data-line': l.id },
+            h('h3', { class: 'cover-h' }, l.label),
+            h('p', { class: 'small mute', style: 'margin:0 0 6px' }, (l.limits.length ? 'Asks for ' + l.limits.join(', ') : 'Asks for this coverage') + (l.when ? ', if ' + l.when : '') + '.'));
+          if (!n.open) {
+            card.append(h('button', { class: 'btn link', type: 'button', id: 'note-' + l.id + '-open', onclick: () => { notes[l.id] = Object.assign({}, n, { open: true }); save(); render(); } },
+              'Different from what we asked for? Add a note'));
+            return card;
+          }
+          const reason = h('fieldset', { id: 'note-' + l.id + '-reason', 'aria-describedby': errId('note-' + l.id + '-reason') },
+            h('legend', {}, 'Different from what we asked for? Add a note.'),
+            Object.entries(V.NOTE_REASON).map(([v, t]) => {
+              const r = h('input', { type: 'radio', name: 'note-' + l.id + '-reason', value: v, id: 'note-' + l.id + '-' + v, checked: n.reason === v });
+              r.addEventListener('change', () => { notes[l.id].reason = v; save(); });
+              return h('label', { class: 'check', for: 'note-' + l.id + '-' + v }, r, h('span', {}, v === 'waived' ? co + ' already waived it' : t));
+            }), h('span', { class: 'err', id: errId('note-' + l.id + '-reason') }));
+          card.append(reason,
+            field('note-' + l.id + '-explain', 'Explain', 'insurance.notes.' + l.id + '.explain', { required: true, textarea: true, max: 500 }),
+            fileInput('proof-' + l.id + '-file', 'Proof, like an exemption form or a signed waiver', 'proof-' + l.id, 'Optional. PDF or photo, up to 10 MB.'),
+            h('button', { class: 'btn link', type: 'button', id: 'note-' + l.id + '-remove', onclick: () => { delete notes[l.id]; delete ctxFiles['proof-' + l.id]; save(); render(); } }, 'Remove this note'));
+          return card;
+        }),
+        anyOpen ? h('div', { class: 'banner info', id: 'note-thanks' }, 'Thanks for letting us know. ' + co + ' will read your note and follow up if needed.') : null
+      ];
+    },
     agreements() {
       if (!CFG.agreements.length) return [h('h1', { id: 'step-title', tabindex: '-1' }, 'Agreements'), h('p', {}, CFG.company.name + ' has no agreements for you to read. Go on to the next step.')];
       return [
@@ -243,11 +317,12 @@
       const rows = [['Business', b.legalName], ['Business type', V.ENTITY[b.entityType]], ['Main contact', ((F.contacts || {}).primary || {}).name],
         ['Tax ID', F.tax && F.tax.foreign ? 'W-8BEN-E attached' : (F.tax.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(F.tax.tinType, tin).last4 || '(retype it on the Tax step)')],
         ['Payment', (F.payment.method || '').toUpperCase() + (F.payment.last4 ? ', ' + F.payment.bankName + ' ending ' + F.payment.last4 : '')],
+        CFG.insurance ? ['Insurance', (ctxFiles.coi ? 'COI attached' : 'No COI') + (insuranceBlock().notes.length ? ', ' + insuranceBlock().notes.length + ' note' + (insuranceBlock().notes.length > 1 ? 's' : '') : '')] : null,
         ['Attachments', Object.values(ctxFiles).map(f => f.name).join(', ') || 'None'],
         ['Agreements', CFG.agreements.filter(a => F.agreements[a.id]).length + ' of ' + CFG.agreements.length + ' agreed']];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Review and sign'),
-        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
+        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
         h('button', { class: 'btn link', type: 'button', onclick: () => go(1) }, 'Go back and change something'),
         field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120 }),
         field('sign-title', 'Your title', 'sign.title', { required: true, autocomplete: 'organization-title', max: 120 }),
@@ -256,6 +331,37 @@
           : [checkbox('consent', 'I agree to use electronic records and signatures for this form.', 'sign.consent'),
             checkbox('intent', 'I intend my typed name to be my signature.', 'sign.intent'),
             h('p', { class: 'small mute' }, 'Your signature is dated when you download the file.')]
+      ];
+    },
+    final() {
+      const b = F.business || {}, t = F.tax || {}, p = F.payment || {}, sg = F.sign || {};
+      const jump = (name) => h('button', { class: 'btn link edit', type: 'button', onclick: () => go(steps.indexOf(name)) }, 'Edit');
+      const part = (title, name, lines) => h('div', { class: 'card fc', 'data-part': name },
+        h('div', { class: 'fc-top' }, h('h2', { style: 'margin:0' }, title), jump(name)), lines.filter(Boolean).map(l => h('p', { style: 'margin:4px 0 0' }, l)));
+      const ins = insuranceBlock();
+      const files = includedFiles();
+      const total = files.reduce((n, [, f]) => n + f.data.length, 0);
+      const big = total > V.EMAIL_SAFE_BYTES;
+      const biggest = files.slice().sort((x, y) => y[1].data.length - x[1].data.length)[0];
+      const pct = Math.min(100, Math.round((total / V.EMAIL_SAFE_BYTES) * 100));
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Check your final copy'),
+        h('p', {}, 'This is exactly what ' + CFG.company.name + ' gets. Once you lock it, it can\'t be changed. To fix something later, you send a new file.'),
+        part('Your business', 'business', [b.legalName + (b.dba ? ' (DBA ' + b.dba + ')' : ''), V.ENTITY[b.entityType], b.physicalAddress]),
+        part('Contacts', 'contacts', Object.values(F.contacts || {}).map(c => [c.name, c.phone].filter(Boolean).join(', '))),
+        part('Tax and payment', 'tax', [t.foreign ? 'Foreign business, W-8BEN-E attached' : (t.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(t.tinType, tin).last4 || '(retype it on the Tax step)'),
+          (p.method || '').toUpperCase() + (p.last4 ? ', ' + p.bankName + ' ending ' + p.last4 : '')]),
+        ins ? part('Insurance', 'insurance', [(ctxFiles.coi ? 'COI attached' : 'No COI attached')].concat(ins.notes.map(n => 'Note on ' + n.label + ': ' + n.explain))) : null,
+        CFG.agreements.length ? part('Agreements', 'agreements', CFG.agreements.map(a => a.name + ' v' + a.version + (F.agreements[a.id] ? ': agreed' : ': not agreed'))) : null,
+        part('Signature', 'sign', [sg.name + ', ' + sg.title + (sg.paper ? ' (on paper)' : ' (typed)')]),
+        h('div', { class: 'card', id: 'size-card' },
+          h('h2', { style: 'margin-top:0' }, 'Attachments'),
+          files.length ? h('dl', { class: 'sum' }, files.map(([role, f]) => [h('dt', {}, roleLabel(role)), h('dd', {}, f.name + ', ' + mb(f.data.length))])) : h('p', { class: 'mute' }, 'None.'),
+          h('div', { class: 'bar size-bar', role: 'meter', 'aria-label': 'File size', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) },
+            h('span', { style: 'width:' + pct + '%;background:' + (big ? 'var(--bad)' : 'var(--ok)') })),
+          big ? h('p', { class: 'err', id: 'size-note', style: 'margin-top:8px' }, 'File size ' + mb(total) + '. That may be too big to email. Make ' + roleLabel(biggest[0]).toLowerCase() + ' smaller, like a lower-resolution scan, then attach it again.')
+            : h('p', { id: 'size-note', style: 'margin:8px 0 0;color:var(--ok);font-weight:600' }, 'File size ' + mb(total) + '. Small enough to email.'),
+          h('p', { class: 'small mute', style: 'margin:6px 0 0' }, 'Big photos are made smaller for you when you attach them.'))
       ];
     },
     download() {
@@ -324,20 +430,21 @@
     const tinRes = t.foreign ? { ok: true, last4: '' } : V.checkTin(t.tinType, tin);
     if (!tinRes.ok) throw new Error('Go back to the Tax step and retype your tax ID number.');
     const docs = [];
-    for (const [role, f] of Object.entries(ctxFiles)) {
-      if (role === 'w9' && t.foreign) continue;
-      if (role === 'w8' && !t.foreign) continue;
-      if (role === 'signed' && !(F.sign || {}).paper) continue;
+    for (const [role, f] of includedFiles()) {
       docs.push({ role, name: 'documents/' + role + '.' + extOf(f.name, f.type), originalName: f.name, data: f.data, size: f.data.length, sha256: await Z.sha256Hex(f.data) });
     }
+    const shown = {};
+    for (const a of CFG.agreements) shown[a.id] = await Z.sha256Hex(a.kind === 'pdf' ? SEAL.unb64(a.dataB64 || '') : Z.bytes(a.text || ''));
     const sub = {
       schemaVersion: '1.0', kind: 'vendor-intake/submission', formId: CFG.formId, formVersion: CFG.formVersion,
+      configSha256: await Z.sha256Hex(Z.bytes(document.getElementById('vi-config').textContent)),
       vendorId: CFG.vendorId, vendorType: CFG.vendorType, companyName: CFG.company.name, createdAt: at,
       business: F.business, contacts: F.contacts,
       tax: { foreign: !!t.foreign, nameOnReturn: t.foreign ? '' : t.nameOnReturn, classification: t.foreign ? '' : t.classification,
         tinType: t.foreign ? '' : t.tinType, tinLast4: tinRes.last4, w9Revision: t.foreign ? '' : (t.w9Revision || '') },
       payment: { method: F.payment.method, bankName: F.payment.bankName || '', last4: F.payment.last4 || '' },
-      agreements: CFG.agreements.filter(a => F.agreements[a.id]).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, agreedAt: at })),
+      insurance: insuranceBlock(),
+      agreements: CFG.agreements.filter(a => F.agreements[a.id]).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, shownSha256: shown[a.id], agreedAt: at })),
       signature: { name: F.sign.name, title: F.sign.title, paper: !!F.sign.paper, consent: !!F.sign.consent, intent: !!F.sign.intent, at },
       documents: docs.map(d => ({ role: d.role, file: d.name, originalName: d.originalName, size: d.size, sha256: d.sha256 }))
     };
@@ -354,6 +461,15 @@
     return { bytes, fileName, checkCode: code };
   }
 
+  /* What was asked and the vendor's notes. The reviewer checks against its own requirements, not this. */
+  function insuranceBlock() {
+    if (!CFG.insurance) return null;
+    const lines = V.insuranceLines(CFG.insurance);
+    const notes = (F.insurance || {}).notes || {};
+    return { groupId: CFG.insurance.groupId || null, asked: lines.map(l => l.id),
+      notes: lines.filter(l => (notes[l.id] || {}).open).map(l => ({ line: l.id, label: l.label, reason: notes[l.id].reason, explain: String(notes[l.id].explain || '').trim() })) };
+  }
+
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function summaryHtml(sub) {
     const b = sub.business || {};
@@ -361,6 +477,7 @@
       ['Physical address', b.physicalAddress], ['Remit-to', b.remitSame ? 'Same as physical' : b.remitAddress], ['Tax ID', sub.tax.foreign ? 'Foreign: W-8BEN-E' : sub.tax.tinType.toUpperCase() + ' ending ' + sub.tax.tinLast4],
       ['Payment', sub.payment.method + (sub.payment.last4 ? ', ' + sub.payment.bankName + ' ending ' + sub.payment.last4 : '')],
       ['Agreements', sub.agreements.map(a => a.name + ' v' + a.version).join('; ')], ['Signed', sub.signature.name + ', ' + sub.signature.title + ', ' + sub.signature.at + (sub.signature.paper ? ' (on paper, attached)' : ' (typed signature)')]];
+    if (sub.insurance) for (const n of sub.insurance.notes || []) rows.push(['Insurance note: ' + n.label, (V.NOTE_REASON[n.reason] || 'Other') + '. ' + n.explain]);
     for (const [id, c] of Object.entries(sub.contacts || {})) rows.push(['Contact: ' + id, [c.name, c.phone, c.email].filter(Boolean).join(', ')]);
     return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>Vendor submission ' + esc(sub.vendorId) + '</title>' +
       '<style>body{font:14px/1.5 system-ui,sans-serif;color:#1c2733;max-width:760px;margin:24px auto;padding:0 16px}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #d5dbe1}th{width:32%;color:#4f5b67}<\/style></head><body>' +
@@ -412,18 +529,21 @@
         h('span', { style: 'width:' + Math.round(((idx + 1) / steps.length) * 100) + '%' })),
       h('span', { class: 'small mute saved', id: 'saved-note' }));
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
+    app.dataset.step = step;   /* help.js adds the step's ? button */
     const nav = document.getElementById('nav');
     nav.replaceChildren(
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
-      idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : null,
       idx === 0 && resume ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: () => { const to = resume.step; resume = null; go(to); } }, 'Continue where I left off')
-        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : step === 'final' ? 'Looks right. Lock and download' : 'Next') : h('span'));
+    document.getElementById('nav-extra').replaceChildren(
+      idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : '');
     showSaved();
     /* Focus moves to the heading only when the step changes, not when a choice redraws the step. */
     const title = document.getElementById('step-title');
     if (title && render.lastIdx != null && render.lastIdx !== idx) title.focus();
     else if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
     render.lastIdx = idx;
+    document.dispatchEvent(new CustomEvent('vi:step', { detail: step }));
   }
   render();
 })();
