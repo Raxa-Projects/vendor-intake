@@ -97,3 +97,17 @@ test('the vendor summary keeps the requirements group from the invite and any ne
   const old = Object.assign({}, inv); delete old.requirementsGroup;
   assert.equal(V.summarize([old]).requirementsGroup, null);
 });
+
+test('every vendor form step has short help with the company name filled in', () => {
+  for (const step of V.STEPS) {
+    const items = C.stepHelp(step, 'Sample Manufacturing Co');
+    assert.ok(items.length >= 2 && items.length <= 3, step);
+    for (const i of items) {
+      assert.ok(i.term && i.text, step);
+      assert.ok(!i.text.includes('{co}'), step);
+      assert.ok(i.text.split(/\s+/).length <= 40, step + ': keep it short');
+    }
+  }
+  assert.match(C.stepHelp('payment', 'Sample Manufacturing Co')[1].text, /Sample Manufacturing Co calls you/);
+  assert.deepEqual(C.stepHelp('nope', 'X'), []);
+});
