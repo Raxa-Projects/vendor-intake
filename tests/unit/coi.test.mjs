@@ -111,3 +111,20 @@ test('every vendor form step has short help with the company name filled in', ()
   assert.match(C.stepHelp('payment', 'Sample Manufacturing Co')[1].text, /Sample Manufacturing Co calls you/);
   assert.deepEqual(C.stepHelp('nope', 'X'), []);
 });
+
+test('every service-provider tier says who fits, and older saved versions fall back to the sample text', () => {
+  const sample = fresh().groups;
+  for (const g of sample.filter(x => x.tier)) {
+    assert.ok(g.whoFits.summary.length > 10, g.id + ' has a summary');
+    assert.ok(g.whoFits.examples.length >= 3, g.id + ' has examples');
+  }
+  const own = group('service-provider-tier-2', 'edited');
+  own.whoFits = { summary: 'Our own words.', examples: ['Forklift repair'] };
+  assert.deepEqual(C.whoFits(own, sample), { fromSample: false, summary: 'Our own words.', examples: ['Forklift repair'] });
+  const old = group('service-provider-tier-3');
+  delete old.whoFits;
+  assert.equal(C.whoFits(old, sample).fromSample, true, 'a saved version with no text uses the sample and says so');
+  assert.match(C.whoFits(old, sample).summary, /hot work/);
+  assert.equal(C.whoFits(group('motor-carrier'), sample), null, 'groups without tiers have none');
+  assert.equal(C.TIER_RULES.length, 2);
+});

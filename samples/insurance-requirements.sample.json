@@ -125,6 +125,16 @@
       "vendorType": "service-provider",
       "tier": 1,
       "label": "Service provider, Tier 1 Low hazard",
+      "whoFits": {
+        "summary": "Office-type or off-site work. No tools, ladders or equipment on your site.",
+        "examples": [
+          "Consultants",
+          "Accountants",
+          "Remote IT support",
+          "Interpreters",
+          "Photographers"
+        ]
+      },
       "status": "sample",
       "mainCoverages": [
         "wc-el",
@@ -556,6 +566,18 @@
       "vendorType": "service-provider",
       "tier": 2,
       "label": "Service provider, Tier 2 Medium hazard",
+      "whoFits": {
+        "summary": "On-site work with hand tools, at ground level. No heights, hot work or heavy equipment.",
+        "examples": [
+          "Janitorial",
+          "HVAC service",
+          "Landscaping",
+          "Pest control",
+          "Interior painting",
+          "Unarmed security",
+          "Low-voltage cabling"
+        ]
+      },
       "status": "sample",
       "mainCoverages": [
         "wc-el",
@@ -1105,6 +1127,19 @@
       "vendorType": "service-provider",
       "tier": 3,
       "label": "Service provider, Tier 3 High hazard",
+      "whoFits": {
+        "summary": "Heights, hot work, heavy equipment, live electrical, digging, or hazardous materials.",
+        "examples": [
+          "Roofing",
+          "Welding",
+          "Demolition",
+          "Excavation",
+          "Tree trimming",
+          "Crane work",
+          "High-voltage electrical",
+          "Armed security"
+        ]
+      },
       "status": "sample",
       "mainCoverages": [
         "wc-el",

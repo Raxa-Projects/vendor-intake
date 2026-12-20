@@ -11,7 +11,7 @@
   const WHEN_LABEL = { 'vehicles-on-site': 'vehicles on site', 'design-or-advice': 'design or advice', hazmat: 'hauls hazmat',
     'environmental-work': 'hazmat or environmental work', 'sensitive-data': 'sensitive data or IT access', employees: 'has employees', 'drives-for-work': 'drives for work' };
 
-  const state = { root: null, mode: null, settings: null, req: null, versions: [], view: 'home', groupId: null, work: null, base: null, msg: null,
+  const state = { sampleReq: SAMPLE, root: null, mode: null, settings: null, req: null, versions: [], view: 'home', groupId: null, work: null, base: null, msg: null,
     list: null, agreements: { version: 0, agreements: [] }, tab: '1 New', search: '' };
   const app = document.getElementById('app');
 

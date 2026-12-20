@@ -892,6 +892,17 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
 
   function live(group) { return !!group && (group.status === 'accepted' || group.status === 'edited'); }
 
+  /* Which tier fits a vendor: the group's own text, else the shipped sample's (older saved versions have none). */
+  const TIER_RULES = [
+    'Pick the tier for the riskiest thing they will do, not the usual thing. An HVAC tech who welds on the roof is Tier 3.',
+    'If you are not sure, pick the higher tier and ask your risk person.'];
+  function whoFits(group, sampleGroups) {
+    if (!group) return null;
+    if (group.whoFits) return Object.assign({ fromSample: group.status === 'sample' }, group.whoFits);
+    const s = (sampleGroups || []).find(x => x.id === group.id);
+    return s && s.whoFits ? Object.assign({ fromSample: true }, s.whoFits) : null;
+  }
+
   function money(v) {
     const n = Number(v);
     if (!Number.isFinite(n)) return '';
@@ -1134,7 +1145,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
     return TERMS.map(t => ({ id: t.id, term: t.term, text: t.vendor.replace(/\{co\}/g, co) }));
   }
 
-  return { SHORT, TRIGGER, live, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
+  return { SHORT, TRIGGER, live, TIER_RULES, whoFits, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
 });
 
 </script>

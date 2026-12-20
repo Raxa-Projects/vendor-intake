@@ -25,6 +25,7 @@ window.VIHelp = function (api) {
       p('Invite makes a vendor form for one vendor. Post it on your website or send a share link. The form says who to call for the passphrase that locks the finished file.'),
       p('Pick the insurance requirements that fit the work. The form shows the vendor plain-English notes and a sample certificate built from those requirements.'),
       p('A form more than 30 days old is flagged on the Vendors screen. Make a new form if the vendor lost it or your requirements changed.')] },
+    { id: 'tiers', title: 'Which tier?', body: tiersTopic },
     { id: 'terms', title: 'Insurance terms', body: termsTable },
     { id: 'sample', title: 'Sample certificate', body: sampleTopic },
     { id: 'limits', title: 'Target and minimum limits', body: () => [
@@ -38,6 +39,20 @@ window.VIHelp = function (api) {
       p('Agreements are the documents a vendor reads and agrees to in the form. Each change makes a new version; old versions are kept.'),
       p('When an agreement changes, vendors who agreed to an older version are flagged so you can ask them to agree again.')] }
   ];
+
+  function tiersTopic() {
+    const sample = (state.sampleReq && state.sampleReq.groups) || [];
+    const groups = (((state.req && state.req.groups) || []).length ? state.req.groups : sample).filter(g => g.tier);
+    const rows = groups.map(g => Object.assign({ g }, C.whoFits(g, sample) || {}));
+    return [
+      p('Service providers come in three tiers. Each tier asks for different limits, so the tier decides what certificate the vendor needs.'),
+      h('table', { id: 'tiers-table' },
+        h('thead', {}, h('tr', {}, ['Tier', 'Who fits', 'Examples'].map(t => h('th', { scope: 'col' }, t)))),
+        h('tbody', {}, matches(rows, r => [r.g.label, r.summary, (r.examples || []).join(' ')].join(' ')).map(r =>
+          h('tr', {}, h('th', { scope: 'row' }, r.g.label), h('td', {}, r.summary || ''), h('td', {}, (r.examples || []).join(', ')))))),
+      h('ul', {}, C.TIER_RULES.map(t => h('li', {}, t))),
+      h('div', { class: 'banner info' }, 'Sample wording until you change it. Edit it in your insurance requirements file to fit your operations. General information, not legal or insurance advice.')];
+  }
 
   function termsTable() {
     return [
@@ -82,6 +97,7 @@ window.VIHelp = function (api) {
   }
   function topicText(t) {
     if (t.id === 'terms') return t.title + ' ' + C.TERMS.map(x => [x.term, x.what, x.asked, x.watch].join(' ')).join(' ');
+    if (t.id === 'tiers') { const g = (state.sampleReq && state.sampleReq.groups) || []; return t.title + ' tier hazard ' + g.map(x => [x.label, (x.whoFits || {}).summary, ((x.whoFits || {}).examples || []).join(' ')].join(' ')).join(' ') + ' ' + C.TIER_RULES.join(' '); }
     if (t.id === 'sample') return t.title + ' certificate additional insured endorsement acord sample';
     const div = document.createElement('div'); div.append(...t.body()); return t.title + ' ' + div.textContent;
   }
