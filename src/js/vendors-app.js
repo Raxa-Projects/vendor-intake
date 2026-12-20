@@ -415,7 +415,7 @@ window.VIScreens = function (api) {
       try { await saveImport(vendor, bytes, o, prev, bank); }
       catch (e) { save.disabled = false; err(box, e.message); }
     });
-    box.replaceChildren(
+    box.replaceChildren(...[
       h('div', { class: 'banner ok', role: 'status' }, 'Unlocked. All ' + o.matched + ' file check codes match. Check code ', h('b', { id: 'imp-code' }, o.checkCode), '.'),
       h('div', { class: 'card', id: 'own-checks' }, h('h3', {}, 'Checked against your own records, not the vendor\'s file'),
         h('ul', { class: 'checks' }, o.checks.map(c => h('li', { class: c.ok ? 'ok' : 'bad', 'data-check': c.id }, h('span', { 'aria-hidden': 'true' }, c.ok ? '\u2713 ' : '\u2717 '), c.text)),
@@ -432,7 +432,7 @@ window.VIScreens = function (api) {
           h('td', {}, d.change === 'changed' ? chip('Changed', 'warn') : d.change === 'same' ? chip('Same', 'ok') : chip('New', 'br')))),
           docs.map(d => h('tr', {}, h('td', {}, 'Document: ' + d.role.toUpperCase() + ' (' + d.originalName + ')'), h('td', {}, chip('Match', 'ok')))))),
       h('p', { class: 'small mute' }, 'Signed by ' + o.sub.signature.name + ', ' + o.sub.signature.title + ', ' + fmtDate(o.sub.signature.at) + (o.sub.signature.paper ? ' on paper (page attached).' : ' with a typed signature.')),
-      h('div', { class: 'row' }, save));
+      h('div', { class: 'row' }, save)].filter(Boolean));
   }
 
   async function saveImport(vendor, bytes, o, prev, bank) {
