@@ -251,6 +251,9 @@
     payment: [
       ['No full account numbers', 'Never type a full bank account number here or in email. {co} gets it through a secure channel.'],
       ['Callback', 'Before paying a new or changed account, {co} calls you on a number it already has. This stops payment fraud.']],
+    insurance: [
+      ['Certificate of insurance (COI)', 'A one-page summary of your policies from your insurance agent. Ask them for one made out to {co}, with the endorsements.'],
+      ['Different from the ask', 'If a coverage or limit is different from what {co} asks for, add a note. {co} reads it and decides.']],
     agreements: [
       ['What you are agreeing to', 'Read each document. Your file records which version you agreed to.'],
       ['Questions', 'Ask {co} before you agree if anything is unclear. You can come back to this step.']],

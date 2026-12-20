@@ -99,7 +99,7 @@ test('the vendor summary keeps the requirements group from the invite and any ne
 });
 
 test('every vendor form step has short help with the company name filled in', () => {
-  for (const step of V.STEPS) {
+  for (const step of V.stepsFor({ insurance: {} })) {
     const items = C.stepHelp(step, 'Sample Manufacturing Co');
     assert.ok(items.length >= 2 && items.length <= 3, step);
     for (const i of items) {

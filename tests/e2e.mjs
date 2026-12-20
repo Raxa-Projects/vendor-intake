@@ -253,11 +253,28 @@ try {
     await f.fill('#bankName', 'Sample Bank');
     await f.fill('#last4', '4417');
     await f.click('#next');
+    /* Insurance: COI needed; a coverage that differs gets a note the reviewer reads. */
+    await f.locator('#step-title', { hasText: 'Insurance' }).waitFor();
+    await f.locator('.lbl', { hasText: 'Step 6 of 9: Insurance' }).waitFor();
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'certificate of insurance' }).waitFor();
+    await f.setInputFiles('#coi-file', { name: 'coi 2026.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#coi-file-status', { hasText: 'Attached' }).waitFor();
+    const line = await f.locator('.cover').last().getAttribute('data-line');
+    await f.click('#note-' + line + '-open');
+    await f.locator('legend', { hasText: 'Different from what we asked for? Add a note.' }).waitFor();
+    await f.locator('#note-thanks', { hasText: 'Thanks for letting us know.' }).waitFor();
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'Fix these 2 before you go on' }).waitFor();
+    await f.check('#note-' + line + '-not-required');
+    await f.fill('#note-' + line + '-explain', 'Sole owner, no employees.');
+    await f.click('#next');
     await f.click('#next');
     await f.locator('[role=alert]', { hasText: 'Site safety rules' }).waitFor();
     await f.check('#ag-site-safety-rules');
     await f.click('#next');
     await f.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
+    await f.locator('dd', { hasText: 'COI attached, 1 note' }).waitFor();
     await f.fill('#sign-name', 'Joe Sample');
     await f.fill('#sign-title', 'Owner');
     await f.check('#consent');
@@ -379,7 +396,7 @@ try {
     await f.locator('#saved-note', { hasText: 'Saved on this device' }).waitFor();
     await f.reload();
     await f.locator('h1', { hasText: 'Welcome back, Sample HVAC Co' }).waitFor();
-    await f.locator('#resume', { hasText: 'step 2 of 8, Your business' }).waitFor();
+    await f.locator('#resume', { hasText: 'step 2 of 9, Your business' }).waitFor();
     assert.equal((await f.textContent('#next')).trim(), 'Continue where I left off');
     await f.click('#next');
     assert.equal(await f.inputValue('#legalName'), 'Sample Plumbing LLC');
@@ -404,8 +421,9 @@ try {
     await page.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
     assert.equal(await page.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
     /* What's missing names each gap from fixed rules; this vendor used one phone number for every contact. */
-    await page.locator('#gaps h3', { hasText: "What's missing (1)" }).waitFor();
+    await page.locator('#gaps h3', { hasText: "What's missing (2)" }).waitFor();
     assert.equal(await page.textContent('#gaps li[data-gap=emergency-phone]'), '24-hour emergency number is the same as the main number.');
+    assert.match(await page.textContent('#gaps li[data-gap=insurance-note]'), /different from what you asked for\. Vendor says not required for their business: "Sole owner, no employees\."\. Your call\./);
     await page.locator('#gaps', { hasText: 'the final call is yours' }).waitFor();
     const files = await page.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
@@ -548,6 +566,39 @@ try {
 
     const reg = await downloaded(p, () => p.click('#register'));
     assert.equal(reg.bytes.subarray(0, 2).toString(), 'PK');
+    await ctx.close();
+  });
+
+  await step('reviewer on a phone: what needs you first, quick review, the rest behind Menu', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const p = await ctx.newPage(); watch(p, 'reviewer phone');
+    await p.goto(url + '?demo');
+    await p.fill('#company', 'Sample Manufacturing Co');
+    await p.fill('#me-name', 'Jane Doe');
+    await p.fill('#me-title', 'Office Manager');
+    await p.click('#create');
+    await p.click('#menu-btn');
+    assert.equal(await p.getAttribute('#menu-btn', 'aria-expanded'), 'true');
+    await p.click('nav button[data-view=home]');
+    assert.equal(await p.isVisible('nav button[data-view=invite]'), false, 'menu closes after picking a screen');
+    await p.click('#seed');
+    await p.locator('#needs-h', { hasText: /vendors? needs? you$/ }).waitFor();
+    const head = (await p.locator('#needs-h').textContent()).trim();
+    const n = Number(head.split(' ')[0]);
+    assert.ok(n >= 2 && /vendors need you/.test(head), head);
+    assert.equal(await p.locator('[data-need]').count(), n);
+    assert.equal(await p.isVisible('#vendors-card'), false, 'the wide table is hidden on a phone');
+    await p.locator('#needs', { hasText: 'Invite, Import and Settings are under Menu' }).waitFor();
+    await p.click('#needs-all');
+    await p.locator('#needs-all[aria-pressed=true]').waitFor();
+    assert.ok(await p.locator('[data-need]').count() > n);
+    await p.locator('[data-need=V-0001]').click();
+    await p.locator('#gaps h3', { hasText: "What's missing" }).waitFor();
+    await p.locator('#gaps li[data-gap=bank-callback]').waitFor();
+    assert.equal(await p.locator('.card.more').first().isVisible(), false, 'history waits behind Open the full file');
+    await p.click('#open-full');
+    await p.locator('.card.more').first().waitFor();
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll');
     await ctx.close();
   });
 

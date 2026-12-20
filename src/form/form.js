@@ -16,7 +16,7 @@
   }
 
   const KEY = 'vi.form.' + CFG.formId;
-  const steps = V.STEPS;
+  const steps = V.stepsFor(CFG);
   const ctxFiles = {};          // attachments live in memory only
   let tin = '';                 // never stored
   let built = null;             // last download, for the check code
@@ -52,7 +52,7 @@
     o[parts[parts.length - 1]] = v;
     save();
   }
-  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, agreements: {}, sign: {} }; }
+  function blank() { return { business: {}, contacts: {}, tax: { tinType: 'ein' }, payment: {}, insurance: { notes: {} }, agreements: {}, sign: {} }; }
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -80,7 +80,7 @@
       : 'This browser is not saving your progress. Use Save a copy to finish later.';
   }
 
-  function ctx() { return { vendorType: CFG.vendorType, tin, files: ctxFiles, agreements: CFG.agreements }; }
+  function ctx() { return { vendorType: CFG.vendorType, tin, files: ctxFiles, agreements: CFG.agreements, insurance: CFG.insurance || null }; }
 
   /* ---------- fields ---------- */
   function errId(id) { return id + '-err'; }
@@ -226,6 +226,45 @@
         h('div', { class: 'banner info' }, CFG.company.name + ' gets your full banking details through a secure channel and confirms them with you by phone. Never put a full account number in this form or in email.')
       ];
     },
+    insurance() {
+      const co = CFG.company.name;
+      const lines = V.insuranceLines(CFG.insurance);
+      if (!F.insurance) F.insurance = { notes: {} };
+      if (!F.insurance.notes) F.insurance.notes = {};
+      const notes = F.insurance.notes;
+      const anyOpen = lines.some(l => (notes[l.id] || {}).open);
+      return [
+        h('h1', { id: 'step-title', tabindex: '-1' }, 'Insurance'),
+        h('p', {}, 'Attach your certificate of insurance (COI) and endorsements. Your insurance agent can send them, often the same day.'),
+        fileInput('coi-file', 'Certificate of insurance (COI)', 'coi'),
+        fileInput('endorsements-file', 'Endorsements, if they are a separate file', 'endorsements', 'Optional. PDF or photo, up to 10 MB.'),
+        h('h2', {}, 'What ' + co + ' asks for'),
+        lines.map(l => {
+          const n = notes[l.id] || {};
+          const card = h('div', { class: 'card cover', 'data-line': l.id },
+            h('h3', { class: 'cover-h' }, l.label),
+            h('p', { class: 'small mute', style: 'margin:0 0 6px' }, (l.limits.length ? 'Asks for ' + l.limits.join(', ') : 'Asks for this coverage') + (l.when ? ', if ' + l.when : '') + '.'));
+          if (!n.open) {
+            card.append(h('button', { class: 'btn link', type: 'button', id: 'note-' + l.id + '-open', onclick: () => { notes[l.id] = Object.assign({}, n, { open: true }); save(); render(); } },
+              'Different from what we asked for? Add a note'));
+            return card;
+          }
+          const reason = h('fieldset', { id: 'note-' + l.id + '-reason', 'aria-describedby': errId('note-' + l.id + '-reason') },
+            h('legend', {}, 'Different from what we asked for? Add a note.'),
+            Object.entries(V.NOTE_REASON).map(([v, t]) => {
+              const r = h('input', { type: 'radio', name: 'note-' + l.id + '-reason', value: v, id: 'note-' + l.id + '-' + v, checked: n.reason === v });
+              r.addEventListener('change', () => { notes[l.id].reason = v; save(); });
+              return h('label', { class: 'check', for: 'note-' + l.id + '-' + v }, r, h('span', {}, v === 'waived' ? co + ' already waived it' : t));
+            }), h('span', { class: 'err', id: errId('note-' + l.id + '-reason') }));
+          card.append(reason,
+            field('note-' + l.id + '-explain', 'Explain', 'insurance.notes.' + l.id + '.explain', { required: true, textarea: true, max: 500 }),
+            fileInput('proof-' + l.id + '-file', 'Proof, like an exemption form or a signed waiver', 'proof-' + l.id, 'Optional. PDF or photo, up to 10 MB.'),
+            h('button', { class: 'btn link', type: 'button', id: 'note-' + l.id + '-remove', onclick: () => { delete notes[l.id]; delete ctxFiles['proof-' + l.id]; save(); render(); } }, 'Remove this note'));
+          return card;
+        }),
+        anyOpen ? h('div', { class: 'banner info', id: 'note-thanks' }, 'Thanks for letting us know. ' + co + ' will read your note and follow up if needed.') : null
+      ];
+    },
     agreements() {
       if (!CFG.agreements.length) return [h('h1', { id: 'step-title', tabindex: '-1' }, 'Agreements'), h('p', {}, CFG.company.name + ' has no agreements for you to read. Go on to the next step.')];
       return [
@@ -243,11 +282,12 @@
       const rows = [['Business', b.legalName], ['Business type', V.ENTITY[b.entityType]], ['Main contact', ((F.contacts || {}).primary || {}).name],
         ['Tax ID', F.tax && F.tax.foreign ? 'W-8BEN-E attached' : (F.tax.tinType || '').toUpperCase() + ' ending ' + (V.checkTin(F.tax.tinType, tin).last4 || '(retype it on the Tax step)')],
         ['Payment', (F.payment.method || '').toUpperCase() + (F.payment.last4 ? ', ' + F.payment.bankName + ' ending ' + F.payment.last4 : '')],
+        CFG.insurance ? ['Insurance', (ctxFiles.coi ? 'COI attached' : 'No COI') + (insuranceBlock().notes.length ? ', ' + insuranceBlock().notes.length + ' note' + (insuranceBlock().notes.length > 1 ? 's' : '') : '')] : null,
         ['Attachments', Object.values(ctxFiles).map(f => f.name).join(', ') || 'None'],
         ['Agreements', CFG.agreements.filter(a => F.agreements[a.id]).length + ' of ' + CFG.agreements.length + ' agreed']];
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Review and sign'),
-        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
+        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
         h('button', { class: 'btn link', type: 'button', onclick: () => go(1) }, 'Go back and change something'),
         field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120 }),
         field('sign-title', 'Your title', 'sign.title', { required: true, autocomplete: 'organization-title', max: 120 }),
@@ -328,6 +368,8 @@
       if (role === 'w9' && t.foreign) continue;
       if (role === 'w8' && !t.foreign) continue;
       if (role === 'signed' && !(F.sign || {}).paper) continue;
+      if (/^proof-/.test(role) && !((((F.insurance || {}).notes || {})[role.slice(6)]) || {}).open) continue;
+      if ((role === 'coi' || role === 'endorsements' || /^proof-/.test(role)) && !CFG.insurance) continue;
       docs.push({ role, name: 'documents/' + role + '.' + extOf(f.name, f.type), originalName: f.name, data: f.data, size: f.data.length, sha256: await Z.sha256Hex(f.data) });
     }
     const sub = {
@@ -337,6 +379,7 @@
       tax: { foreign: !!t.foreign, nameOnReturn: t.foreign ? '' : t.nameOnReturn, classification: t.foreign ? '' : t.classification,
         tinType: t.foreign ? '' : t.tinType, tinLast4: tinRes.last4, w9Revision: t.foreign ? '' : (t.w9Revision || '') },
       payment: { method: F.payment.method, bankName: F.payment.bankName || '', last4: F.payment.last4 || '' },
+      insurance: insuranceBlock(),
       agreements: CFG.agreements.filter(a => F.agreements[a.id]).map(a => ({ id: a.id, name: a.name, version: a.version, sha256: a.sha256, agreedAt: at })),
       signature: { name: F.sign.name, title: F.sign.title, paper: !!F.sign.paper, consent: !!F.sign.consent, intent: !!F.sign.intent, at },
       documents: docs.map(d => ({ role: d.role, file: d.name, originalName: d.originalName, size: d.size, sha256: d.sha256 }))
@@ -354,6 +397,15 @@
     return { bytes, fileName, checkCode: code };
   }
 
+  /* What was asked and the vendor's notes. The reviewer checks against its own requirements, not this. */
+  function insuranceBlock() {
+    if (!CFG.insurance) return null;
+    const lines = V.insuranceLines(CFG.insurance);
+    const notes = (F.insurance || {}).notes || {};
+    return { groupId: CFG.insurance.groupId || null, asked: lines.map(l => l.id),
+      notes: lines.filter(l => (notes[l.id] || {}).open).map(l => ({ line: l.id, label: l.label, reason: notes[l.id].reason, explain: String(notes[l.id].explain || '').trim() })) };
+  }
+
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function summaryHtml(sub) {
     const b = sub.business || {};
@@ -361,6 +413,7 @@
       ['Physical address', b.physicalAddress], ['Remit-to', b.remitSame ? 'Same as physical' : b.remitAddress], ['Tax ID', sub.tax.foreign ? 'Foreign: W-8BEN-E' : sub.tax.tinType.toUpperCase() + ' ending ' + sub.tax.tinLast4],
       ['Payment', sub.payment.method + (sub.payment.last4 ? ', ' + sub.payment.bankName + ' ending ' + sub.payment.last4 : '')],
       ['Agreements', sub.agreements.map(a => a.name + ' v' + a.version).join('; ')], ['Signed', sub.signature.name + ', ' + sub.signature.title + ', ' + sub.signature.at + (sub.signature.paper ? ' (on paper, attached)' : ' (typed signature)')]];
+    if (sub.insurance) for (const n of sub.insurance.notes || []) rows.push(['Insurance note: ' + n.label, (V.NOTE_REASON[n.reason] || 'Other') + '. ' + n.explain]);
     for (const [id, c] of Object.entries(sub.contacts || {})) rows.push(['Contact: ' + id, [c.name, c.phone, c.email].filter(Boolean).join(', ')]);
     return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'"><title>Vendor submission ' + esc(sub.vendorId) + '</title>' +
       '<style>body{font:14px/1.5 system-ui,sans-serif;color:#1c2733;max-width:760px;margin:24px auto;padding:0 16px}th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #d5dbe1}th{width:32%;color:#4f5b67}<\/style></head><body>' +
@@ -416,9 +469,10 @@
     const nav = document.getElementById('nav');
     nav.replaceChildren(
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
-      idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : null,
       idx === 0 && resume ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: () => { const to = resume.step; resume = null; go(to); } }, 'Continue where I left off')
         : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : 'Next') : h('span'));
+    document.getElementById('nav-extra').replaceChildren(
+      idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : '');
     showSaved();
     /* Focus moves to the heading only when the step changes, not when a choice redraws the step. */
     const title = document.getElementById('step-title');
