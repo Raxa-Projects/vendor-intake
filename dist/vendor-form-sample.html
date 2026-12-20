@@ -1543,10 +1543,10 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
     app.replaceChildren(...STEP[step]().flat(3).filter(Boolean));
     app.dataset.step = step;   /* help.js adds the step's ? button */
     const nav = document.getElementById('nav');
-    nav.replaceChildren(
+    nav.replaceChildren(...[
       idx > 0 ? h('button', { class: 'btn', type: 'button', id: 'back', onclick: () => go(idx - 1) }, 'Back') : h('span'),
       idx === 0 && resume ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: () => { const to = resume.step; resume = null; go(to); } }, 'Continue where I left off')
-        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : step === 'final' ? 'Looks right. Lock and download' : 'Next') : h('span'));
+        : idx < steps.length - 1 ? h('button', { class: 'btn pri', type: 'button', id: 'next', onclick: next }, idx === 0 ? 'Start' : step === 'final' ? 'Looks right. Lock and download' : 'Next') : h('span')].filter(Boolean));
     document.getElementById('nav-extra').replaceChildren(
       idx > 0 && idx < steps.length - 1 ? h('button', { class: 'btn link', type: 'button', id: 'save-copy', onclick: saveCopy }, 'Save a copy to finish later') : '');
     showSaved();
