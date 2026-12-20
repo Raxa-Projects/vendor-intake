@@ -63,6 +63,7 @@ try {
   await step('start screen offers folder and demo', async () => {
     await page.goto(url);
     await page.getByRole('button', { name: 'Try the demo' }).waitFor();
+    assert.equal(await page.textContent('#disclaimer'), 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.');
     assert.equal(await page.locator('#app').evaluate(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === 'null')), false);
   });
 
@@ -72,7 +73,7 @@ try {
     await page.locator('.banner.bad').filter({ hasText: 'Enter the company name' }).waitFor();
     await page.fill('#company', 'Sample Facilities Co');
     await page.fill('#state', 'ca');
-    await page.fill('#me-name', 'Pat Example');
+    await page.fill('#me-name', 'John Doe');
     await page.fill('#me-title', 'Risk Manager');
     assert.equal(await page.isChecked('#fmcsa'), false, 'FMCSA lookups off by default');
     assert.equal(await page.isChecked('#track-all'), false, 'Track all policies off by default');
@@ -118,7 +119,7 @@ try {
     assert.equal(await page.isDisabled('#accept'), true);
   });
 
-  await step("edit Tier 2: Daniel's umbrella ask, $5M target and $1M minimum, saves as Edited", async () => {
+  await step("edit Tier 2: umbrella ask, $5M target and $1M minimum, saves as Edited", async () => {
     await page.fill('#m-cgl-each-occurrence', '1M'); await page.press('#m-cgl-each-occurrence', 'Tab');
     await page.selectOption('#req-umbrella', 'always');
     await page.fill('#t-umbrella-each-occurrence', '5M'); await page.press('#t-umbrella-each-occurrence', 'Tab');
@@ -136,7 +137,7 @@ try {
       return { lim: g.lines.find(l => l.id === 'umbrella').limits[0], who: g.decidedBy.name, prev: v.previousVersion };
     });
     assert.equal(umb.lim.target, 5000000); assert.equal(umb.lim.minimum, 1000000);
-    assert.equal(umb.who, 'Pat Example'); assert.equal(umb.prev, 1);
+    assert.equal(umb.who, 'John Doe'); assert.equal(umb.prev, 1);
   });
 
   await step('not required needs a reason, then Tier 3 unlocks service provider invites', async () => {
@@ -204,6 +205,8 @@ try {
     assert.equal(await page.locator('#inv-type option[value=motor-carrier]').isDisabled(), true, 'locked types can not be invited');
     await page.click('#create-form');
     await page.locator('.banner.bad', { hasText: 'Enter the vendor name' }).waitFor();
+    assert.deepEqual(await page.locator('#inv-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-1', 'service-provider-tier-2'], 'only decided groups that ask for insurance');
+    await page.selectOption('#inv-group', 'service-provider-tier-2');
     await page.fill('#inv-name', 'Sample HVAC Co');
     await page.fill('#inv-email', 'office@samplehvac.example');
     await page.click('#create-form');
@@ -214,6 +217,8 @@ try {
     formHtml = form.bytes.toString('utf8');
     assert.ok(formHtml.includes('Sample HVAC Co') && formHtml.includes('Site safety rules'));
     assert.equal(formHtml.includes(passphrase), false, 'the passphrase is never in the form');
+    assert.ok(formHtml.includes('Sample Facilities Co, its officers and employees are additional insureds on general liability (ongoing and completed work) and auto liability'), 'sample certificate wording built from Tier 2');
+    assert.ok(formHtml.includes('$5M each occ.'), 'the edited umbrella target is on the sample');
     const t = await page.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       const n = []; for await (const [k] of (await root.getDirectoryHandle('1 New')).entries()) n.push(k);
@@ -221,6 +226,12 @@ try {
       return { n, i };
     });
     assert.deepEqual(t.n, ['V-0001 Sample HVAC Co']);
+    const group = await page.evaluate(async () => {
+      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const log = await (await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co')).getDirectoryHandle('log');
+      for await (const [, fh] of log.entries()) { const e = JSON.parse(await (await fh.getFile()).text()); if (e.type === 'invited') return e.requirementsGroup; }
+    });
+    assert.equal(group, 'service-provider-tier-2', 'the invite records which requirements the sample came from');
     assert.deepEqual(t.i, ['V-0001 Sample HVAC Co vendor form.html']);
   });
 
@@ -231,6 +242,8 @@ try {
     await f.addInitScript(STRAY);
     await f.goto(url + 'form.html');
     await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+    await f.locator('p', { hasText: 'Take your time; you can stop and pick up where you left off.' }).waitFor();
+    assert.ok(!/minutes/i.test(await f.locator('#step').innerText()), 'welcome gives no time estimate');
     await f.locator('.banner.info p', { hasText: 'Call Sample Facilities Co at (555) 010-0142' }).waitFor();
     await f.click('#next');
     await f.click('#next');
@@ -242,7 +255,7 @@ try {
     await f.check('#remitSame');
     await f.click('#next');
     for (const r of ['primary', 'ar', 'safety', 'emergency', 'banking']) {
-      await f.fill(`#c-${r}-name`, 'Sam Example');
+      await f.fill(`#c-${r}-name`, 'Joe Sample');
       await f.fill(`#c-${r}-phone`, '(555) 010-0110');
     }
     await f.fill('#c-primary-email', 'sam@samplehvac.example');
@@ -259,15 +272,42 @@ try {
     await f.fill('#bankName', 'Sample Bank');
     await f.fill('#last4', '4417');
     await f.click('#next');
+    /* Insurance: COI needed; a coverage that differs gets a note the reviewer reads. */
+    await f.locator('#step-title', { hasText: 'Insurance' }).waitFor();
+    await f.locator('.lbl', { hasText: 'Step 6 of 10: Insurance' }).waitFor();
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'certificate of insurance' }).waitFor();
+    await f.setInputFiles('#coi-file', { name: 'coi 2026.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#coi-file-status', { hasText: 'Attached' }).waitFor();
+    const line = await f.locator('.cover').last().getAttribute('data-line');
+    await f.click('#note-' + line + '-open');
+    await f.locator('legend', { hasText: 'Different from what we asked for? Add a note.' }).waitFor();
+    await f.locator('#note-thanks', { hasText: 'Thanks for letting us know.' }).waitFor();
+    await f.click('#next');
+    await f.locator('[role=alert]', { hasText: 'Fix these 2 before you go on' }).waitFor();
+    await f.check('#note-' + line + '-not-required');
+    await f.fill('#note-' + line + '-explain', 'Sole owner, no employees.');
+    await f.click('#next');
     await f.click('#next');
     await f.locator('[role=alert]', { hasText: 'Site safety rules' }).waitFor();
     await f.check('#ag-site-safety-rules');
     await f.click('#next');
     await f.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
-    await f.fill('#sign-name', 'Sam Example');
+    await f.locator('dd', { hasText: 'COI attached, 1 note' }).waitFor();
+    await f.fill('#sign-name', 'Joe Sample');
     await f.fill('#sign-title', 'Owner');
     await f.check('#consent');
     await f.check('#intent');
+    await f.click('#next');
+    /* Final copy: everything the company gets, with Edit links and the file size. */
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
+    await f.locator('[data-part=insurance]', { hasText: 'Note on' }).waitFor();
+    await f.locator('#size-note', { hasText: 'Small enough to email' }).waitFor();
+    assert.equal((await f.textContent('#next')).trim(), 'Looks right. Lock and download');
+    await f.click('[data-part=business] .edit');
+    await f.locator('#step-title', { hasText: 'Your business' }).waitFor();
+    for (let i = 0; i < 7; i++) await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
     await f.click('#next');
     await f.fill('#passphrase', 'WRONG');
     await f.click('#build');
@@ -304,6 +344,78 @@ try {
     await ctx.close();
   });
 
+  await step('vendor help on a phone: plain terms, the sample certificate and a download for the agent', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    const f = await ctx.newPage(); watch(f, 'vendor help');
+    await f.goto(url + 'form.html');
+    await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+    const box = await f.locator('#help-btn').boundingBox();
+    assert.ok(box.height >= 24 && box.width >= 24, 'help button is a 24px target');
+    await f.click('#help-btn');
+    await f.locator('dialog#help[open]').waitFor();
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'help-title', 'focus moves to the help heading');
+    await f.locator('#help h2', { hasText: 'Additional insured' }).waitFor();
+    await f.getByText('Adds Sample Facilities Co to your policy').waitFor();
+    await f.click('#help-sample');
+    await f.locator('#help-title', { hasText: 'Sample certificate' }).waitFor();
+    const coi = await f.locator('#help .coi').innerText();
+    assert.match(coi, /PROOF OF INSURANCE/);
+    assert.match(coi, /Sample Facilities Co, its officers and employees are additional insureds/);
+    assert.match(coi, /\$5M each occ\./);
+    assert.match(coi, /not an ACORD form/);
+    await f.getByText('Attach these with the certificate').waitFor();
+    await f.getByText('Usually sent back').waitFor();
+    const over = await f.evaluate(() => { const d = document.querySelector('#help'); return d.scrollWidth > d.clientWidth + 1; });
+    assert.equal(over, false, 'sample fits a phone without sideways scrolling');
+    const dl = await downloaded(f, () => f.click('#help-download'));
+    assert.equal(dl.name, 'Sample certificate for Sample Facilities Co.html');
+    const text = dl.bytes.toString('utf8');
+    assert.ok(text.includes('additional insureds') && text.includes('SAMPLE') && !/<script/i.test(text));
+    await f.keyboard.press('Escape');
+    await f.locator('dialog#help[open]').waitFor({ state: 'detached' });
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'help-btn', 'focus goes back to the help button');
+    await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
+
+    /* The ? under each step's heading opens only that step's notes. */
+    const q = await f.locator('#step-help').boundingBox();
+    assert.ok(q.height >= 44, 'step help is a big tap target');
+    await f.click('#step-help');
+    await f.locator('#help-title', { hasText: 'Help: Welcome' }).waitFor();
+    await f.locator('#help h2', { hasText: 'Passphrase' }).waitFor();
+    await f.click('#help-close');
+    await f.locator('dialog#help[open]').waitFor({ state: 'detached' });
+    assert.equal(await f.evaluate(() => document.activeElement.id), 'step-help', 'focus goes back to the step help button');
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Your business' }).waitFor();
+    await f.click('#step-help');
+    await f.locator('#help-title', { hasText: 'Help: Your business' }).waitFor();
+    await f.locator('#help h2', { hasText: 'Legal name' }).waitFor();
+    await f.click('#help-all');
+    await f.locator('#help-title', { hasText: 'What this means' }).waitFor();
+    await f.keyboard.press('Escape');
+    await ctx.close();
+  });
+
+  await step('reviewer help: topics, search and a sample certificate preview from the accepted requirements', async () => {
+    await page.click('nav button[data-view=help]');
+    await page.locator('#help-topic', { hasText: 'Getting started' }).waitFor();
+    await page.fill('#help-search', 'subrogation');
+    await page.locator('#help-topic', { hasText: 'Insurance terms' }).waitFor();
+    assert.deepEqual(await page.locator('#terms-table tbody th').allTextContents(), ['Waiver of subrogation']);
+    await page.fill('#help-search', 'zzzz');
+    await page.locator('#help-none').waitFor();
+    await page.fill('#help-search', '');
+    await page.getByRole('button', { name: 'Sample certificate', exact: true }).click();
+    assert.deepEqual(await page.locator('#sample-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-1', 'service-provider-tier-2']);
+    await page.selectOption('#sample-group', 'service-provider-tier-2');
+    await page.locator('#sample-preview', { hasText: '$5M each occ.' }).waitFor();
+    await page.locator('#sample-preview', { hasText: 'Sample Facilities Co, its officers' }).waitFor();
+    const dl = await downloaded(page, () => page.click('#sample-download'));
+    assert.equal(dl.name, 'Sample certificate service-provider-tier-2.html');
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(over, false, 'help fits a laptop screen');
+  });
+
   await step('save your spot: progress stays on the device, reopens on Welcome back, and Start over erases it', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const f = await ctx.newPage(); watch(f, 'save your spot');
@@ -314,7 +426,7 @@ try {
     await f.locator('#saved-note', { hasText: 'Saved on this device' }).waitFor();
     await f.reload();
     await f.locator('h1', { hasText: 'Welcome back, Sample HVAC Co' }).waitFor();
-    await f.locator('#resume', { hasText: 'step 2 of 8, Your business' }).waitFor();
+    await f.locator('#resume', { hasText: 'step 2 of 10, Your business' }).waitFor();
     assert.equal((await f.textContent('#next')).trim(), 'Continue where I left off');
     await f.click('#next');
     assert.equal(await f.inputValue('#legalName'), 'Sample Plumbing LLC');
@@ -333,11 +445,20 @@ try {
     await page.click('#unlock');
     await page.locator('.banner.ok', { hasText: 'file check codes match' }).waitFor();
     assert.equal((await page.textContent('#imp-code')).trim(), vendorCode, 'reviewer sees the same check code as the vendor');
+    await page.locator('#own-checks li[data-check=form]', { hasText: 'This is the form you sent, unchanged.' }).waitFor();
+    await page.locator('#own-checks li[data-check="agreement:site-safety-rules"]', { hasText: 'matches your version 1' }).waitFor();
+    await page.locator('#own-checks li[data-check=insurance]', { hasText: 'never to anything in their file' }).waitFor();
+    assert.equal(await page.locator('#tamper-flag').count(), 0);
     await page.click('#save-import');
     await page.locator('h1', { hasText: 'V-0001 Sample HVAC Co' }).waitFor();
     await page.locator('.chip', { hasText: 'Submitted' }).first().waitFor();
     await page.locator('dd', { hasText: 'EIN ending 6789' }).waitFor();
     assert.equal(await page.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
+    /* What's missing names each gap from fixed rules; this vendor used one phone number for every contact. */
+    await page.locator('#gaps h3', { hasText: "What's missing (2)" }).waitFor();
+    assert.equal(await page.textContent('#gaps li[data-gap=emergency-phone]'), '24-hour emergency number is the same as the main number.');
+    assert.match(await page.textContent('#gaps li[data-gap=insurance-note]'), /different from what you asked for\. Vendor says not required for their business: "Sole owner, no employees\."\. Your call\./);
+    await page.locator('#gaps', { hasText: 'the final call is yours' }).waitFor();
     const files = await page.evaluate(async () => {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       const v = await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co');
@@ -361,6 +482,28 @@ try {
     await page.fill('#imp-pass', 'AAAA-BBBB-CCCC');
     await page.click('#unlock');
     await page.locator('.banner.bad', { hasText: 'does not open this file' }).waitFor();
+  });
+
+  await step('a vendor who edits the agreement text gets flagged on import, checked against your own copy', async () => {
+    /* A smart vendor unlocks their own file, edits it to claim different agreement text, fixes every check code and locks it again. */
+    const SEAL = require('../src/js/seal.js'), Z = require('../src/js/zip.js');
+    const opened = await SEAL.open(new Uint8Array(submission.bytes), passphrase);
+    const files = Z.unzip(opened.data).filter(e => e.name !== 'manifest.json');
+    const sub = JSON.parse(Z.text(files.find(e => e.name === 'submission.json').data));
+    sub.agreements[0].shownSha256 = 'f'.repeat(64);
+    files.find(e => e.name === 'submission.json').data = Z.bytes(JSON.stringify(sub, null, 2));
+    const manifest = { schemaVersion: '1.0', kind: 'vendor-intake/manifest', vendorId: sub.vendorId, createdAt: sub.createdAt, files: [] };
+    for (const f of files) manifest.files.push({ name: f.name, size: f.data.length, sha256: await Z.sha256Hex(f.data) });
+    const resealed = await SEAL.seal(Z.zip(files.concat({ name: 'manifest.json', data: JSON.stringify(manifest, null, 2) })), passphrase,
+      { vendorId: sub.vendorId, formId: sub.formId, createdAt: sub.createdAt }, { iterations: 100000 });
+    await page.click('nav button[data-view=import]');
+    await page.setInputFiles('#imp-file', { name: submission.name, mimeType: 'application/octet-stream', buffer: Buffer.from(resealed) });
+    await page.locator('.banner.info', { hasText: 'Passphrase filled in' }).waitFor();
+    await page.click('#unlock');
+    await page.locator('.banner.ok', { hasText: 'file check codes match' }).waitFor();
+    await page.locator('#own-checks li.bad[data-check="agreement:site-safety-rules"]', { hasText: "doesn't match your version 1" }).waitFor();
+    await page.locator('#tamper-flag', { hasText: "doesn't match your records" }).waitFor();
+    await page.locator('#own-checks li[data-check=form]', { hasText: 'unchanged' }).waitFor();
   });
 
   await step('start review moves the vendor folder to 2 In Progress', async () => {
@@ -399,7 +542,7 @@ try {
     await p.addInitScript(STRAY);
     await p.goto(url + '?demo');
     await p.fill('#company', 'Sample Manufacturing Co');
-    await p.fill('#me-name', 'Dana Ortiz');
+    await p.fill('#me-name', 'Jane Doe');
     await p.fill('#me-title', 'Office Manager');
     await p.click('#create');
     await p.click('nav button[data-view=home]');
@@ -430,7 +573,7 @@ try {
     await p.locator('.banner.bad', { hasText: 'second person' }).waitFor();
 
     await p.click('nav button[data-view=settings]');
-    await p.fill('#s-me-name', 'Sam Reyes');
+    await p.fill('#s-me-name', 'Bob Smith');
     await p.fill('#s-me-title', 'Controller');
     await p.selectOption('#s-me-role', 'approver');
     await p.click('#save-settings');
@@ -438,7 +581,7 @@ try {
     await p.locator('[data-vendor=V-0001] button').first().click();
     await p.click('#approve-bank');
     await p.locator('.banner.ok', { hasText: 'Bank change approved' }).waitFor();
-    await p.locator('#bank-card .banner.ok', { hasText: 'Approved by Sam Reyes' }).waitFor();
+    await p.locator('#bank-card .banner.ok', { hasText: 'Approved by Bob Smith' }).waitFor();
 
     /* Someone else is reviewing V-0003: read-only, approver can take over. */
     await p.evaluate(async () => {
@@ -458,7 +601,7 @@ try {
       const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
       return JSON.parse(await (await (await (await root.getDirectoryHandle('_locks')).getFileHandle('V-0003.json')).getFile()).text()).name;
     });
-    assert.equal(lockName, 'Sam Reyes', 'approver took over the lock');
+    assert.equal(lockName, 'Bob Smith', 'approver took over the lock');
 
     /* A folder dragged by hand into 4 Complete gets a fix-it note. */
     await p.click('text=Back to vendors');
@@ -468,7 +611,7 @@ try {
       const v = await (await root.getDirectoryHandle('4 Complete')).getDirectoryHandle('V-0005 Hand Moved Co', { create: true });
       const log = await v.getDirectoryHandle('log', { create: true });
       const w = await (await log.getFileHandle('2026-12-01T00-00-00Z invited.json', { create: true })).createWritable();
-      await w.write(JSON.stringify({ type: 'invited', at: '2026-12-01T00:00:00.000Z', vendorId: 'V-0005', vendorName: 'Hand Moved Co', vendorType: 'service-provider', by: { name: 'Dana Ortiz', title: 'Office Manager' } }));
+      await w.write(JSON.stringify({ type: 'invited', at: '2026-12-01T00:00:00.000Z', vendorId: 'V-0005', vendorName: 'Hand Moved Co', vendorType: 'service-provider', by: { name: 'Jane Doe', title: 'Office Manager' } }));
       await w.close();
     });
     await p.click('nav button[data-view=home]');
@@ -480,6 +623,39 @@ try {
 
     const reg = await downloaded(p, () => p.click('#register'));
     assert.equal(reg.bytes.subarray(0, 2).toString(), 'PK');
+    await ctx.close();
+  });
+
+  await step('reviewer on a phone: what needs you first, quick review, the rest behind Menu', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const p = await ctx.newPage(); watch(p, 'reviewer phone');
+    await p.goto(url + '?demo');
+    await p.fill('#company', 'Sample Manufacturing Co');
+    await p.fill('#me-name', 'Jane Doe');
+    await p.fill('#me-title', 'Office Manager');
+    await p.click('#create');
+    await p.click('#menu-btn');
+    assert.equal(await p.getAttribute('#menu-btn', 'aria-expanded'), 'true');
+    await p.click('nav button[data-view=home]');
+    assert.equal(await p.isVisible('nav button[data-view=invite]'), false, 'menu closes after picking a screen');
+    await p.click('#seed');
+    await p.locator('#needs-h', { hasText: /vendors? needs? you$/ }).waitFor();
+    const head = (await p.locator('#needs-h').textContent()).trim();
+    const n = Number(head.split(' ')[0]);
+    assert.ok(n >= 2 && /vendors need you/.test(head), head);
+    assert.equal(await p.locator('[data-need]').count(), n);
+    assert.equal(await p.isVisible('#vendors-card'), false, 'the wide table is hidden on a phone');
+    await p.locator('#needs', { hasText: 'Invite, Import and Settings are under Menu' }).waitFor();
+    await p.click('#needs-all');
+    await p.locator('#needs-all[aria-pressed=true]').waitFor();
+    assert.ok(await p.locator('[data-need]').count() > n);
+    await p.locator('[data-need=V-0001]').click();
+    await p.locator('#gaps h3', { hasText: "What's missing" }).waitFor();
+    await p.locator('#gaps li[data-gap=bank-callback]').waitFor();
+    assert.equal(await p.locator('.card.more').first().isVisible(), false, 'history waits behind Open the full file');
+    await p.click('#open-full');
+    await p.locator('.card.more').first().waitFor();
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll');
     await ctx.close();
   });
 
