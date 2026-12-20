@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const V = require('../../src/js/vendor.js');
 
-const who = { name: 'Dana Ortiz', title: 'Office Manager' };
+const who = { name: 'Jane Doe', title: 'Office Manager' };
 const invited = { type: 'invited', at: '2026-12-01T10:00:00.000Z', vendorId: 'V-0007', vendorName: 'Sample Landscaping', vendorType: 'service-provider', by: who, formId: 'V-0007-aa', passphrase: 'ABCD-EFGH-JKLM' };
 
 test('every status maps to one of the four folders', () => {
@@ -193,9 +193,9 @@ test('bank change: callback on a number from file, then a second person approves
   assert.deepEqual(V.checkCallback({ by: who, number: '(555) 010-0111', numberSource: 'on-file', outcome: 'Owner confirmed' }), []);
   assert.ok(V.checkCallback({ by: who, number: '(555) 010-0111', numberSource: 'unknown', outcome: 'ok' })[0].includes('on file'));
   const bank = { flagged: true, approved: null, callbacks: [{ by: who, number: '5550100111' }] };
-  assert.equal(V.canApproveBankChange(bank, { name: ' dana ortiz ' }).ok, false, 'the caller can not approve');
-  assert.equal(V.canApproveBankChange(bank, { name: 'Sam Reyes' }).ok, true);
-  assert.equal(V.canApproveBankChange({ flagged: true, approved: null, callbacks: [] }, { name: 'Sam Reyes' }).reason, 'Log the callback first.');
+  assert.equal(V.canApproveBankChange(bank, { name: ' jane doe ' }).ok, false, 'the caller can not approve');
+  assert.equal(V.canApproveBankChange(bank, { name: 'Bob Smith' }).ok, true);
+  assert.equal(V.canApproveBankChange({ flagged: true, approved: null, callbacks: [] }, { name: 'Bob Smith' }).reason, 'Log the callback first.');
   assert.equal(V.canApproveBankChange({ flagged: false }, { name: 'Sam' }).ok, false);
 });
 
@@ -207,18 +207,18 @@ test('agreements changed since the vendor agreed are flagged (fix 6)', () => {
 });
 
 test('locks end after 30 idle minutes; your own lock is yours', () => {
-  const lock = { name: 'Dana Ortiz', device: 'd1', at: '2026-12-15T10:00:00Z' };
-  assert.equal(V.lockState(lock, { name: 'Sam Reyes', device: 'd2' }, '2026-12-15T10:29:00Z').held, true);
-  assert.equal(V.lockState(lock, { name: 'Sam Reyes', device: 'd2' }, '2026-12-15T10:30:00Z').held, false);
-  assert.equal(V.lockState(lock, { name: 'dana ortiz', device: 'd1' }, '2026-12-15T10:05:00Z').mine, true);
-  assert.equal(V.lockState(lock, { name: 'Dana Ortiz', device: 'd9' }, '2026-12-15T10:05:00Z').held, true, 'same name on another computer still waits');
+  const lock = { name: 'Jane Doe', device: 'd1', at: '2026-12-15T10:00:00Z' };
+  assert.equal(V.lockState(lock, { name: 'Bob Smith', device: 'd2' }, '2026-12-15T10:29:00Z').held, true);
+  assert.equal(V.lockState(lock, { name: 'Bob Smith', device: 'd2' }, '2026-12-15T10:30:00Z').held, false);
+  assert.equal(V.lockState(lock, { name: 'jane doe', device: 'd1' }, '2026-12-15T10:05:00Z').mine, true);
+  assert.equal(V.lockState(lock, { name: 'Jane Doe', device: 'd9' }, '2026-12-15T10:05:00Z').held, true, 'same name on another computer still waits');
   assert.equal(V.lockState(null, { name: 'x' }).held, false);
 });
 
 test('sync conflict copies are recognized', () => {
   for (const n of ['vendor (conflicted copy 2026-12-10).json', 'vendor-DESKTOP-1AB2C3D.json', 'V-0009 Sample (1)', 'review (Case Conflict).json'])
     assert.equal(V.isConflictCopy(n), true, n);
-  for (const n of ['V-0009 Sample HVAC Co', '2026-12-15T10-00-00Z invited Dana Ortiz.json', 'V-0010 Plumbing (CA)'])
+  for (const n of ['V-0009 Sample HVAC Co', '2026-12-15T10-00-00Z invited Jane Doe.json', 'V-0010 Plumbing (CA)'])
     assert.equal(V.isConflictCopy(n), false, n);
 });
 

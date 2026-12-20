@@ -20,13 +20,13 @@ test('accepted group without decidedBy is rejected', () => {
   const doc = structuredClone(sample);
   doc.groups[0].status = 'accepted';
   assert.equal(reqSchema(doc), false);
-  doc.groups[0].decidedBy = { name: 'Pat Example', title: 'Risk Manager', at: '2026-12-11T10:00:00Z' };
+  doc.groups[0].decidedBy = { name: 'John Doe', title: 'Risk Manager', at: '2026-12-11T10:00:00Z' };
   assert.ok(reqSchema(doc), errs(reqSchema));
 });
 
 test('not-required group needs a reason', () => {
   const doc = structuredClone(sample);
-  Object.assign(doc.groups[4], { status: 'not-required', decidedBy: { name: 'Pat Example', title: 'Risk Manager' } });
+  Object.assign(doc.groups[4], { status: 'not-required', decidedBy: { name: 'John Doe', title: 'Risk Manager' } });
   assert.equal(reqSchema(doc), false);
   doc.groups[4].notRequiredReason = 'We do not use brokers.';
   assert.ok(reqSchema(doc), errs(reqSchema));
@@ -55,7 +55,7 @@ test('settings schema accepts the defaults the setup screen writes', () => {
     schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: '2026-12-11T10:00:00Z',
     company: { name: 'Sample Facilities Co', state: 'CA' }, vendorTypes: ['service-provider'],
     fmcsaLookups: false, trackAllPolicies: false, approvals: { exceptionApprovers: 1, tier3SecondSignoff: false },
-    reviewers: [{ name: 'Pat Example', title: 'Risk Manager' }]
+    reviewers: [{ name: 'John Doe', title: 'Risk Manager' }]
   };
   assert.ok(settingsSchema(s), errs(settingsSchema));
   assert.equal(settingsSchema({ ...s, vendorTypes: [] }), false);
@@ -77,7 +77,7 @@ test('sample submission matches its schema; a full tax id or account number is r
 });
 
 test('vendor events: invites carry a form and passphrase; callbacks use a number on file', () => {
-  const by = { name: 'Dana Ortiz', title: 'Office Manager' };
+  const by = { name: 'Jane Doe', title: 'Office Manager' };
   const inv = { schemaVersion: '1.0', kind: 'vendor-intake/event', type: 'invited', at: '2026-12-15T10:00:00Z', vendorId: 'V-0001',
     vendorName: 'Sample HVAC Co', vendorType: 'service-provider', formId: 'V-0001-a1', passphrase: 'ABCD-EFGH-JKLM', by };
   assert.ok(eventSchema(inv), errs(eventSchema));
@@ -92,6 +92,6 @@ test('settings accept the vendor contact and reviewer roles', () => {
   const s = { schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: '2026-12-15T10:00:00Z',
     company: { name: 'Sample Manufacturing Co', contactEmail: 'ap@samplemfg.example', contactPhone: '(555) 010-0142' },
     vendorTypes: ['service-provider'], fmcsaLookups: false, trackAllPolicies: false, approvals: { exceptionApprovers: 1, tier3SecondSignoff: false },
-    reviewers: [{ name: 'Dana Ortiz', title: 'Office Manager', role: 'reviewer' }] };
+    reviewers: [{ name: 'Jane Doe', title: 'Office Manager', role: 'reviewer' }] };
   assert.ok(settingsSchema(s), errs(settingsSchema));
 });

@@ -57,6 +57,36 @@
         "string",
         "null"
       ]
+    },
+    "configSha256": {
+      "description": "invited, form-reissued: SHA-256 of the settings written into the vendor form. Import compares it with what the form reports, to catch a form edited after it was sent.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "formChecks": {
+      "description": "submission-imported: what Import checked against the company's own records (the form it sent and its own agreement text).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "ok",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 400
+          }
+        }
+      }
     }
   },
   "allOf": [
