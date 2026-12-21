@@ -1,7 +1,8 @@
 /* Vendor Intake store: reads and writes the records folder.
    Works with any File System Access directory handle: a folder the user picked
-   (showDirectoryPicker) or the browser's private storage in demo mode
-   (navigator.storage.getDirectory). JSON files are the source of truth. */
+   (showDirectoryPicker), the browser's private storage in demo mode
+   (navigator.storage.getDirectory), or the in-memory folder in memfolder.js when
+   the browser gives the page no private storage. JSON files are the source of truth. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.VIStore = factory();

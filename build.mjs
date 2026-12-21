@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = join(here, 'src');
-const read = (p) => readFileSync(join(src, p), 'utf8');
+/* Line endings are made the same on the way in. The built files are committed and CI fails when they
+   differ from a fresh build, so the output must not depend on how git checked the sources out. */
+const read = (p) => readFileSync(join(src, p), 'utf8').replace(/\r\n/g, '\n');
 const pkg = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
 const jsonForScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 

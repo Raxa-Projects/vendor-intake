@@ -1,11 +1,16 @@
-// Browser test of the built file in demo mode (browser private storage, no folder picker).
-// Run: node build.mjs && node tests/e2e.mjs
+// Browser test of the built file in demo mode (no folder picker).
+// Run: node build.mjs && node tests/e2e.mjs               the app served from 127.0.0.1, demo records in browser private storage
+//      node build.mjs && node tests/e2e.mjs --from-disk   the app opened from the file on disk, the way the README tells people to.
+//                                                         The browser gives such a page no private storage, so the demo runs in memory.
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
+
+const unknown = process.argv.slice(2).filter(a => a !== '--from-disk');
+if (unknown.length) { console.error('Unknown argument: ' + unknown.join(' ') + '. Run with no argument, or with --from-disk.'); process.exit(2); }
 
 const html = readFileSync(new URL('../dist/vendor-intake.html', import.meta.url));
 let formHtml = '';   // the vendor form the reviewer app made, served at /form.html
@@ -15,10 +20,22 @@ const server = createServer((req, res) => {
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
+const FROM_DISK = process.argv.includes('--from-disk');
+const diskUrl = new URL('../dist/vendor-intake.html', import.meta.url).href;
+const appUrl = FROM_DISK ? diskUrl : url;   // where the reviewer app is opened from; the vendor form is always served
 
-let browser;
-try { browser = await chromium.launch(); }
-catch { browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); }
+const launch = async (o = {}) => { try { return await chromium.launch(o); } catch { return chromium.launch({ ...o, executablePath: '/opt/pw-browsers/chromium' }); } };
+const browser = await launch();
+/* Lets a check look inside the demo's records wherever they are kept: private storage, or the in-memory folder. */
+const LOOK_IN = () => {
+  let real;
+  Object.defineProperty(window, 'VIMemFolder', { configurable: true, get() { return real; }, set(v) { real = { create: n => (window.__mem = v.create(n)) }; } });
+  window.__demoRoot = async () => window.__mem || (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+};
+{ const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (o) => { const c = await newContext(o); await c.addInitScript(LOOK_IN); return c; };
+  browser.newPage = async (o) => (await browser.newContext(o)).newPage(); }
+const expected = (u) => u.startsWith(url) || u.startsWith('blob:') || (FROM_DISK && u.startsWith('file:'));
 
 const errors = [];
 let passed = 0;
@@ -49,7 +66,7 @@ function watch(page, label) {
   lastPage = page;
   page.on('pageerror', e => errors.push(label + ': ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(label + ': ' + m.text()); });
-  page.on('request', r => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push(label + ': unexpected network request: ' + r.url()); });
+  page.on('request', r => { if (!expected(r.url())) errors.push(label + ': unexpected network request: ' + r.url()); });
 }
 const fakePdf = Buffer.from('%PDF-1.4\n% made-up W-9 for tests\n%%EOF\n');
 
@@ -58,11 +75,12 @@ try {
   await page.addInitScript(STRAY);
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  page.on('request', r => { if (!r.url().startsWith(url) && !r.url().startsWith('blob:')) errors.push('Unexpected network request: ' + r.url()); });
+  page.on('request', r => { if (!expected(r.url())) errors.push('Unexpected network request: ' + r.url()); });
 
   await step('start screen offers folder and demo', async () => {
-    await page.goto(url);
+    await page.goto(appUrl);
     await page.getByRole('button', { name: 'Try the demo' }).waitFor();
+    await page.locator('#demo-note', { hasText: FROM_DISK ? 'in this tab only' : 'in this browser only' }).waitFor();
     assert.equal(await page.textContent('#disclaimer'), 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.');
     assert.equal(await page.locator('#app').evaluate(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === 'null')), false);
   });
@@ -80,7 +98,7 @@ try {
     await page.getByRole('button', { name: 'Create records folder' }).click();
     await page.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
     const tree = await page.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       const names = []; for await (const [n] of root.entries()) names.push(n);
       const s = JSON.parse(await (await (await root.getFileHandle('settings.json')).getFile()).text());
       return { names: names.sort(), state: s.company.state };
@@ -130,7 +148,7 @@ try {
     await page.locator('.banner.ok', { hasText: 'Saved as version 2' }).waitFor();
     await page.locator('[data-group=service-provider-tier-2] .chip', { hasText: 'Edited' }).waitFor();
     const umb = await page.evaluate(async () => {
-      const d = await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)'))
+      const d = await (await (await window.__demoRoot())
         .getDirectoryHandle('rules')).getDirectoryHandle('insurance-requirements');
       const v = JSON.parse(await (await (await d.getFileHandle('v0002.json')).getFile()).text());
       const g = v.groups.find(x => x.id === 'service-provider-tier-2');
@@ -160,9 +178,10 @@ try {
     assert.equal(await page.isDisabled('#accept'), false);
   });
 
-  await step('reload reopens the same records and keeps decisions', async () => {
-    page.once('dialog', d => d.accept());
-    await page.goto(url + '?demo');
+  await step(FROM_DISK ? 'decisions are kept while the tab stays open' : 'reload reopens the same records and keeps decisions', async () => {
+    /* The in-memory demo does not survive a reload, and says so; the last steps check that. */
+    page.once('dialog', d => d.accept());   // an edit to the requirements is still open: leave it
+    if (FROM_DISK) await page.click('nav button[data-view=home]'); else await page.goto(url + '?demo');
     await page.locator('h1', { hasText: 'Sample Facilities Co' }).waitFor();
     await page.locator('[data-gate=service-provider] .banner.ok').waitFor();
   });
@@ -172,6 +191,11 @@ try {
     await page.check('#s-second');
     await page.click('#save-settings');
     await page.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+  });
+
+  await step(FROM_DISK ? 'leaving would wipe the in-memory demo, so the page asks first' : 'leaving a demo the browser keeps asks nothing', async () => {
+    const asks = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    assert.equal(asks, FROM_DISK);
   });
 
   await step('page fits a laptop screen without sideways scrolling', async () => {
@@ -228,14 +252,14 @@ try {
     assert.ok(formHtml.includes('Sample Facilities Co, its officers and employees are additional insureds on general liability (ongoing and completed work) and auto liability'), 'sample certificate wording built from Tier 2');
     assert.ok(formHtml.includes('$5M each occ.'), 'the edited umbrella target is on the sample');
     const t = await page.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       const n = []; for await (const [k] of (await root.getDirectoryHandle('1 New')).entries()) n.push(k);
       const i = []; for await (const [k] of (await root.getDirectoryHandle('invites')).entries()) i.push(k);
       return { n, i };
     });
     assert.deepEqual(t.n, ['V-0001 Sample HVAC Co']);
     const group = await page.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       const log = await (await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co')).getDirectoryHandle('log');
       for await (const [, fh] of log.entries()) { const e = JSON.parse(await (await fh.getFile()).text()); if (e.type === 'invited') return e.requirementsGroup; }
     });
@@ -605,7 +629,7 @@ try {
     assert.match(await page.textContent('#gaps li[data-gap=insurance-note]'), /different from what you asked for\. Vendor says not required for their business: "Sole owner, no employees\."\. Your call\./);
     await page.locator('#gaps', { hasText: 'the final call is yours' }).waitFor();
     const files = await page.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       const v = await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co');
       const list = async (d) => { const n = []; for await (const [k] of d.entries()) n.push(k); return n.sort(); };
       const docs = await list(await v.getDirectoryHandle('documents'));
@@ -618,7 +642,7 @@ try {
     assert.ok(files.subs.some(n => /submission\.visub$/.test(n)));
     assert.equal(files.vj.includes('3456789'), false, 'vendor.json keeps the last 4 only');
     const out = await page.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       const v = await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0001 Sample HVAC Co');
       const read = async (dir, re) => { const d = await v.getDirectoryHandle(dir); for await (const [k, h] of d.entries()) if (re.test(k)) return (await h.getFile()).text(); };
       return { sub: JSON.parse(await read('submissions', /submission\.json$/)), summary: await read('documents', /summary\.html$/), vj: JSON.parse(await (await (await v.getFileHandle('vendor.json')).getFile()).text()) };
@@ -677,7 +701,7 @@ try {
     await page.selectOption('#coi-group', 'service-provider-tier-1');
     assert.equal((await page.textContent('#coi-group-from')).trim(), '', 'note goes away when the reviewer picks another tier');
     const where = await page.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       const n = async f => { const a = []; for await (const [k] of (await root.getDirectoryHandle(f)).entries()) a.push(k); return a; };
       return { neu: await n('1 New'), prog: await n('2 In Progress'), locks: await n('_locks') };
     });
@@ -705,7 +729,7 @@ try {
     const ctx = await browser.newContext({ acceptDownloads: true });
     const p = await ctx.newPage(); watch(p, 'demo 2');
     await p.addInitScript(STRAY);
-    await p.goto(url + '?demo');
+    await p.goto(appUrl + '?demo');
     await p.fill('#company', 'Sample Manufacturing Co');
     await p.fill('#me-name', 'Jane Doe');
     await p.fill('#me-title', 'Office Manager');
@@ -785,7 +809,7 @@ try {
 
     /* Someone else is reviewing V-0003: read-only, approver can take over. */
     await p.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       const d = await root.getDirectoryHandle('_locks');
       const w = await (await d.getFileHandle('V-0003.json', { create: true })).createWritable();
       await w.write(JSON.stringify({ vendorId: 'V-0003', name: 'Lee Sample', device: 'other', at: new Date().toISOString() })); await w.close();
@@ -800,7 +824,7 @@ try {
     await p.click('#locked button');
     await p.locator('#locked').waitFor({ state: 'detached' });
     const lockName = await p.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       return JSON.parse(await (await (await (await root.getDirectoryHandle('_locks')).getFileHandle('V-0003.json')).getFile()).text()).name;
     });
     assert.equal(lockName, 'Bob Smith', 'approver took over the lock');
@@ -809,7 +833,7 @@ try {
     await p.click('text=Back to vendors');
     await p.locator('#vendors').waitFor();
     await p.evaluate(async () => {
-      const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)');
+      const root = await window.__demoRoot();
       const v = await (await root.getDirectoryHandle('4 Complete')).getDirectoryHandle('V-0005 Hand Moved Co', { create: true });
       const log = await v.getDirectoryHandle('log', { create: true });
       const w = await (await log.getFileHandle('2026-12-01T00-00-00Z invited.json', { create: true })).createWritable();
@@ -831,7 +855,7 @@ try {
   await step('reviewer on a phone: what needs you first, quick review, the rest behind Menu', async () => {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const p = await ctx.newPage(); watch(p, 'reviewer phone');
-    await p.goto(url + '?demo');
+    await p.goto(appUrl + '?demo');
     await p.fill('#company', 'Sample Manufacturing Co');
     await p.fill('#me-name', 'Jane Doe');
     await p.fill('#me-title', 'Office Manager');
@@ -861,8 +885,157 @@ try {
     await ctx.close();
   });
 
+  if (!FROM_DISK) {
+  await step('opened from a file on disk: Try the demo runs in this tab and says so', async () => {
+    /* A page opened from disk gets no private browser storage, so the demo keeps its records in memory.
+       Every other step here loads the app from 127.0.0.1, which never shows this. */
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+    const p = await ctx.newPage(); lastPage = p;
+    await p.addInitScript(STRAY);
+    p.on('pageerror', e => errors.push('from disk: ' + e.message));
+    p.on('console', m => { if (m.type() === 'error') errors.push('from disk: ' + m.text()); });
+    p.on('request', r => { if (!/^(file|blob):/.test(r.url())) errors.push('from disk: unexpected network request: ' + r.url()); });
+    await p.goto(diskUrl);
+    await p.locator('#demo-note', { hasText: 'in this tab only' }).waitFor();
+    await p.getByRole('button', { name: 'Try the demo' }).click();
+    await p.getByRole('heading', { name: 'Set up this records folder' }).waitFor({ timeout: 5000 });
+    await p.locator('#folder', { hasText: 'this tab only' }).waitFor();
+    await p.locator('#memory-demo', { hasText: 'Closing or reloading this tab clears it' }).waitFor();
+    await p.fill('#company', 'Sample Facilities Co');
+    await p.fill('#me-name', 'John Doe');
+    await p.fill('#me-title', 'Risk Manager');
+    await p.getByRole('button', { name: 'Create records folder' }).click();
+    await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
+    /* The records are real enough to work with: sample vendors, a review that moves a folder, the register. */
+    await p.click('nav button[data-view=home]');
+    await p.locator('.card', { has: p.locator('#seed'), hasText: 'until you close or reload this tab' }).waitFor();
+    await p.click('#seed');
+    await p.locator('[data-vendor=V-0001]').waitFor();
+    assert.equal((await p.textContent('[data-tab="1 New"] .count')).trim(), '3');
+    await p.locator('[data-vendor=V-0001] button').first().click();
+    await p.click('#start-review');
+    await p.locator('.banner.ok', { hasText: 'moved to 2 In Progress' }).waitFor();
+    await p.click('text=Back to vendors');
+    assert.equal((await p.textContent('[data-tab="2 In Progress"] .count')).trim(), '2');
+    const reg = await downloaded(p, () => p.click('#register'));
+    assert.equal(reg.bytes.subarray(0, 2).toString(), 'PK');
+    /* Leaving the page would wipe this demo, so the browser asks first. */
+    const asked = p.waitForEvent('dialog');
+    p.reload().catch(() => {});
+    const leave = await asked;
+    assert.equal(leave.type(), 'beforeunload');
+    await leave.accept();
+    await p.getByRole('heading', { name: 'Open your records folder' }).waitFor();
+    await ctx.close();
+  });
+
+  const fresh = async (label, init, viewport = { width: 1280, height: 800 }) => {
+    const ctx = await browser.newContext({ viewport });
+    if (init) await ctx.addInitScript(init);
+    const p = await ctx.newPage(); lastPage = p;
+    await p.addInitScript(STRAY);
+    p.on('pageerror', e => errors.push(label + ': ' + e.message));
+    p.on('console', m => { if (m.type() === 'error') errors.push(label + ': ' + m.text()); });
+    return { ctx, p };
+  };
+
+  await step('from disk with site data blocked: the demo still opens and keeps your name for the tab', async () => {
+    /* Chrome's "don't allow sites to save data" setting, or a managed-browser policy, refuses localStorage as well. */
+    const { ctx, p } = await fresh('site data blocked', () => {
+      Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('Access is denied for this document.', 'SecurityError'); } });
+    });
+    await p.goto(diskUrl);
+    await p.getByRole('button', { name: 'Try the demo' }).click();
+    await p.getByRole('heading', { name: 'Set up this records folder' }).waitFor({ timeout: 5000 });
+    await p.fill('#company', 'Sample Facilities Co');
+    await p.fill('#me-name', 'John Doe');
+    await p.fill('#me-title', 'Risk Manager');
+    await p.getByRole('button', { name: 'Create records folder' }).click();
+    await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
+    await p.click('nav button[data-view=settings]');
+    assert.equal(await p.inputValue('#s-me-name'), 'John Doe');
+    await p.locator('#app', { hasText: 'your name is kept only until you close or reload this tab' }).waitFor();
+    assert.ok(!(await p.textContent('#app')).includes('Saved in this browser only'), 'no promise that the name is saved');
+    const served = await ctx.newPage();
+    await served.goto(url);
+    await served.locator('#demo-note', { hasText: 'in this tab only' }).waitFor();
+    await ctx.close();
+  });
+
+  await step('a name change sticks even when one earlier save to the browser failed', async () => {
+    const { ctx, p } = await fresh('save fails once', () => {
+      const set = Storage.prototype.setItem; let failed = false;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'vi.me' && !failed) { failed = true; throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); }
+        return set.call(this, k, v);
+      };
+    });
+    await p.goto(url + '?demo');
+    await p.fill('#company', 'Sample Facilities Co');
+    await p.fill('#me-name', 'John Doe');
+    await p.fill('#me-title', 'Risk Manager');
+    await p.getByRole('button', { name: 'Create records folder' }).click();
+    await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
+    await p.click('nav button[data-view=settings]');
+    await p.fill('#s-me-name', 'Jane Roe');
+    await p.click('#save-settings');
+    await p.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+    await p.click('nav button[data-view=home]');
+    await p.click('nav button[data-view=settings]');
+    assert.equal(await p.inputValue('#s-me-name'), 'Jane Roe');
+    await ctx.close();
+  });
+
+  await step('private storage failing for another reason is reported, and no empty demo opens over saved records', async () => {
+    const { ctx, p } = await fresh('storage quota', () => {
+      navigator.storage.getDirectory = () => Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError'));
+    });
+    await p.goto(url);
+    await p.getByRole('button', { name: 'Try the demo' }).click();
+    await p.locator('.banner.bad', { hasText: 'Could not start the demo: this browser could not open its storage for this page, so nothing was changed.' }).waitFor({ timeout: 5000 });
+    await p.locator('.banner.bad', { hasText: '(Browser message: The quota has been exceeded.)' }).waitFor();
+    await p.getByRole('heading', { name: 'Open your records folder' }).waitFor();
+    assert.equal((await p.textContent('#folder')).trim(), '', 'the header does not say a demo is open');
+    await ctx.close();
+  });
+
+  await step('a served page that is refused private storage runs the demo in the tab without saying it was opened from a file', async () => {
+    const { ctx, p } = await fresh('storage refused', () => {
+      navigator.storage.getDirectory = () => Promise.reject(new DOMException('Storage is not allowed here.', 'SecurityError'));
+    });
+    await p.goto(url);
+    await p.getByRole('button', { name: 'Try the demo' }).click();
+    await p.getByRole('heading', { name: 'Set up this records folder' }).waitFor({ timeout: 5000 });
+    const banner = (await p.textContent('#memory-demo')).trim();
+    assert.match(banner, /this demo lives in this tab only\. Closing or reloading this tab clears it\.$/);
+    assert.ok(!/from a file/.test(banner), banner);
+    assert.equal((await p.textContent('#folder')).trim(), 'Demo records (this tab only)');
+    await ctx.close();
+  });
+
+  await step('over plain http from another machine the page says what it needs instead of starting a demo that cannot work', async () => {
+    /* Away from 127.0.0.1, plain http is not a secure page: the browser switches off the hashing and storage the app runs on. */
+    const other = await launch({ args: ['--host-resolver-rules=MAP intranet.test 127.0.0.1'] });
+    try {
+      const p = await other.newPage(); lastPage = p;
+      p.on('pageerror', e => errors.push('plain http: ' + e.message));
+      await p.goto(`http://intranet.test:${server.address().port}/`);
+      assert.equal(await p.evaluate(() => window.isSecureContext), false);
+      for (const address of ['', '?demo']) {
+        await p.goto(`http://intranet.test:${server.address().port}/` + address);
+        await p.getByRole('heading', { name: 'Open your records folder' }).waitFor();
+        await p.locator('#insecure', { hasText: 'Open the downloaded file from your computer, or serve it over https.' }).waitFor({ timeout: 5000 });
+        assert.equal(await p.isDisabled('#demo'), true);
+        assert.equal(await p.isDisabled('#pick'), true);
+        assert.ok(!/try the demo\./i.test(await p.textContent('#app')), 'nothing on the page still recommends the demo');
+        assert.equal(await p.locator('#demo-note').count(), 0);
+      }
+    } finally { await other.close(); }
+  });
+  }
+
   assert.deepEqual(errors, [], 'no page errors or network requests');
-  console.log(`\n${passed} browser checks passed`);
+  console.log(`\n${passed} browser checks passed (${FROM_DISK ? 'app opened from disk' : 'app served from 127.0.0.1'})`);
 } catch (e) {
   console.error('FAIL', e.message, errors.length ? '\nPage errors: ' + errors.join('\n') : '');
   for (const pg of [lastPage]) if (pg && !pg.isClosed()) console.error('Page text at failure:\n' + (await pg.evaluate(() => document.body.innerText).catch(() => '(unreadable)')).slice(0, 3000));

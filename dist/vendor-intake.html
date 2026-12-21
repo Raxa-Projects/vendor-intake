@@ -1514,10 +1514,125 @@ ul.checks li.bad{color:var(--bad);font-weight:600}
 
 </script>
 <script>
+/* Vendor Intake in-memory records folder.
+   A stand-in for a File System Access directory handle, with the handle methods the store uses.
+   The demo falls back to it when the browser gives the page no private storage, which is what
+   happens when vendor-intake.html is opened from a file on disk. Nothing here is kept: closing
+   or reloading the tab clears it.
+
+   It fails the way a real folder fails (same error names, same refused names, removed entries are
+   gone for every handle, a closed writer cannot be used again), so a bug shows up in the demo as
+   it would in a real folder. What it leaves out, none of it used by the app:
+   - getFile() returns only name, size, text() and arrayBuffer(), not a real File or Blob.
+   - write() takes text or bytes only: no Blob, no { type: 'write' } form, no keepExistingData.
+   - A file with an open writer can still be removed (a real folder refuses until it is closed).
+   - Handles have no keys(), values(), resolve(), isSameEntry() or permission methods.
+   - Errors are plain Errors with the real names, not DOMExceptions. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VIMemFolder = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* Errors carry the names the real handles use; the store tells "not found" apart by name. */
+  function fail(name, message) { const e = new Error(message); e.name = name; return e; }
+
+  function toBytes(data) {
+    if (typeof data === 'string') return new TextEncoder().encode(data);
+    if (data instanceof ArrayBuffer) return new Uint8Array(data.slice(0));
+    if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+    throw fail('TypeError', 'Only text and bytes can be written to a file.');
+  }
+
+  /* A name is turned into text first, as a real folder does, then refused if a real folder would refuse it. */
+  function clean(n) {
+    n = String(n);
+    if (n === '' || n === '.' || n === '..' || /[\/\\]/.test(n)) throw fail('TypeError', 'That name is not allowed.');
+    return n;
+  }
+
+  /* A handle is a path into one tree, as a real handle is a path on disk. Every call looks the
+     path up again, so a handle to something removed or moved away fails with NotFoundError
+     instead of quietly working on a detached copy. */
+  function find(tree, path, kind) {
+    let node = tree;
+    for (const part of path) {
+      node = node.kind === 'directory' ? node.kids.get(part) : undefined;
+      if (!node) throw fail('NotFoundError', path.join('/') + ' was not found.');
+    }
+    if (node.kind !== kind) throw fail('TypeMismatchError', (path.join('/') || 'This entry') + ' is not a ' + kind + '.');
+    return node;
+  }
+
+  function fileHandle(tree, path) {
+    const name = path[path.length - 1];
+    return {
+      kind: 'file', name,
+      async getFile() {
+        const bytes = find(tree, path, 'file').bytes;   // replaced whole on every save, never changed in place
+        return { name, size: bytes.length, text: async () => new TextDecoder().decode(bytes), arrayBuffer: async () => bytes.buffer.slice(0) };
+      },
+      /* Like the real thing, nothing is saved until close(), and a new writer replaces the old contents. */
+      async createWritable() {
+        find(tree, path, 'file');
+        const parts = [];
+        let closed = false;
+        const stillOpen = () => { if (closed) throw fail('TypeError', 'This writer is closed.'); };
+        return {
+          async write(data) { stillOpen(); parts.push(toBytes(data)); },
+          async close() {
+            stillOpen(); closed = true;
+            const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+            let at = 0;
+            for (const p of parts) { out.set(p, at); at += p.length; }
+            find(tree, path, 'file').bytes = out;
+          }
+        };
+      }
+    };
+  }
+
+  function dirHandle(tree, path, name) {
+    const handleFor = (n, kind) => kind === 'directory' ? dirHandle(tree, path.concat(n), n) : fileHandle(tree, path.concat(n));
+    function child(n, kind, o) {
+      n = clean(n);
+      const kids = find(tree, path, 'directory').kids;
+      if (!kids.has(n)) {
+        if (!(o && o.create)) throw fail('NotFoundError', n + ' was not found.');
+        kids.set(n, kind === 'directory' ? { kind, kids: new Map() } : { kind, bytes: new Uint8Array(0) });
+      }
+      if (kids.get(n).kind !== kind) throw fail('TypeMismatchError', n + ' is not a ' + kind + '.');
+      return handleFor(n, kind);
+    }
+    return {
+      kind: 'directory', name,
+      async getDirectoryHandle(n, o) { return child(n, 'directory', o); },
+      async getFileHandle(n, o) { return child(n, 'file', o); },
+      async removeEntry(n, o) {
+        n = clean(n);
+        const kids = find(tree, path, 'directory').kids, k = kids.get(n);
+        if (!k) throw fail('NotFoundError', n + ' was not found.');
+        if (k.kind === 'directory' && k.kids.size && !(o && o.recursive)) throw fail('InvalidModificationError', n + ' is not empty.');
+        kids.delete(n);
+      },
+      async *entries() {
+        for (const [n, k] of [...find(tree, path, 'directory').kids]) yield [n, handleFor(n, k.kind)];
+      }
+    };
+  }
+
+  function create(name) { return dirHandle({ kind: 'directory', kids: new Map() }, [], name); }
+
+  return { create };
+});
+
+</script>
+<script>
 /* Vendor Intake store: reads and writes the records folder.
    Works with any File System Access directory handle: a folder the user picked
-   (showDirectoryPicker) or the browser's private storage in demo mode
-   (navigator.storage.getDirectory). JSON files are the source of truth. */
+   (showDirectoryPicker), the browser's private storage in demo mode
+   (navigator.storage.getDirectory), or the in-memory folder in memfolder.js when
+   the browser gives the page no private storage. JSON files are the source of truth. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.VIStore = factory();
@@ -1993,7 +2108,7 @@ window.VIScreens = function (api) {
         h('table', { id: 'vendors' }, h('thead', {}, h('tr', {}, h('th', {}, 'Vendor'), h('th', {}, 'Type'), h('th', {}, 'Status'), h('th', {}, 'Who has it'), h('th', {}, 'Updated'))), body),
         h('p', { class: 'small mute', style: 'margin-top:8px' }, 'The tool moves each vendor folder when its status changes. If someone drags a folder by hand, a fix-it note shows above.')),
       state.mode === 'demo' && !L.vendors.length ? h('div', { class: 'card' }, h('h3', {}, 'Demo'),
-        h('p', { class: 'small mute' }, 'Add four made-up vendors to see each status. They stay in this browser only.'),
+        h('p', { class: 'small mute' }, 'Add four made-up vendors to see each status. ' + (state.memoryDemo ? 'They last until you close or reload this tab.' : 'They stay in this browser only.')),
         h('button', { class: 'btn', id: 'seed', onclick: seedDemo }, 'Add sample vendors')) : null,
       h('div', { class: 'card desk-only' }, h('h3', {}, 'Records'),
         h('div', { class: 'row' },
@@ -2956,19 +3071,34 @@ window.VIHelp = function (api) {
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function render(...nodes) { app.replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
   /* Each person types their name once per computer. No accounts (brief 9b). */
+  /* A browser set to block site data refuses localStorage outright. What could not be saved is kept for this tab. */
+  const unsaved = {};
+  function recall(key) {
+    if (key in unsaved) return unsaved[key];
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function remember(key, value) {
+    try { localStorage.setItem(key, value); delete unsaved[key]; } catch (e) { unsaved[key] = value; }
+  }
   function device() {
-    let d = localStorage.getItem('vi.device');
-    if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('vi.device', d); }
+    let d = recall('vi.device');
+    if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''); remember('vi.device', d); }
     return d;
   }
   function me() {
-    let p; try { p = JSON.parse(localStorage.getItem('vi.me')) || {}; } catch { p = {}; }
+    let p; try { p = JSON.parse(recall('vi.me')) || {}; } catch { p = {}; }
     return { name: p.name || '', title: p.title || '', role: p.role || 'reviewer', device: device() };
   }
-  function setMe(p) { const cur = me(); localStorage.setItem('vi.me', JSON.stringify({ name: p.name, title: p.title, role: p.role || cur.role })); }
+  function setMe(p) { const cur = me(); remember('vi.me', JSON.stringify({ name: p.name, title: p.title, role: p.role || cur.role })); }
   function fmtDate(iso) { return iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
 
   /* ---------- start ---------- */
+  const FROM_FILE = location.protocol === 'file:';   // opened from a file on disk: the browser gives the page no private storage
+  /* Away from this computer, plain http is not a secure page: no hashing, no folders, no storage. Nothing in the app can work there. */
+  const INSECURE = !(window.crypto && crypto.subtle);
+  const NEEDS_SECURE = 'This page was loaded over plain http, where browsers switch off what Vendor Intake needs. Open the downloaded file from your computer, or serve it over https.';
+  /* True when the demo cannot be kept in the browser. Reading the localStorage property creates nothing; a browser set to block site data refuses it. */
+  const TAB_ONLY = FROM_FILE || !(navigator.storage && navigator.storage.getDirectory) || (() => { try { void window.localStorage; return false; } catch (e) { return true; } })();
   const DISCLAIMER = 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.';
   function startScreen(error) {
     document.getElementById('nav').hidden = true;
@@ -2978,12 +3108,14 @@ window.VIHelp = function (api) {
       h('div', { class: 'banner info', id: 'disclaimer' }, DISCLAIMER),
       h('h1', {}, 'Open your records folder'),
       h('p', { class: 'mute' }, 'Vendor Intake keeps every record in a folder on your computer or shared drive. Nothing is sent anywhere. Several people can open the same folder.'),
-      error ? h('div', { class: 'banner bad' }, error) : null,
-      canPick ? null : h('div', { class: 'banner warn' }, 'This browser cannot open folders. Use Chrome or Edge on a computer, or try the demo.'),
+      INSECURE ? h('div', { class: 'banner bad', id: 'insecure' }, NEEDS_SECURE) : error ? h('div', { class: 'banner bad' }, error) : null,
+      INSECURE || canPick ? null : h('div', { class: 'banner warn' }, 'This browser cannot open folders. Use Chrome or Edge on a computer, or try the demo.'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn pri', id: 'pick', disabled: !canPick, onclick: pickFolder }, 'Choose records folder'),
-        h('button', { class: 'btn', id: 'demo', onclick: startDemo }, 'Try the demo')),
-      h('p', { class: 'small mute', style: 'margin-top:12px' }, 'Demo keeps made-up records in this browser only. Clearing site data erases them.')));
+        h('button', { class: 'btn pri', id: 'pick', disabled: INSECURE || !canPick, onclick: pickFolder }, 'Choose records folder'),
+        h('button', { class: 'btn', id: 'demo', disabled: INSECURE, onclick: startDemo }, 'Try the demo')),
+      INSECURE ? null : h('p', { class: 'small mute', id: 'demo-note', style: 'margin-top:12px' }, TAB_ONLY
+        ? 'Demo keeps made-up records in this tab only. Closing or reloading this tab clears them.'
+        : 'Demo keeps made-up records in this browser only. Clearing site data erases them.')));
   }
 
   async function pickFolder() {
@@ -2998,15 +3130,37 @@ window.VIHelp = function (api) {
     }
   }
 
+  /* The demo keeps its records in the browser's private storage. A page opened from a file on disk
+     gets none (the browser refuses with a SecurityError), and neither does a browser set to block
+     site data. There the demo runs in memory and lasts until the tab is closed or reloaded.
+     Resolves to null in those cases. If the storage is there but will not open (damaged, or
+     locked by the browser), that is passed on in plain words, so the user is told instead of
+     being shown an empty demo over records that still exist. */
+  async function privateDemoFolder() {
+    if (!(navigator.storage && navigator.storage.getDirectory)) return null;
+    try { return await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)', { create: true }); }
+    catch (e) {
+      if (e && e.name === 'SecurityError') return null;
+      throw new Error('this browser could not open its storage for this page, so nothing was changed. Restart the browser and try again. (Browser message: ' + (e && e.message) + ')');
+    }
+  }
+  let memDemo = null;
   async function startDemo() {
-    const opfs = await navigator.storage.getDirectory();
-    const root = await opfs.getDirectoryHandle('Vendor Records (demo)', { create: true });
-    await openRoot(root, 'demo');
+    if (INSECURE) return startScreen();   // the start screen says why; reached by ?demo
+    try {
+      const kept = await privateDemoFolder();
+      state.memoryDemo = !kept;
+      await openRoot(kept || memDemo || (memDemo = window.VIMemFolder.create('Vendor Records (demo)')), 'demo');
+    } catch (e) {
+      state.root = null; state.mode = null; state.memoryDemo = false;
+      document.getElementById('folder').textContent = '';
+      startScreen('Could not start the demo: ' + e.message);
+    }
   }
 
   async function openRoot(root, mode) {
     state.root = root; state.mode = mode;
-    document.getElementById('folder').textContent = mode === 'demo' ? 'Demo records (this browser only)' : 'Folder: ' + root.name;
+    if (mode !== 'demo') state.memoryDemo = false;
     if (await S.isRecordsFolder(root)) {
       state.settings = await S.readSettings(root);
       await S.initFolder(root, state.settings);
@@ -3015,6 +3169,7 @@ window.VIHelp = function (api) {
     } else {
       setupScreen();
     }
+    document.getElementById('folder').textContent = mode !== 'demo' ? 'Folder: ' + root.name : state.memoryDemo ? 'Demo records (this tab only)' : 'Demo records (this browser only)';
   }
 
   /* ---------- first-time setup (mockup C1) ---------- */
@@ -3036,6 +3191,8 @@ window.VIHelp = function (api) {
     render(h('div', { class: 'card', style: 'max-width:720px;margin:20px auto' },
       h('h1', {}, 'Set up this records folder'),
       h('p', { class: 'mute' }, 'This creates settings.json and the folders Vendor Intake uses. You can change all of it later in Settings.'),
+      state.mode === 'demo' && state.memoryDemo ? h('div', { class: 'banner info', id: 'memory-demo' },
+        (FROM_FILE ? 'You opened Vendor Intake from a file on your computer' : 'This browser gave the page no storage of its own') + ', so this demo lives in this tab only. Closing or reloading this tab clears it.') : null,
       err,
       h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 'company' }, 'Company name'), f.company),
@@ -3332,7 +3489,9 @@ window.VIHelp = function (api) {
       h('p', { class: 'small mute' }, 'Saved in settings.json in the records folder, shared by everyone who opens it.'),
       err,
       h('h3', {}, 'You, on this computer'),
-      h('p', { class: 'small mute' }, 'Saved in this browser only. Your name goes on every record you make.'),
+      h('p', { class: 'small mute' }, 'vi.me' in unsaved
+        ? 'This browser is not saving data for this page, so your name is kept only until you close or reload this tab. It goes on every record you make.'
+        : 'Saved in this browser only. Your name goes on every record you make.'),
       h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 's-me-name' }, 'Your name'), myName),
         h('div', { class: 'field' }, h('label', { for: 's-me-title' }, 'Your title'), myTitle),
@@ -3362,7 +3521,8 @@ window.VIHelp = function (api) {
       } }, 'Save settings')));
   }
 
-  window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+  /* Ask before leaving with unsaved edits, or with an in-memory demo that leaving would wipe. */
+  window.addEventListener('beforeunload', e => { if (dirty() || (state.mode === 'demo' && state.memoryDemo && state.settings)) { e.preventDefault(); e.returnValue = ''; } });
 
   const screens = window.VIScreens({ state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL });
   const help = window.VIHelp({ state, h, render, show });

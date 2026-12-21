@@ -155,7 +155,7 @@ window.VIScreens = function (api) {
         h('table', { id: 'vendors' }, h('thead', {}, h('tr', {}, h('th', {}, 'Vendor'), h('th', {}, 'Type'), h('th', {}, 'Status'), h('th', {}, 'Who has it'), h('th', {}, 'Updated'))), body),
         h('p', { class: 'small mute', style: 'margin-top:8px' }, 'The tool moves each vendor folder when its status changes. If someone drags a folder by hand, a fix-it note shows above.')),
       state.mode === 'demo' && !L.vendors.length ? h('div', { class: 'card' }, h('h3', {}, 'Demo'),
-        h('p', { class: 'small mute' }, 'Add four made-up vendors to see each status. They stay in this browser only.'),
+        h('p', { class: 'small mute' }, 'Add four made-up vendors to see each status. ' + (state.memoryDemo ? 'They last until you close or reload this tab.' : 'They stay in this browser only.')),
         h('button', { class: 'btn', id: 'seed', onclick: seedDemo }, 'Add sample vendors')) : null,
       h('div', { class: 'card desk-only' }, h('h3', {}, 'Records'),
         h('div', { class: 'row' },

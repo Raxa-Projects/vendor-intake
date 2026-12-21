@@ -10,7 +10,7 @@ Status: early build (v0.2.0). Build step 2, the foundation, is in: records folde
 
 1. Download `dist/vendor-intake.html`.
 2. Open it in Chrome or Edge on a computer.
-3. Click Choose records folder, or Try the demo (made-up records kept in this browser only). In the demo, Add sample vendors fills the four folders with made-up vendors.
+3. Click Choose records folder, or Try the demo (made-up records; opened from a file on your computer, they last until you close or reload the tab). In the demo, Add sample vendors fills the four folders with made-up vendors.
 
 To see the vendor side, open `dist/vendor-form-sample.html` in any browser, phone included. It uses made-up company settings.
 
@@ -61,11 +61,11 @@ npm install
 npm test
 ```
 
-`npm test` builds `dist/vendor-intake.html`, runs the unit and schema tests, then a browser test of the built file in demo mode.
+`npm test` builds `dist/vendor-intake.html`, runs the unit and schema tests, then the browser test of the built file in demo mode twice: served from a local address, and opened from disk the way a download is.
 
 | Path | What it is |
 |---|---|
-| `src/` | Reviewer app: `index.html`, `css/app.css`, `js/rules.js`, `js/vendor.js` and `js/coi.js` (pure logic; `coi.js` holds the help terms and the sample certificate), `js/zip.js`, `js/seal.js`, `js/xlsx.js`, `js/store.js` (folder reads and writes), `js/app.js`, `js/vendors-app.js` and `js/help-app.js` (screens) |
+| `src/` | Reviewer app: `index.html`, `css/app.css`, `js/rules.js`, `js/vendor.js` and `js/coi.js` (pure logic; `coi.js` holds the help terms and the sample certificate), `js/zip.js`, `js/seal.js`, `js/xlsx.js`, `js/store.js` (folder reads and writes), `js/memfolder.js` (the demo's in-memory folder, used when the browser gives the page no private storage, as it does for a file opened from disk), `js/app.js`, `js/vendors-app.js` and `js/help-app.js` (screens) |
 | `src/form/` | The vendor form: `index.html`, `form.css`, `form.js`, `help.js` (the What this means dialog) |
 | `build.mjs` | Inlines everything into one HTML file per app. The reviewer app carries the vendor form inside it |
 | `schemas/` | JSON Schemas for `settings.json`, requirements versions, `submission.json` and vendor log events |

@@ -33,19 +33,34 @@
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function render(...nodes) { app.replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
   /* Each person types their name once per computer. No accounts (brief 9b). */
+  /* A browser set to block site data refuses localStorage outright. What could not be saved is kept for this tab. */
+  const unsaved = {};
+  function recall(key) {
+    if (key in unsaved) return unsaved[key];
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function remember(key, value) {
+    try { localStorage.setItem(key, value); delete unsaved[key]; } catch (e) { unsaved[key] = value; }
+  }
   function device() {
-    let d = localStorage.getItem('vi.device');
-    if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('vi.device', d); }
+    let d = recall('vi.device');
+    if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''); remember('vi.device', d); }
     return d;
   }
   function me() {
-    let p; try { p = JSON.parse(localStorage.getItem('vi.me')) || {}; } catch { p = {}; }
+    let p; try { p = JSON.parse(recall('vi.me')) || {}; } catch { p = {}; }
     return { name: p.name || '', title: p.title || '', role: p.role || 'reviewer', device: device() };
   }
-  function setMe(p) { const cur = me(); localStorage.setItem('vi.me', JSON.stringify({ name: p.name, title: p.title, role: p.role || cur.role })); }
+  function setMe(p) { const cur = me(); remember('vi.me', JSON.stringify({ name: p.name, title: p.title, role: p.role || cur.role })); }
   function fmtDate(iso) { return iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
 
   /* ---------- start ---------- */
+  const FROM_FILE = location.protocol === 'file:';   // opened from a file on disk: the browser gives the page no private storage
+  /* Away from this computer, plain http is not a secure page: no hashing, no folders, no storage. Nothing in the app can work there. */
+  const INSECURE = !(window.crypto && crypto.subtle);
+  const NEEDS_SECURE = 'This page was loaded over plain http, where browsers switch off what Vendor Intake needs. Open the downloaded file from your computer, or serve it over https.';
+  /* True when the demo cannot be kept in the browser. Reading the localStorage property creates nothing; a browser set to block site data refuses it. */
+  const TAB_ONLY = FROM_FILE || !(navigator.storage && navigator.storage.getDirectory) || (() => { try { void window.localStorage; return false; } catch (e) { return true; } })();
   const DISCLAIMER = 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.';
   function startScreen(error) {
     document.getElementById('nav').hidden = true;
@@ -55,12 +70,14 @@
       h('div', { class: 'banner info', id: 'disclaimer' }, DISCLAIMER),
       h('h1', {}, 'Open your records folder'),
       h('p', { class: 'mute' }, 'Vendor Intake keeps every record in a folder on your computer or shared drive. Nothing is sent anywhere. Several people can open the same folder.'),
-      error ? h('div', { class: 'banner bad' }, error) : null,
-      canPick ? null : h('div', { class: 'banner warn' }, 'This browser cannot open folders. Use Chrome or Edge on a computer, or try the demo.'),
+      INSECURE ? h('div', { class: 'banner bad', id: 'insecure' }, NEEDS_SECURE) : error ? h('div', { class: 'banner bad' }, error) : null,
+      INSECURE || canPick ? null : h('div', { class: 'banner warn' }, 'This browser cannot open folders. Use Chrome or Edge on a computer, or try the demo.'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn pri', id: 'pick', disabled: !canPick, onclick: pickFolder }, 'Choose records folder'),
-        h('button', { class: 'btn', id: 'demo', onclick: startDemo }, 'Try the demo')),
-      h('p', { class: 'small mute', style: 'margin-top:12px' }, 'Demo keeps made-up records in this browser only. Clearing site data erases them.')));
+        h('button', { class: 'btn pri', id: 'pick', disabled: INSECURE || !canPick, onclick: pickFolder }, 'Choose records folder'),
+        h('button', { class: 'btn', id: 'demo', disabled: INSECURE, onclick: startDemo }, 'Try the demo')),
+      INSECURE ? null : h('p', { class: 'small mute', id: 'demo-note', style: 'margin-top:12px' }, TAB_ONLY
+        ? 'Demo keeps made-up records in this tab only. Closing or reloading this tab clears them.'
+        : 'Demo keeps made-up records in this browser only. Clearing site data erases them.')));
   }
 
   async function pickFolder() {
@@ -75,15 +92,37 @@
     }
   }
 
+  /* The demo keeps its records in the browser's private storage. A page opened from a file on disk
+     gets none (the browser refuses with a SecurityError), and neither does a browser set to block
+     site data. There the demo runs in memory and lasts until the tab is closed or reloaded.
+     Resolves to null in those cases. If the storage is there but will not open (damaged, or
+     locked by the browser), that is passed on in plain words, so the user is told instead of
+     being shown an empty demo over records that still exist. */
+  async function privateDemoFolder() {
+    if (!(navigator.storage && navigator.storage.getDirectory)) return null;
+    try { return await (await navigator.storage.getDirectory()).getDirectoryHandle('Vendor Records (demo)', { create: true }); }
+    catch (e) {
+      if (e && e.name === 'SecurityError') return null;
+      throw new Error('this browser could not open its storage for this page, so nothing was changed. Restart the browser and try again. (Browser message: ' + (e && e.message) + ')');
+    }
+  }
+  let memDemo = null;
   async function startDemo() {
-    const opfs = await navigator.storage.getDirectory();
-    const root = await opfs.getDirectoryHandle('Vendor Records (demo)', { create: true });
-    await openRoot(root, 'demo');
+    if (INSECURE) return startScreen();   // the start screen says why; reached by ?demo
+    try {
+      const kept = await privateDemoFolder();
+      state.memoryDemo = !kept;
+      await openRoot(kept || memDemo || (memDemo = window.VIMemFolder.create('Vendor Records (demo)')), 'demo');
+    } catch (e) {
+      state.root = null; state.mode = null; state.memoryDemo = false;
+      document.getElementById('folder').textContent = '';
+      startScreen('Could not start the demo: ' + e.message);
+    }
   }
 
   async function openRoot(root, mode) {
     state.root = root; state.mode = mode;
-    document.getElementById('folder').textContent = mode === 'demo' ? 'Demo records (this browser only)' : 'Folder: ' + root.name;
+    if (mode !== 'demo') state.memoryDemo = false;
     if (await S.isRecordsFolder(root)) {
       state.settings = await S.readSettings(root);
       await S.initFolder(root, state.settings);
@@ -92,6 +131,7 @@
     } else {
       setupScreen();
     }
+    document.getElementById('folder').textContent = mode !== 'demo' ? 'Folder: ' + root.name : state.memoryDemo ? 'Demo records (this tab only)' : 'Demo records (this browser only)';
   }
 
   /* ---------- first-time setup (mockup C1) ---------- */
@@ -113,6 +153,8 @@
     render(h('div', { class: 'card', style: 'max-width:720px;margin:20px auto' },
       h('h1', {}, 'Set up this records folder'),
       h('p', { class: 'mute' }, 'This creates settings.json and the folders Vendor Intake uses. You can change all of it later in Settings.'),
+      state.mode === 'demo' && state.memoryDemo ? h('div', { class: 'banner info', id: 'memory-demo' },
+        (FROM_FILE ? 'You opened Vendor Intake from a file on your computer' : 'This browser gave the page no storage of its own') + ', so this demo lives in this tab only. Closing or reloading this tab clears it.') : null,
       err,
       h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 'company' }, 'Company name'), f.company),
@@ -409,7 +451,9 @@
       h('p', { class: 'small mute' }, 'Saved in settings.json in the records folder, shared by everyone who opens it.'),
       err,
       h('h3', {}, 'You, on this computer'),
-      h('p', { class: 'small mute' }, 'Saved in this browser only. Your name goes on every record you make.'),
+      h('p', { class: 'small mute' }, 'vi.me' in unsaved
+        ? 'This browser is not saving data for this page, so your name is kept only until you close or reload this tab. It goes on every record you make.'
+        : 'Saved in this browser only. Your name goes on every record you make.'),
       h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 's-me-name' }, 'Your name'), myName),
         h('div', { class: 'field' }, h('label', { for: 's-me-title' }, 'Your title'), myTitle),
@@ -439,7 +483,8 @@
       } }, 'Save settings')));
   }
 
-  window.addEventListener('beforeunload', e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } });
+  /* Ask before leaving with unsaved edits, or with an in-memory demo that leaving would wipe. */
+  window.addEventListener('beforeunload', e => { if (dirty() || (state.mode === 'demo' && state.memoryDemo && state.settings)) { e.preventDefault(); e.returnValue = ''; } });
 
   const screens = window.VIScreens({ state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL });
   const help = window.VIHelp({ state, h, render, show });
