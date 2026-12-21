@@ -9,6 +9,7 @@ version file
 ├── sources           {SAN: {title, url, revised, checkedOn, authority 0-4, industryOnly}}
 └── groups[]          one per vendor type and tier
     ├── id            service-provider-tier-1/2/3, motor-carrier, broker-forwarder
+    ├── whoFits       {summary, examples[]}  service-provider tiers: what work falls here, shown where a tier is picked
     ├── status        sample | accepted | edited | not-required
     ├── decidedBy     {name, title, at}   required once decided
     ├── notRequiredReason                 required for not-required

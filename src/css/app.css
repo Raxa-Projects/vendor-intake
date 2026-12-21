@@ -118,3 +118,10 @@ ul.checks li.bad{color:var(--bad);font-weight:600}
   .need-gap{color:var(--warn);font-weight:600;margin-top:6px}
   table{display:block;overflow-x:auto}
 }
+.tier-guide details{margin:6px 0 0}
+.tier-guide summary{cursor:pointer;color:var(--brand);font-weight:600;min-height:32px}
+.tier-guide .tiers{margin:8px 0}
+.tier-guide .tier{border-left:4px solid var(--brand);background:#fff;padding:8px 12px;margin:0 0 8px;border-radius:4px}
+.tier-guide .tier.off{border-left-color:var(--warn)}
+.tier-guide .tier-name{font-weight:700}
+.tier-guide ul{margin:4px 0 0 18px;padding:0}

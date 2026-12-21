@@ -25,6 +25,39 @@ window.VIScreens = function (api) {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   function backLink(label) { return h('button', { class: 'btn', onclick: () => leaveVendor(() => show('home')) }, label || 'Back to vendors'); }
+  /* Which tier fits: the picked tier's note, plus every tier side by side with the tie-breaker rules. */
+  function tierGuide(select, groups, idBase) {
+    const tiered = groups.filter(g => g.tier);
+    const box = h('div', { class: 'tier-guide', id: idBase });
+    if (!tiered.length) return box;
+    /* The table shows every tier of this vendor type, also ones not set up yet, so a high-hazard vendor is never squeezed into a lower tier. */
+    const all = ((state.req && state.req.groups) || []).filter(g => g.tier && g.vendorType === tiered[0].vendorType);
+    const open = g => tiered.some(x => x.id === g.id);
+    if (all.length < 2) return box;
+    const sample = (state.sampleReq && state.sampleReq.groups) || [];
+    const fits = g => C.whoFits(g, sample);
+    const note = h('div', { id: idBase + '-note' });
+    const anySample = all.some(g => (fits(g) || {}).fromSample);
+    const compare = h('details', { id: idBase + '-compare' }, h('summary', {}, 'Compare tiers'),
+      h('div', { class: 'tiers' }, all.map(g => { const f = fits(g) || {};
+        return h('div', { class: 'tier' + (open(g) ? '' : ' off'), 'data-tier': g.id },
+          h('div', { class: 'tier-name' }, g.label.replace(/^Service provider, /, '')),
+          h('div', {}, f.summary || ''),
+          f.examples && f.examples.length ? h('div', { class: 'small mute' }, 'For example: ' + f.examples.join(', ') + '.') : null,
+          open(g) ? null : h('div', { class: 'small warnnote' }, g.status === 'not-required'
+            ? 'Your company set this tier aside: ' + (g.notRequiredReason || 'no reason given') + ' Ask your risk person before you invite this vendor.'
+            : 'Not set up yet. Ask your risk person before you invite this vendor.')); })),
+      h('ul', { class: 'small' }, C.TIER_RULES.map(r => h('li', {}, r))),
+      anySample ? h('p', { class: 'small mute' }, 'Sample wording. Edit it in your insurance requirements file to fit your operations. General information, not legal or insurance advice.') : null);
+    const update = () => {
+      const g = tiered.find(x => x.id === select.value), f = fits(g);
+      note.replaceChildren(f ? h('p', { class: 'small' }, h('b', {}, 'Who fits: '), f.summary, f.examples && f.examples.length ? ' For example: ' + f.examples.join(', ') + '.' : '') : '');
+    };
+    select.addEventListener('change', update);
+    update();
+    box.append(note, compare);
+    return box;
+  }
   function err(box, text) { box.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, text)); }
   function short(iso) { return iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''; }
 
@@ -220,8 +253,12 @@ window.VIScreens = function (api) {
       group.replaceChildren(...(live.length ? live.map(g => h('option', { value: g.id }, g.label)) : [h('option', { value: '' }, 'No insurance asked for this vendor type')]));
       group.disabled = live.length < 2;
     };
+    const invGuide = h('div');
+    const fillGuide = () => invGuide.replaceChildren(tierGuide(group, groupsFor(type.value), 'inv-tier'));
     type.addEventListener('change', fillGroups);
+    type.addEventListener('change', fillGuide);
     fillGroups();
+    fillGuide();
     const name = h('input', { type: 'text', id: 'inv-name', maxlength: '120' });
     const email = h('input', { type: 'email', id: 'inv-email', maxlength: '200' });
     const box = h('div');
@@ -237,7 +274,7 @@ window.VIScreens = function (api) {
       box,
       h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 'inv-type' }, 'Vendor type'), type),
-        h('div', { class: 'field' }, h('label', { for: 'inv-group' }, 'Insurance requirements (the vendor sees a sample certificate built from these)'), group),
+        h('div', { class: 'field' }, h('label', { for: 'inv-group' }, 'Insurance requirements (the vendor sees a sample certificate built from these)'), group, invGuide),
         h('div', { class: 'field' }, h('label', { for: 'inv-name' }, 'Vendor name'), name),
         h('div', { class: 'field' }, h('label', { for: 'inv-email' }, 'Vendor email (for your records only; nothing is sent)'), email)),
       h('p', { class: 'small mute' }, state.agreements.agreements.length + ' agreement(s) go in the form. ', h('button', { class: 'linkish', onclick: () => show('agreements') }, 'Manage agreements')),
@@ -748,7 +785,7 @@ window.VIScreens = function (api) {
     pick.addEventListener('change', buildLines);
     box.replaceChildren(h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 'coi-insured' }, 'Named insured on the COI'), insured),
-        h('div', { class: 'field' }, h('label', { for: 'coi-group' }, 'Requirements to check against'), pick, fromInvite),
+        h('div', { class: 'field' }, h('label', { for: 'coi-group' }, 'Requirements to check against'), pick, fromInvite, tierGuide(pick, groups, 'coi-tier')),
         h('div', { class: 'field' }, h('label', { for: 'coi-date' }, 'Checked on'), checkedOn)),
       h('p', { class: 'small mute' }, 'W-9 legal name: ' + (l.legalName || 'none on file yet') + (l.dba ? '. DBA: ' + l.dba : '') +
         '. A COI has no tax ID box, so the check compares names. The full tax ID stays on the W-9.'),

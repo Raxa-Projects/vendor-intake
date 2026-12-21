@@ -206,7 +206,15 @@ try {
     await page.click('#create-form');
     await page.locator('.banner.bad', { hasText: 'Enter the vendor name' }).waitFor();
     assert.deepEqual(await page.locator('#inv-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-1', 'service-provider-tier-2'], 'only decided groups that ask for insurance');
+    /* Which tier: a plain note for the picked tier, and every tier side by side, also ones not set up yet. */
+    await page.locator('#inv-tier-note', { hasText: 'Remote IT support' }).waitFor();
     await page.selectOption('#inv-group', 'service-provider-tier-2');
+    await page.locator('#inv-tier-note', { hasText: 'Janitorial' }).waitFor();
+    await page.click('#inv-tier-compare summary');
+    assert.deepEqual(await page.locator('#inv-tier-compare .tier').evaluateAll(r => r.map(x => x.dataset.tier)),
+      ['service-provider-tier-1', 'service-provider-tier-2', 'service-provider-tier-3']);
+    await page.locator('#inv-tier-compare .tier[data-tier=service-provider-tier-3]', { hasText: 'We do not hire high-hazard contractors.' }).waitFor();
+    await page.locator('#inv-tier-compare li', { hasText: 'riskiest thing' }).waitFor();
     await page.fill('#inv-name', 'Sample HVAC Co');
     await page.fill('#inv-email', 'office@samplehvac.example');
     await page.click('#create-form');
@@ -457,6 +465,9 @@ try {
     await page.fill('#help-search', 'subrogation');
     await page.locator('#help-topic', { hasText: 'Insurance terms' }).waitFor();
     assert.deepEqual(await page.locator('#terms-table tbody th').allTextContents(), ['Waiver of subrogation']);
+    await page.fill('#help-search', 'roofing');
+    await page.locator('#help-topic', { hasText: 'Which tier?' }).waitFor();
+    await page.locator('#tiers-table tr', { hasText: 'Tier 3' }).waitFor();
     await page.fill('#help-search', 'zzzz');
     await page.locator('#help-none').waitFor();
     await page.fill('#help-search', '');
@@ -662,6 +673,7 @@ try {
     await page.click('#coi-open');
     assert.equal(await page.inputValue('#coi-group'), 'service-provider-tier-2', 'tier comes from the invite');
     await page.locator('#coi-group-from', { hasText: "tier on the vendor's invite" }).waitFor();
+    await page.locator('#coi-tier-note', { hasText: 'Janitorial' }).waitFor();
     await page.selectOption('#coi-group', 'service-provider-tier-1');
     assert.equal((await page.textContent('#coi-group-from')).trim(), '', 'note goes away when the reviewer picks another tier');
     const where = await page.evaluate(async () => {

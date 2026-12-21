@@ -568,6 +568,29 @@
         "label": {
           "type": "string"
         },
+        "whoFits": {
+          "description": "Service-provider tiers: plain words on what work falls in this tier, shown wherever a reviewer picks a tier. The shipped text is a sample; edit it to fit your operations.",
+          "type": "object",
+          "required": [
+            "summary",
+            "examples"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "summary": {
+              "type": "string",
+              "minLength": 1
+            },
+            "examples": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxItems": 12
+            }
+          }
+        },
         "status": {
           "description": "sample = shipped, not yet decided. Invites stay locked for this group until it is accepted, edited or not-required.",
           "enum": [
