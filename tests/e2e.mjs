@@ -14,9 +14,10 @@ if (unknown.length) { console.error('Unknown argument: ' + unknown.join(' ') + '
 
 const html = readFileSync(new URL('../dist/vendor-intake.html', import.meta.url));
 let formHtml = '';   // the vendor form the reviewer app made, served at /form.html
+let bareFormHtml = '';   // a vendor form that asks for no insurance, served at /form-no-insurance.html
 const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(req.url.startsWith('/form.html') ? formHtml : html);
+  res.end(req.url.startsWith('/form-no-insurance.html') ? bareFormHtml : req.url.startsWith('/form.html') ? formHtml : html);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
@@ -882,6 +883,107 @@ try {
     await p.click('#open-full');
     await p.locator('.card.more').first().waitFor();
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll');
+    await ctx.close();
+  });
+
+  /* A vendor type whose every tier is marked not required asks for no insurance. The invite says so and
+     the form drops its Insurance step. Every other step here uses a form that does ask for insurance. */
+  let bare = null;
+  await step('no insurance asked: the invite says so, and the vendor form can still be signed and locked', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+    const p = await ctx.newPage(); watch(p, 'no insurance, reviewer');
+    await p.addInitScript(STRAY);
+    await p.goto(appUrl + '?demo');
+    await p.fill('#company', 'Sample Facilities Co');
+    await p.fill('#me-name', 'John Doe');
+    await p.fill('#me-title', 'Risk Manager');
+    await p.click('#create');
+    await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
+    for (const tier of [1, 2, 3]) {
+      await p.click(`[data-group=service-provider-tier-${tier}]`);
+      await p.fill('#dec-reason', 'These vendors only work remotely.');
+      await p.click('#not-required');
+      await p.locator('.banner.ok', { hasText: `Saved as version ${tier}.` }).waitFor();
+    }
+    await p.locator('.banner.ok', { hasText: 'Invites unlocked for service providers' }).waitFor();
+    await p.click('nav button[data-view=settings]');
+    await p.fill('#s-contact-email', 'ap@samplefacilities.example');
+    await p.fill('#s-contact-phone', '(555) 010-0142');
+    await p.click('#save-settings');
+    await p.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+    await p.click('nav button[data-view=invite]');
+    await p.locator('#inv-group').waitFor();
+    assert.deepEqual(await p.locator('#inv-group option').allTextContents(), ['No insurance asked for this vendor type']);
+    await p.fill('#inv-name', 'Sample Courier Co');
+    await p.click('#create-form');
+    const pass = (await p.textContent('#passphrase')).trim();
+    const made = await downloaded(p, () => p.click('#download-form'));
+    bareFormHtml = made.bytes.toString('utf8');
+    assert.ok(bareFormHtml.includes('"insurance":null'), 'the form is told to ask for no insurance');
+
+    const vctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    const f = await vctx.newPage(); watch(f, 'no insurance, vendor form');
+    await f.addInitScript(STRAY);
+    await f.goto(url + 'form-no-insurance.html');
+    await f.locator('h1', { hasText: 'Welcome, Sample Courier Co' }).waitFor();
+    await f.click('#next');
+    await f.fill('#legalName', 'Sample Courier Co LLC');
+    await f.selectOption('#entityType', 'llc');
+    await f.fill('#physicalAddress', '100 Sample Way, Anytown, CA 90000');
+    await f.check('#remitSame');
+    await f.click('#next');
+    await f.fill('#c-primary-name', 'Sam Example');
+    await f.fill('#c-primary-phone', '(555) 010-0110');
+    await f.fill('#c-primary-email', 'sam@samplecourier.example');
+    for (const r of ['ar', 'safety', 'emergency', 'banking']) await f.selectOption(`#c-${r}-who`, 'same:primary');
+    await f.click('#next');
+    await f.fill('#nameOnReturn', 'Sample Courier Co LLC');
+    await f.selectOption('#classification', 'llc');
+    await f.fill('#tin', '12-3456789');
+    await f.setInputFiles('#w9-file', { name: 'w9 signed.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+    await f.locator('#w9-file-status', { hasText: 'Attached' }).waitFor();
+    await f.click('#next');
+    await f.click('#method-check');
+    await f.click('#next');
+    /* Payment goes straight to Agreements: there is no Insurance step to fill in. */
+    await f.locator('.lbl', { hasText: 'Step 6 of 9: Agreements' }).waitFor();
+    await f.click('#next');
+    await f.locator('h1', { hasText: 'Review and sign' }).waitFor({ timeout: 10000 });
+    assert.deepEqual(await f.locator('.card dl.sum dt').allTextContents(), ['Business', 'Business type', 'Main contact', 'Tax ID', 'Payment', 'Attachments', 'Agreements'],
+      'the summary lists what the form asked for, with no Insurance row');
+    await f.fill('#sign-title', 'Owner');
+    await f.check('#consent');
+    await f.check('#intent');
+    await f.click('#next');
+    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
+    assert.equal(await f.locator('[data-part=insurance]').count(), 0, 'the final copy has no Insurance part');
+    await f.click('#next');
+    await f.fill('#passphrase', pass);
+    const sub = await downloaded(f, () => f.click('#build'));
+    assert.equal(sub.name, 'V-0001 Sample Courier Co LLC submission.visub');
+    assert.equal(sub.bytes.subarray(0, 7).toString(), 'VISUB1\n');
+    await vctx.close();
+    bare = { ctx, p, sub };
+  });
+
+  await step('no insurance asked: the locked file imports and nothing about insurance is flagged', async () => {
+    const { ctx, p, sub } = bare;
+    lastPage = p;   // the vendor form's page is closed; a failure here should print this page
+    await p.click('nav button[data-view=import]');
+    await p.setInputFiles('#imp-file', { name: sub.name, mimeType: 'application/octet-stream', buffer: sub.bytes });
+    await p.locator('.banner.info', { hasText: 'Passphrase filled in' }).waitFor();
+    await p.click('#unlock');
+    await p.locator('.banner.ok', { hasText: 'file check codes match' }).waitFor();
+    await p.locator('#own-checks li[data-check=form]', { hasText: 'This is the form you sent, unchanged.' }).waitFor();
+    assert.equal(await p.locator('#own-checks li[data-check=insurance]').count(), 0, 'no insurance comparison is claimed when none was asked for');
+    assert.equal(await p.locator('#tamper-flag').count(), 0);
+    await p.click('#save-import');
+    await p.locator('h1', { hasText: 'V-0001 Sample Courier Co' }).waitFor();
+    await p.locator('.chip', { hasText: 'Submitted' }).first().waitFor();
+    await p.locator('#gaps h3', { hasText: "What's missing" }).waitFor();
+    assert.deepEqual(await p.locator('#gaps li[data-gap]').evaluateAll(l => l.map(x => x.dataset.gap)), ['emergency-phone'],
+      'no missing certificate is reported for a vendor who was never asked for one');
+    assert.equal(await p.locator('#coi-card').count(), 0, 'no certificate check is offered');
     await ctx.close();
   });
 

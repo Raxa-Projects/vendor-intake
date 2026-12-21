@@ -419,13 +419,13 @@
         ['Payment', (F.payment.method || '').toUpperCase() + (F.payment.last4 ? ', ' + F.payment.bankName + ' ending ' + F.payment.last4 : '')],
         CFG.insurance ? ['Insurance', (ctxFiles.coi ? 'COI attached' : 'No COI') + (insuranceBlock().notes.length ? ', ' + insuranceBlock().notes.length + ' note' + (insuranceBlock().notes.length > 1 ? 's' : '') : '')] : null,
         ['Attachments', Object.values(ctxFiles).map(f => f.name).join(', ') || 'None'],
-        ['Agreements', CFG.agreements.filter(a => F.agreements[a.id]).length + ' of ' + CFG.agreements.length + ' agreed']];
+        ['Agreements', CFG.agreements.filter(a => F.agreements[a.id]).length + ' of ' + CFG.agreements.length + ' agreed']].filter(Boolean);
       const rowStep = { Business: 'business', 'Main contact': 'contacts', 'Tax ID': 'tax', Payment: 'payment', Agreements: 'agreements' };
       for (const r of rows) if (todo.includes(rowStep[r[0]])) r[1] = 'Not finished';
       return [
         h('h1', { id: 'step-title', tabindex: '-1' }, 'Review and sign'),
         todo.length ? finishList(todo, 'Finish ' + (todo.length === 1 ? 'this step' : 'these ' + todo.length + ' steps') + ' before you can download the file:') : null,
-        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.filter(Boolean).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
+        h('div', { class: 'card' }, h('dl', { class: 'sum' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v || '')]))),
         h('button', { class: 'btn link', type: 'button', onclick: () => go(1) }, 'Go back and change something'),
         field('sign-name', 'Your full name', 'sign.name', { required: true, autocomplete: 'name', max: 120,
           hint: mainName && s.name === mainName ? 'Filled in from your main contact. Change it if someone else signs.' : null }),
