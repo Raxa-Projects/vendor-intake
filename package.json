@@ -1,6 +1,6 @@
 {
   "name": "vendor-intake",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Free, local-only vendor onboarding and screening for small companies. One HTML file.",
   "license": "MIT",
   "private": true,

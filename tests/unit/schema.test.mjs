@@ -54,7 +54,7 @@ test('settings schema accepts the defaults the setup screen writes', () => {
   const s = {
     schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: '2026-12-11T10:00:00Z',
     company: { name: 'Sample Facilities Co', state: 'CA' }, vendorTypes: ['service-provider'],
-    fmcsaLookups: false, trackAllPolicies: false, approvals: { exceptionApprovers: 1, tier3SecondSignoff: false },
+    fmcsaLookups: false, trackAllPolicies: false, approvals: { exceptionApprovers: 1, tier3SecondSignoff: false, approvers: [{ title: 'Vice President of Operations' }] },
     reviewers: [{ name: 'John Doe', title: 'Risk Manager' }]
   };
   assert.ok(settingsSchema(s), errs(settingsSchema));
@@ -91,6 +91,21 @@ test('vendor events: invites carry a form and passphrase; callbacks use a number
     result: { overall: 'needs-info', lines: [], conditions: [] }, nameMatch: { result: 'match', ok: true } };
   assert.ok(eventSchema(coi), errs(eventSchema));
   assert.equal(eventSchema({ ...coi, requirementsVersion: undefined }), false, 'a COI check records the requirements version it was judged against');
+});
+
+test('vendor events: decisions and additional approver sign-offs', () => {
+  const by = { name: 'Jane Doe', title: 'Office Manager' };
+  const ev = { schemaVersion: '1.0', kind: 'vendor-intake/event', type: 'decision-made', at: '2026-12-22T10:00:00Z', vendorId: 'V-0005', by,
+    decision: 'approve-exception', checked: [], exception: { items: [{ id: 'coi:cgl', text: 'General liability' }], reason: 'Only electrician available.', endsOn: '2027-02-20' },
+    signoff: { name: 'Jane Doe', title: 'Office Manager', role: 'reviewer', at: '2026-12-22T10:00:00Z' }, route: [{ title: 'Vice President of Operations' }] };
+  assert.ok(eventSchema(ev), errs(eventSchema));
+  assert.equal(eventSchema({ ...ev, signoff: undefined }), false, 'an exception is signed');
+  assert.equal(eventSchema({ ...ev, decision: 'not-approved', exception: undefined }), false, 'no comes with a reason');
+  assert.ok(eventSchema({ schemaVersion: '1.0', kind: 'vendor-intake/event', type: 'decision-made', at: '2026-12-22T10:00:00Z', vendorId: 'V-0005', by, decision: 'needs-info', needs: 'A new COI.' }), errs(eventSchema));
+  const sign = { schemaVersion: '1.0', kind: 'vendor-intake/event', type: 'approval-signed', at: '2026-12-23T10:00:00Z', vendorId: 'V-0005',
+    by: { name: 'John Doe', title: 'Vice President of Operations' }, step: 0, title: 'Vice President of Operations', approve: true };
+  assert.ok(eventSchema(sign), errs(eventSchema));
+  assert.equal(eventSchema({ ...sign, approve: false }), false, 'a no from an approver says why');
 });
 
 test('settings accept the vendor contact and reviewer roles', () => {

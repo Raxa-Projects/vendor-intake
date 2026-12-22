@@ -155,7 +155,7 @@ window.VIScreens = function (api) {
         h('table', { id: 'vendors' }, h('thead', {}, h('tr', {}, h('th', {}, 'Vendor'), h('th', {}, 'Type'), h('th', {}, 'Status'), h('th', {}, 'Who has it'), h('th', {}, 'Updated'))), body),
         h('p', { class: 'small mute', style: 'margin-top:8px' }, 'The tool moves each vendor folder when its status changes. If someone drags a folder by hand, a fix-it note shows above.')),
       state.mode === 'demo' && !L.vendors.length ? h('div', { class: 'card' }, h('h3', {}, 'Demo'),
-        h('p', { class: 'small mute' }, 'Add four made-up vendors to see each status. ' + (state.memoryDemo ? 'They last until you close or reload this tab.' : 'They stay in this browser only.')),
+        h('p', { class: 'small mute' }, 'Add five made-up vendors to see each status. ' + (state.memoryDemo ? 'They last until you close or reload this tab.' : 'They stay in this browser only.')),
         h('button', { class: 'btn', id: 'seed', onclick: seedDemo }, 'Add sample vendors')) : null,
       h('div', { class: 'card desk-only' }, h('h3', {}, 'Records'),
         h('div', { class: 'row' },
@@ -194,7 +194,8 @@ window.VIScreens = function (api) {
         latestSubmission(v).then(sub => { gapLine.textContent = quickLine(v, sub); }).catch(() => {});
         return h('button', { class: 'need-card', 'data-need': v.id, onclick: () => openVendor(v.id) },
           h('span', { class: 'need-top' }, h('b', {}, s.name), chip(V.STATUS_LABEL[s.status], V.STATUS_CHIP[s.status])),
-          h('span', { class: 'need-sub' }, V.TYPE_LABEL[s.type] + '. Updated ' + short(s.updatedAt) + '.'), gapLine);
+          h('span', { class: 'need-sub' }, V.TYPE_LABEL[s.type] + '. Updated ' + short(s.updatedAt) + '.'),
+          s.decision && s.decision.waiting ? h('span', { class: 'need-gap' }, 'Waiting on ' + s.decision.waiting.title + ' to sign.') : gapLine);
       }),
       list.length ? null : h('p', { class: 'mute' }, showAll ? 'No vendors yet.' : 'Tap All to see every vendor.'),
       h('p', { class: 'small mute', style: 'margin-top:12px' }, 'Invite, Import and Settings are under Menu. They work best on a computer.'));
@@ -216,6 +217,8 @@ window.VIScreens = function (api) {
     if (s.bank.flagged && !s.bank.approved) flags.push(chip('Bank change: call back', 'bad'));
     if (V.agreementsToReack(s.acknowledged, state.agreements.agreements).length) flags.push(chip('Agreement changed', 'warn'));
     if (v.conflicts.length) flags.push(chip('Sync conflict', 'warn'));
+    if (s.decision && s.decision.waiting) flags.push(chip('Waiting on ' + s.decision.waiting.title, 'warn'));
+    if (s.status === 'approved-exception' && s.decision && s.decision.endsOn) flags.push(chip('Exception ends ' + s.decision.endsOn, ''));
     const ls = V.lockState(v.lock, person());
     return h('tr', { 'data-vendor': v.id },
       h('td', {}, h('button', { class: 'linkish', onclick: () => openVendor(v.id) }, h('b', {}, v.id + ' ' + s.name)),
@@ -537,7 +540,7 @@ window.VIScreens = function (api) {
   function gapsCard(v, sub) {
     const imp = v.events.filter(e => e.type === 'submission-imported').pop();
     const gaps = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date(), checks: imp && imp.formChecks });
-    const foot = h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Insurance limits are not checked here yet. These are fixed rules, not advice; the final call is yours.');
+    const foot = h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'These are fixed rules, not advice; the final call is yours.');
     if (!gaps.length) return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing"), h('div', { class: 'banner ok', style: 'margin:0' }, 'Nothing missing by these rules.'), foot);
     return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing (" + gaps.length + ')'),
       h('ul', { class: 'gaps' }, gaps.map(g => h('li', { 'data-gap': g.id }, g.text))), foot);
@@ -547,12 +550,12 @@ window.VIScreens = function (api) {
     const s = v.summary, l = s.latest || {};
     const reack = V.agreementsToReack(s.acknowledged, state.agreements.agreements);
     const actions = [];
-    if (!readOnly && s.status === 'submitted') actions.push(h('button', { class: 'btn pri', id: 'start-review', onclick: async () => {
+    if (!readOnly && (s.status === 'submitted' || s.status === 'needs-info')) actions.push(h('button', { class: 'btn pri', id: 'start-review', onclick: async () => {
       await S.writeEvent(v.handle, { type: 'review-started', at: nowIso(), vendorId: v.id, by: by() });
       try { await settle(await findVendor(v.id)); state.msg = ['ok', 'Review started. ' + v.id + ' moved to 2 In Progress.']; }
       catch (e) { state.msg = ['bad', e.message]; }
       openVendor(v.id);
-    } }, 'Start review'));
+    } }, s.status === 'needs-info' ? 'Review again' : 'Start review'));
     if (!readOnly && s.status === 'invited') actions.push(h('button', { class: 'btn', onclick: () => reissue(v) }, 'Make a new form'));
     actions.push(h('button', { class: 'btn desk-only', id: 'save-file', onclick: () => saveVendorFile(v) }, 'Save Vendor File.html'));
     actions.push(h('button', { class: 'btn desk-only', onclick: () => window.print() }, 'Print'));
@@ -577,9 +580,11 @@ window.VIScreens = function (api) {
             ['Payment', l.paymentMethod + (l.bankLast4 ? ', ' + l.bankName + ' ending ' + l.bankLast4 : '')],
             ['Signed', l.signedBy + ', ' + fmtDate(l.signedAt)]].filter(r => r[1]).map(([k, val]) => [h('dt', {}, k), h('dd', {}, val)]))
           : h('p', { class: 'mute' }, 'No submission yet. Invited ' + short(s.invitedAt) + ' by ' + s.invitedBy.name + '.')),
+      decisionCard(v, readOnly),
       gapsCard(v, sub),
       coiCard(v, readOnly),
       bankCard(v, readOnly),
+      checklistCard(v, sub, readOnly),
       reack.length ? h('div', { class: 'banner warn', id: 'reack' }, h('b', {}, 'Agreement changed since this vendor agreed. '),
         reack.map(r => r.name + ' (agreed v' + r.agreed + ', now v' + r.current + ')').join('; '), '. Ask them to agree again at their next requalification.') : null,
       h('div', { class: 'card more' }, h('h3', {}, 'Every record, oldest first'),
@@ -626,6 +631,206 @@ window.VIScreens = function (api) {
         } }, 'Approve bank change')));
     }
     return h('div', { class: 'card', id: 'bank-card' }, parts);
+  }
+
+  /* ---------- decision (build step 3): review checklist, decision, sign-off, additional approvers ---------- */
+  const KIND_CHIP = { fail: ['Does not meet', 'bad'], below: ['Below target', 'warn'], check: ['Look at this', ''] };
+  function reviewInputs(v, sub) {
+    const s = v.summary;
+    const imp = v.events.filter(e => e.type === 'submission-imported').pop();
+    const gaps = V.findGaps({ summary: s, submission: sub, agreements: state.agreements.agreements, now: new Date(), checks: imp && imp.formChecks });
+    const coi = v.events.filter(e => e.type === 'coi-checked').pop() || null;
+    const insuranceAsked = state.req.groups.some(g => g.vendorType === s.type && g.status !== 'not-required');
+    return { coi, list: V.reviewChecklist({ summary: s, coi, insuranceAsked, gaps }) };
+  }
+  function itemList(items) {
+    return h('ul', { class: 'review-list' }, items.map(i => h('li', { 'data-item': i.id, 'data-kind': i.kind }, chip(KIND_CHIP[i.kind][0], KIND_CHIP[i.kind][1]), ' ', i.text)));
+  }
+  const DONE_PHRASE = { 'needs-info': 'waits on more info from the vendor', 'not-approved': 'is not approved', approved: 'is approved', 'approved-exception': 'is approved with exception', 'in-review': 'is in review' };
+  function doneText(id, status) {
+    const f = V.folderFor(status);
+    return id + ' ' + (DONE_PHRASE[status] || 'is ' + V.STATUS_LABEL[status].toLowerCase()) + (f === '2 In Progress' ? '.' : ' and moved to ' + f + '.');
+  }
+  const SUGGESTS = 'It suggests. You decide. These checks are recommendations from fixed rules, not legal, tax or insurance advice.';
+
+  function checklistCard(v, sub, readOnly) {
+    const s = v.summary;
+    if (s.status !== 'in-review' || (s.decision && s.decision.waiting)) return null;
+    const { list } = reviewInputs(v, sub);
+    return h('div', { class: 'card', id: 'review-checklist' },
+      h('h3', {}, 'Review checklist'),
+      list.items.length ? itemList(list.items) : h('div', { class: 'banner ok', style: 'margin:0' }, 'Nothing on the list. What was checked meets the requirements.'),
+      list.blockers.length ? h('div', { class: 'banner warn' }, list.blockers.join(' ')) : null,
+      readOnly ? null : h('div', { class: 'row', style: 'margin-top:10px' },
+        h('button', { class: 'btn', id: 'ask-info', onclick: () => decisionScreen(v, sub, 'needs-info') }, 'Ask for more info'),
+        h('button', { class: 'btn pri', id: 'go-decision', onclick: () => decisionScreen(v, sub) }, 'Go to decision')),
+      h('p', { class: 'small mute', style: 'margin:8px 0 0' }, SUGGESTS));
+  }
+
+  /* The decision on file, who has signed and who it waits on. An additional approver signs here. */
+  function decisionCard(v, readOnly) {
+    const s = v.summary, d = s.decision;
+    if (!d) return null;
+    const e = v.events.filter(x => x.type === 'decision-made').pop() || {};
+    const parts = [h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Decision'),
+      chip(d.withdrawn ? 'Withdrawn' : d.declined ? 'Not approved' : V.DECISION_LABEL[d.decision], d.withdrawn ? 'warn' : d.declined || d.decision === 'not-approved' ? 'bad' : d.decision === 'needs-info' || d.waiting ? 'warn' : 'ok'))];
+    parts.push(h('p', { class: 'small' }, V.describe(e) + ' Recorded ' + fmtDate(d.at) + ' by ' + d.by.name + '.'));
+    if (d.decision === 'needs-info' && s.status === 'needs-info')
+      parts.push(h('p', { class: 'small mute' }, 'Send the vendor what you need. When their new copy comes in, import it as usual, or press Review again to go on without it.'));
+    if (d.withdrawn)
+      parts.push(h('div', { class: 'banner warn', id: 'withdrawn' }, 'Before every approver signed, ' + d.withdrawn.why + ' (' + fmtDate(d.withdrawn.at) + '). This decision no longer counts. Review the vendor and decide again.'));
+    if (d.route.length) {
+      parts.push(h('ol', { class: 'route', id: 'route' }, d.route.map((r, i) => {
+        const sg = d.signed[i];
+        const who = r.title + (r.name ? ' (' + r.name + ')' : '') + (i === d.route.length - 1 ? ', final say' : '');
+        return h('li', { 'data-step': String(i) }, who + ': ',
+          sg ? (sg.approve ? 'approved by ' : 'not approved by ') + sg.by.name + ', ' + fmtDate(sg.at) + (sg.note ? '. ' + sg.note : '')
+            : d.waiting && i === d.signed.length ? h('b', {}, 'waiting') : d.declined || d.withdrawn ? 'not needed' : 'next');
+      })));
+    }
+    if (s.status === 'approved-exception' && d.endsOn)
+      parts.push(h('p', { class: 'small mute' }, 'The exception ends ' + d.endsOn + '. The date is on record only; the app doesn\'t remind anyone yet.'));
+    if (d.waiting) {
+      parts.push(h('p', { class: 'small mute' }, 'Waiting on ' + d.waiting.title + '. They open this vendor in the shared records folder and sign here. The app can\'t email them.'));
+      if (!readOnly) {
+        const box = h('div');
+        const note = h('textarea', { id: 'sign-note', rows: '2', placeholder: 'Note (needed if you don\'t approve)' });
+        const sign = async approve => {
+          const ok = V.canSignStep(s, person());
+          if (!ok.ok) return err(box, ok.reason);
+          if (!approve && !note.value.trim()) return err(box, 'Say why it is not approved.');
+          await S.writeEvent(v.handle, { type: 'approval-signed', at: nowIso(), vendorId: v.id, by: by(), step: d.signed.length, title: d.waiting.title,
+            approve, note: note.value.trim() || undefined });
+          try {
+            await settle(await findVendor(v.id));
+            const st = (await findVendor(v.id)).summary;
+            state.msg = ['ok', st.decision.waiting ? 'Signed. It goes to ' + st.decision.waiting.title + ' next.'
+              : 'Signed. ' + doneText(v.id, st.status)];
+          } catch (x) { state.msg = ['bad', x.message]; }
+          await writeRegisterQuietly();
+          openVendor(v.id);
+        };
+        parts.push(h('div', { class: 'field' }, h('label', { for: 'sign-note' }, 'Your note'), note),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn pri', id: 'sign-approve', onclick: () => sign(true) }, 'Approve as ' + d.waiting.title),
+            h('button', { class: 'btn', id: 'sign-decline', onclick: () => sign(false) }, 'Don\'t approve')), box);
+      }
+    }
+    return h('div', { class: 'card', id: 'decision-card' }, parts);
+  }
+
+  function decisionScreen(v, sub, preset) {
+    const s = v.summary, { coi, list } = reviewInputs(v, sub);
+    const msg = h('div');
+    const KEYS = ['approve', 'approve-exception', 'not-approved', 'needs-info'];
+    const radios = {};
+    const radioRow = h('div', { class: 'row', role: 'radiogroup', 'aria-label': 'Decision', id: 'dec-pick' }, KEYS.map(k => {
+      radios[k] = h('input', { type: 'radio', name: 'dec', id: 'dec-' + k, value: k, checked: k === preset, onchange: () => update() });
+      return h('label', { class: 'check', for: 'dec-' + k }, radios[k], V.DECISION_LABEL[k]);
+    }));
+    const picked = () => (KEYS.find(k => radios[k].checked) || '');
+
+    const checks = list.checks.map((c, i) => ({ item: c, box: h('input', { type: 'checkbox', id: 'chk-' + i, 'data-item': c.id }) }));
+    const checkSec = h('div', { id: 'dec-checks' }, h('h3', {}, 'Checked by you'),
+      h('p', { class: 'small mute' }, 'Tick each one once you have looked at it.'),
+      checks.map(c => h('label', { class: 'check', for: c.box.id }, c.box, c.item.text)));
+
+    const exReason = h('textarea', { id: 'ex-reason', rows: '3', placeholder: 'Why this vendor is approved anyway' });
+    const exCond = h('textarea', { id: 'ex-conditions', rows: '2', placeholder: 'Conditions, like a new COI by a date, or limits on the work' });
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const exEnds = h('input', { type: 'date', id: 'ex-ends', min: tomorrow });
+    const exSec = h('div', { id: 'dec-exception' }, h('h3', {}, 'Exception'),
+      itemList(list.fails),
+      h('div', { class: 'field' }, h('label', { for: 'ex-reason' }, 'Reason'), exReason),
+      h('div', { class: 'field' }, h('label', { for: 'ex-conditions' }, 'Conditions (optional)'), exCond),
+      h('div', { class: 'field' }, h('label', { for: 'ex-ends' }, 'Exception ends'), exEnds),
+      h('p', { class: 'small mute' }, 'The end date is recorded. The app doesn\'t remind anyone yet.'));
+
+    const biz = list.below.map((b, i) => ({ item: b, box: h('textarea', { id: 'biz-' + i, rows: '2', 'data-item': b.id, placeholder: 'Why taking less is fine for this vendor' }) }));
+    const bizSec = h('div', { id: 'dec-business' }, h('h3', {}, 'Business decision'),
+      h('p', { class: 'small mute' }, 'Taking less is a business decision, not a compliance failure.'),
+      biz.map(b => h('div', { class: 'field' }, h('label', { for: b.box.id }, b.item.text), b.box)));
+
+    const needs = h('textarea', { id: 'needs-text', rows: '3', placeholder: 'What the vendor needs to send, like a COI showing $2M general aggregate' });
+    const needsSec = h('div', { id: 'dec-needs' }, h('div', { class: 'field' }, h('label', { for: 'needs-text' }, 'What you need from the vendor'), needs));
+    const noReason = h('textarea', { id: 'no-reason', rows: '3' });
+    const noSec = h('div', { id: 'dec-no' }, h('div', { class: 'field' }, h('label', { for: 'no-reason' }, 'Reason'), noReason));
+
+    const me = person();
+    const confirm = h('input', { type: 'checkbox', id: 'sign-confirm' });
+    const confirmText = h('span');
+    const routeBox = h('div', { id: 'dec-route' });
+    const signSec = h('div', { id: 'dec-sign' }, h('h3', {}, 'Sign-off'),
+      h('p', { class: 'small' }, (me.name || 'No name yet') + ', ' + (me.title || 'no title yet') + ' (' + (me.role === 'approver' ? 'approver' : 'reviewer') + ')'),
+      h('label', { class: 'check', for: 'sign-confirm' }, confirm, confirmText), routeBox);
+    const foot = h('p', { class: 'small mute', id: 'dec-foot' });
+
+    function update() {
+      const d = picked(), route = V.routeFor(state.settings, list, d);
+      const approving = d === 'approve' || d === 'approve-exception';
+      checkSec.hidden = !approving || !checks.length;
+      exSec.hidden = d !== 'approve-exception';
+      bizSec.hidden = !approving || !biz.length;
+      needsSec.hidden = d !== 'needs-info';
+      noSec.hidden = d !== 'not-approved';
+      signSec.hidden = !V.needsSignoff(list, d);
+      confirmText.textContent = route.length
+        ? 'I recommend this decision and send it to the approvers below. Recorded with today\'s date and time.'
+        : 'I approve ' + (d === 'approve-exception' ? 'the exception' : '') + (d === 'approve-exception' && biz.length ? ' and ' : '') + (biz.length ? 'the business decision' : '') + ' above. Recorded with today\'s date and time.';
+      routeBox.replaceChildren(...(route.length ? [h('p', { class: 'small' }, 'Then it goes to:'),
+        h('ol', { class: 'route' }, route.map((r, i) => h('li', {}, r.title + (r.name ? ' (' + r.name + ')' : '') + (i === route.length - 1 ? ', final say' : ''))))]
+        : me.role === 'approver' ? [] : [h('p', { class: 'small warnnote' }, 'An approver signs this. Switch to Approver in Settings, or add additional approvers there.')]));
+      foot.textContent = 'Saved as a new dated file. Nothing is overwritten. ' + (!d ? '' : route.length ? 'The vendor stays in 2 In Progress until the last approver signs.'
+        : d === 'needs-info' ? 'The vendor stays in 2 In Progress.' : d === 'not-approved' ? 'The vendor moves to 3 Failed.' : 'The vendor moves to 4 Complete.');
+    }
+
+    const save = h('button', { class: 'btn pri', id: 'save-decision', onclick: async () => {
+      const dec = picked();
+      const route = V.routeFor(state.settings, list, dec);
+      const d = { decision: dec, reason: noReason.value, needs: needs.value,
+        checked: Object.fromEntries(checks.map(c => [c.item.id, c.box.checked])),
+        exception: { reason: exReason.value, conditions: exCond.value, endsOn: exEnds.value },
+        business: Object.fromEntries(biz.map(b => [b.item.id, b.box.value])),
+        signoff: Object.assign({}, me, { confirmed: confirm.checked }) };
+      const problems = V.checkDecision(list, d, { today: today(), route });
+      if (problems.length) return msg.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, problems.length === 1 ? problems[0] : h('ul', {}, problems.map(x => h('li', {}, x)))));
+      save.disabled = true;
+      const at = nowIso();
+      const ev = { type: 'decision-made', at, vendorId: v.id, by: by(), decision: dec };
+      if (dec === 'needs-info') ev.needs = needs.value.trim();
+      if (dec === 'not-approved') ev.reason = noReason.value.trim();
+      if (dec === 'approve' || dec === 'approve-exception') {
+        ev.checked = list.checks.map(c => ({ id: c.id, text: c.text }));
+        if (dec === 'approve-exception') ev.exception = Object.assign({ items: list.fails.map(f => ({ id: f.id, text: f.text })), reason: exReason.value.trim(), endsOn: exEnds.value },
+          exCond.value.trim() ? { conditions: exCond.value.trim() } : {});
+        if (biz.length) ev.business = biz.map(b => ({ id: b.item.id, text: b.item.text, reason: b.box.value.trim() }));
+        if (V.needsSignoff(list, dec)) ev.signoff = { name: me.name, title: me.title, role: me.role, at };
+        if (route.length) ev.route = route.map(r => r.name ? r : { title: r.title });
+        if (coi) Object.assign(ev, { coiCheckedAt: coi.at, groupId: coi.groupId, requirementsVersion: coi.requirementsVersion });
+      }
+      await S.writeEvent(v.handle, ev);
+      try {
+        await settle(await findVendor(v.id));
+        const st = (await findVendor(v.id)).summary;
+        state.msg = ['ok', 'Decision saved. ' + (st.decision.waiting ? 'It goes to ' + st.decision.waiting.title + ' next.'
+          : doneText(v.id, st.status))];
+      } catch (x) { state.msg = ['bad', x.message]; }
+      await writeRegisterQuietly();
+      openVendor(v.id);
+    } }, 'Save decision');
+
+    render(flash(),
+      h('div', { class: 'row', style: 'justify-content:space-between' }, h('button', { class: 'btn', id: 'back-to-vendor', onclick: () => openVendor(v.id) }, 'Back to ' + v.id)),
+      h('div', { class: 'card', id: 'decision' },
+        h('h1', {}, 'Decision for ' + v.id + ' ' + s.name),
+        needName(),
+        list.blockers.length ? h('div', { class: 'banner warn', id: 'dec-blockers' }, list.blockers.join(' ')) : null,
+        list.items.length ? h('details', { open: true }, h('summary', {}, 'Review checklist (' + list.items.length + ')'), itemList(list.items))
+          : h('p', { class: 'small mute' }, 'Nothing on the review checklist.'),
+        radioRow, checkSec, exSec, bizSec, needsSec, noSec, signSec, msg,
+        h('div', { class: 'row', style: 'justify-content:space-between;margin-top:12px' }, foot, save),
+        h('p', { class: 'small mute' }, SUGGESTS)));
+    update();
   }
 
   /* ---------- COI check: limits and conditions against the vendor type's requirements, and the named insured against the W-9 ---------- */
@@ -926,28 +1131,55 @@ window.VIScreens = function (api) {
       summary: sub('Sample HVAC Co', 'Other Sample Bank', '9032', '(555) 010-0199'), bankChanged: true, bankFrom: { bankName: 'Sample Bank', last4: '4417' }, bankTo: { bankName: 'Other Sample Bank', last4: '9032' } });
     await settle(await findVendor('V-0001'));
     await make('V-0002', 'Sample Landscaping', 'service-provider', 41);
-    await make('V-0003', 'Bluegate Freight LLC', 'motor-carrier', 9);
+    await make('V-0003', 'Sample Freight LLC', 'motor-carrier', 9);
     v = await findVendor('V-0003');
-    await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(4), vendorId: 'V-0003', by: who, file: '', jsonFile: '', checkCode: '2222 2222 2222 2222', filesMatched: 2, received: daysAgo(4).slice(0, 10), summary: sub('Bluegate Freight LLC', 'Sample Bank', '1200', '(555) 010-0150') });
+    await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(4), vendorId: 'V-0003', by: who, file: '', jsonFile: '', checkCode: '2222 2222 2222 2222', filesMatched: 2, received: daysAgo(4).slice(0, 10), summary: sub('Sample Freight LLC', 'Sample Bank', '1200', '(555) 010-0150') });
     await S.writeEvent(v.handle, { type: 'review-started', at: daysAgo(2), vendorId: 'V-0003', by: who });
     /* A made-up COI with a cargo limit under the minimum and a named insured that's a different company type than the W-9. */
     const mc = state.req.groups.find(g => g.id === 'motor-carrier');
     if (mc) {
       const yr = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10), am = { rating: 'A', size: 'VIII' };
-      const coi = { insuredName: 'Bluegate Freight Inc', checkedOn: daysAgo(1).slice(0, 10), policies: {
+      const coi = { insuredName: 'Sample Freight Inc', checkedOn: daysAgo(1).slice(0, 10), policies: {
         auto: { carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'combined-single-limit': 1000000 } },
         cgl: { carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'each-occurrence': 1000000, 'general-aggregate': 2000000, 'products-completed-ops-aggregate': 2000000 } },
         'wc-el': { carrier: 'Sample Comp Co', amBest: am, expires: yr, limits: { 'el-each-accident': 1000000, 'el-disease-each-employee': 1000000, 'el-disease-policy-limit': 1000000 } },
         cargo: { carrier: 'Sample Cargo Co', amBest: am, expires: yr, limits: { 'cargo-per-load': 50000 } },
         pollution: { applies: false }, umbrella: { applies: false, limits: {} } },
         conditions: Object.fromEntries((mc.conditions || []).filter(c => c.required && !c.amBest).map(c => [c.id, c.noticeDays != null ? c.noticeDays : true])) };
-      const nm = V.nameMatch(coi.insuredName, 'Bluegate Freight LLC', '');
+      const nm = V.nameMatch(coi.insuredName, 'Sample Freight LLC', '');
       await S.writeEvent(v.handle, { type: 'coi-checked', at: daysAgo(1), vendorId: 'V-0003', by: who, groupId: mc.id, groupLabel: mc.label, requirementsVersion: state.req.version || 0,
-        coi, result: R.evaluateCoi(mc, coi), nameMatch: { result: nm.result, ok: nm.ok, text: nm.text, legalName: 'Bluegate Freight LLC', dba: '' } });
+        coi, result: R.evaluateCoi(mc, coi), nameMatch: { result: nm.result, ok: nm.ok, text: nm.text, legalName: 'Sample Freight LLC', dba: '' } });
     }
     await settle(await findVendor('V-0003'));
-    await make('V-0004', 'Ridgeline Brokerage', 'broker-forwarder', 2);
-    state.msg = ['ok', 'Added four made-up vendors.'];
+    await make('V-0004', 'Sample Brokerage Co', 'broker-forwarder', 2);
+    /* A high-hazard vendor the site needs, short on liability limits even with its $1M umbrella. Its exception goes to the sample approver. */
+    await make('V-0005', 'Sample Electric Co', 'service-provider', 8);
+    v = await findVendor('V-0005');
+    await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(5), vendorId: 'V-0005', by: who, file: '', jsonFile: '', checkCode: '3333 3333 3333 3333', filesMatched: 4, received: daysAgo(5).slice(0, 10), summary: sub('Sample Electric Co', 'Sample Bank', '5521', '(555) 010-0160') });
+    await S.writeEvent(v.handle, { type: 'review-started', at: daysAgo(3), vendorId: 'V-0005', by: who });
+    const t3 = state.req.groups.find(g => g.id === 'service-provider-tier-3');
+    if (t3) {
+      const yr = new Date(Date.now() + 250 * 86400000).toISOString().slice(0, 10), am = { rating: 'A', size: 'VIII' };
+      const coi = { insuredName: 'Sample Electric Co', checkedOn: daysAgo(2).slice(0, 10), policies: {
+        cgl: { carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'each-occurrence': 1000000, 'general-aggregate': 2000000, 'products-completed-ops-aggregate': 2000000 } },
+        auto: { carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'combined-single-limit': 1000000 } },
+        'wc-el': { carrier: 'Sample Comp Co', amBest: am, expires: yr, limits: { 'el-each-accident': 1000000, 'el-disease-each-employee': 1000000, 'el-disease-policy-limit': 1000000 } },
+        umbrella: { applies: true, carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'each-occurrence': 1000000 } },
+        professional: { applies: false, limits: {} }, pollution: { applies: false, limits: {} }, cyber: { applies: false, limits: {} } },
+        conditions: Object.fromEntries((t3.conditions || []).filter(c => c.required && !c.amBest).map(c => [c.id, c.noticeDays != null ? c.noticeDays : true])) };
+      const nm = V.nameMatch(coi.insuredName, 'Sample Electric Co', '');
+      await S.writeEvent(v.handle, { type: 'coi-checked', at: daysAgo(2), vendorId: 'V-0005', by: who, groupId: t3.id, groupLabel: t3.label, requirementsVersion: state.req.version || 0,
+        coi, result: R.evaluateCoi(t3, coi), nameMatch: { result: nm.result, ok: nm.ok, text: nm.text, legalName: 'Sample Electric Co', dba: '' } });
+    }
+    await settle(await findVendor('V-0005'));
+    /* A sample approver, so the demo shows an exception going up. Only when the company hasn't set its own. */
+    let routed = '';
+    if (!((state.settings.approvals || {}).approvers || []).length) {
+      state.settings = await S.writeSettings(state.root, Object.assign({}, state.settings, {
+        approvals: Object.assign({ exceptionApprovers: 1, tier3SecondSignoff: false }, state.settings.approvals, { approvers: [{ title: 'Vice President of Operations' }] }) }));
+      routed = ' Exceptions now go to a sample Vice President of Operations; change that in Settings.';
+    }
+    state.msg = ['ok', 'Added five made-up vendors.' + routed];
     show('home');
   }
 

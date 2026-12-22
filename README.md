@@ -2,15 +2,15 @@
 
 Free, MIT-licensed vendor onboarding and screening for companies that can't afford a paid prequalification service. One HTML file. No server, no account. Records stay in a folder on your own computer or shared drive.
 
-Status: early build (v0.2.0). Build step 2, the foundation, is in: records folder, settings, insurance requirements editor, agreements, Invite, the vendor form, Import, the vendor file and the vendor register. Review checklists, decisions and the insurance step come in build step 3.
+Status: early version (v0.3.0). The foundation and the review are in: records folder, settings, insurance requirements editor, agreements, Invite, the vendor form with its insurance step, Import, the COI check, the review checklist, decisions with exception sign-off and additional approvers, the vendor file and the vendor register. Not built yet: renewal tracking, FMCSA lookups and the carrier and broker checks. See the [release notes](docs/release-notes/v0.3.0.md).
 
 ![Insurance requirements editor](docs/screenshot-requirements.png)
 
 ## Try it
 
-1. Download `dist/vendor-intake.html`.
+1. Download [vendor-intake.html](https://github.com/Raxa-Projects/vendor-intake/releases/latest/download/vendor-intake.html) from the latest release.
 2. Open it in Chrome or Edge on a computer.
-3. Click Choose records folder, or Try the demo (made-up records; opened from a file on your computer, they last until you close or reload the tab). In the demo, Add sample vendors fills the four folders with made-up vendors.
+3. Click Choose records folder, or Try the demo (made-up records; opened from a file on your computer, they last until you close or reload the tab). In the demo, Add sample vendors adds five made-up vendors, one of them a high-hazard vendor short on liability limits whose exception goes to a sample Vice President of Operations.
 
 To see the vendor side, open `dist/vendor-form-sample.html` in any browser, phone included. It uses made-up company settings.
 
@@ -24,6 +24,14 @@ flowchart LR
     D --> E[Import: unlock, check codes, compare]
     E --> F[Vendor folder in 1 New]
     F --> G[Start review: moves to 2 In Progress]
+    G --> H[COI check and review checklist]
+    H --> I{Decision}
+    I -->|Approve| J[4 Complete]
+    I -->|Exception or business decision| K[Additional approvers sign in order]
+    K -->|Last one approves| J
+    K -->|Not approved| L[3 Failed]
+    I -->|Not approved| L
+    I -->|Ask for more info| M[Stays in 2 In Progress until Review again]
 ```
 
 | Area | What it does |
@@ -40,17 +48,21 @@ flowchart LR
 | Vendor folders | Every change is a new dated file in `log/` with the person's name. `vendor.json` is rebuilt from the log. Moving a folder copies it, checks every hash, then removes the original |
 | Shared folder | Review locks in `_locks/` (30 minutes idle; an approver can take over), sync conflict copies flagged, duplicate folders set aside (never deleted), hand-moved folders fixed |
 | Invite aging | A chip at 30 days in 1 New, with Make a new form (review fix 5) |
-| What's missing | A card on the vendor screen that names each gap from fixed rules: no submission yet, bank change not called back or not approved, agreements not agreed or agreed to an older version, W-9 name not matching the legal name, no signed tax form, paper signature, payments to a different address, a 24-hour emergency number that is just the main number, no certificate of insurance, and each insurance note the vendor added. No AI. Insurance limits aren't checked here yet. The reviewer makes the call |
+| What's missing | A card on the vendor screen that names each gap from fixed rules: no submission yet, bank change not called back or not approved, agreements not agreed or agreed to an older version, W-9 name not matching the legal name, no signed tax form, paper signature, payments to a different address, a 24-hour emergency number that is just the main number, no certificate of insurance, and each insurance note the vendor added. No AI. Insurance limits are checked in the COI check, not here. The reviewer makes the call |
 | Insurance notes | On the Insurance step the vendor attaches their COI. Under each coverage asked for, "Different from what we asked for? Add a note" lets them pick why (not required for their business, exempt under state law, already waived, or other), explain in a few words and attach proof if they have it. A note never counts as meeting the requirement; it shows on What's missing as "Vendor says ... Your call." |
 | Reviewer on a phone | Home opens on the vendors that need you as big cards (Needs me or All). A vendor opens on What's missing with Start review; the history and documents sit behind Open the full file. Invite, Import and Settings are under Menu. Real records still need a computer: phone browsers can't open a folder, so on a phone the reviewer app runs the demo |
 | Bank changes | A new account or remit-to address is flagged. Log the callback on a number already on file; a second person approves (review fix 7) |
+| COI check | The reviewer enters what the certificate shows. Each line and endorsement is checked against the requirements for the vendor's tier, an umbrella counts toward the lines it covers, and the named insured is checked against the W-9 |
+| Review checklist | Sorts what the COI check and What's missing found: does not meet, below target, and things to look at, starting with the scope of work or rate sheet. It suggests; the reviewer decides. A bank change still waiting on approval has to be finished before anyone approves |
+| Decision | Approve, Approve with exception, Not approved or Ask for more info. An exception needs a reason, optional conditions and an end date. Each below-target item needs a business decision with a reason. Saved as a new dated file and the folder moves to match |
+| Additional approvers | Set in Settings, in order, with + Add approver. Exceptions and business decisions go to each one in turn and the last one has the final say. With none set, one approver signs. Each approver has to be someone who hasn't signed that decision yet. If the vendor sends a new submission or the COI is checked again before the last one signs, the decision is withdrawn and has to be made again. There's no server, so nothing is emailed: the approver opens the vendor in the shared folder and signs there. The checks are recommendations; each company sets its own approvers |
 | Help | A Help screen for reviewers: getting started, the records folder, inviting, insurance terms, the sample certificate, target and minimum limits, bank changes and agreements. A search box filters topics and terms |
 | Vendor help and sample certificate | A "? Help with this step" button under each step heading opens two or three plain notes for that step. "What this means" in the header opens every term: plain notes on additional insured, endorsements, primary and noncontributory, waiver of subrogation and more. A sample certificate built from the requirements you picked at Invite, with your company as additional insured, your limits, the endorsements to attach and what is usually accepted or sent back. The vendor can download it for their agent. It's an original layout, not an ACORD form, and it never reads or checks a real certificate |
 | Vendor Register.xlsx | Rebuilt from the vendor folders. Last 4 digits only. No coverage or renewal columns yet |
 
 The first screen says: "Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours."
 
-Not in this build on purpose: renewal tracking, Expiring Items and the Renewals panel. They wait on the open boundary question (brief open decision 6).
+Not in this build: renewal tracking, Expiring Items and the Renewals panel. An exception's end date is recorded, but nothing reminds anyone yet.
 
 The samples are not insurance or legal advice. The company chooses its own limits and the record shows who chose them.
 

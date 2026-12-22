@@ -167,8 +167,8 @@
       h('span', { class: 'lbl' }, 'Vendor types you screen'),
       f.types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
       h('span', { class: 'lbl', style: 'margin-top:10px' }, 'Options (both off by default)'),
-      h('label', { class: 'check' }, f.fmcsa, h('span', {}, 'FMCSA lookups for carriers and brokers. The only time the app goes online.')),
-      h('label', { class: 'check' }, f.track, h('span', {}, 'Track all policies for renewals, not only main coverage.')),
+      h('label', { class: 'check' }, f.fmcsa, h('span', {}, 'FMCSA lookups for carriers and brokers. Not built yet; this only saves your choice.')),
+      h('label', { class: 'check' }, f.track, h('span', {}, 'Track all policies for renewals, not only main coverage. Not built yet; this only saves your choice.')),
       h('div', { class: 'row', style: 'margin-top:12px' },
         h('button', { class: 'btn pri', id: 'create', onclick: async () => {
           const types = f.types.filter(c => c.checked).map(c => c.value);
@@ -189,7 +189,7 @@
             schemaVersion: '1.0', kind: 'vendor-intake/settings', createdAt: new Date().toISOString(),
             company,
             vendorTypes: types, fmcsaLookups: f.fmcsa.checked, trackAllPolicies: f.track.checked,
-            approvals: { exceptionApprovers: 1, tier3SecondSignoff: false }, reviewers: [person]
+            approvals: { exceptionApprovers: 1, tier3SecondSignoff: false, approvers: [] }, reviewers: [person]
           };
           const res = await S.initFolder(state.root, settings);
           state.settings = res.settings;
@@ -436,7 +436,22 @@
     const s = state.settings;
     const fmcsa = h('input', { type: 'checkbox', id: 's-fmcsa', checked: s.fmcsaLookups });
     const track = h('input', { type: 'checkbox', id: 's-track', checked: s.trackAllPolicies });
-    const second = h('input', { type: 'checkbox', id: 's-second', checked: s.approvals.tier3SecondSignoff });
+    /* Additional approvers: who exceptions go to, in order. The last one has the final say. */
+    const apRows = h('div', { id: 's-approvers' });
+    function apRow(a) {
+      const title = h('input', { type: 'text', class: 'ap-title', value: (a && a.title) || '', placeholder: 'Title, like Vice President of Operations' });
+      const name = h('input', { type: 'text', class: 'ap-name', value: (a && a.name) || '', placeholder: 'Name (optional)' });
+      const row = h('div', { class: 'row ap-row' }, h('span', { class: 'ap-num small mute' }), title, name,
+        h('button', { class: 'btn', type: 'button', 'aria-label': 'Remove this approver', onclick: () => { row.remove(); number(); } }, 'Remove'));
+      return row;
+    }
+    function number() {
+      const rows = [...apRows.querySelectorAll('.ap-row')];
+      rows.forEach((r, i) => { r.querySelector('.ap-num').textContent = (i + 1) + '.' + (i === rows.length - 1 ? ' Final say' : ''); });
+    }
+    ((s.approvals && s.approvals.approvers) || []).forEach(a => apRows.append(apRow(a)));
+    number();
+    const addAp = h('button', { class: 'btn', type: 'button', id: 's-add-approver', onclick: () => { apRows.append(apRow()); number(); apRows.lastChild.querySelector('.ap-title').focus(); } }, '+ Add approver');
     const types = Object.keys(TYPE_LABEL).map(t => h('input', { type: 'checkbox', value: t, checked: s.vendorTypes.includes(t) }));
     const cEmail = h('input', { type: 'email', id: 's-contact-email', value: s.company.contactEmail || '' });
     const cPhone = h('input', { type: 'tel', id: 's-contact-phone', value: s.company.contactPhone || '' });
@@ -464,20 +479,25 @@
         h('div', { class: 'field' }, h('label', { for: 's-contact-phone' }, 'Phone vendors call for the passphrase'), cPhone)),
       h('span', { class: 'lbl' }, 'Vendor types'),
       types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
-      h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (off by default)'),
-      h('label', { class: 'check' }, track, 'Track all policies for renewals (off by default)'),
-      h('label', { class: 'check' }, second, 'Tier 3 exceptions need a second sign-off'),
+      h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (not built yet; saves your choice)'),
+      h('label', { class: 'check' }, track, 'Track all policies for renewals (not built yet; saves your choice)'),
+      h('h3', {}, 'Additional approvers'),
+      h('p', { class: 'small mute' }, 'Who exceptions and business decisions go to after the reviewer signs, in order. The last one has the final say. Leave it empty and one approver signs alone. Set this to fit your company. The app\'s checks are recommendations, not rules you have to follow.'),
+      apRows, addAp,
       h('button', { class: 'btn pri', id: 'save-settings', onclick: async () => {
         const vt = types.filter(c => c.checked).map(c => c.value);
         if (!vt.length) return err.replaceChildren(h('div', { class: 'banner bad' }, 'Keep at least one vendor type.'));
         if (cEmail.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmail.value.trim())) return err.replaceChildren(h('div', { class: 'banner bad' }, 'That email address does not look right.'));
+        const approvers = [...apRows.querySelectorAll('.ap-row')].map(r => ({ title: r.querySelector('.ap-title').value.trim(), name: r.querySelector('.ap-name').value.trim() }))
+          .filter(a => a.title || a.name).map(a => a.name ? a : { title: a.title });
+        if (approvers.some(a => !a.title)) return err.replaceChildren(h('div', { class: 'banner bad' }, 'Give each additional approver a title.'));
         if (myName.value.trim() || myTitle.value.trim()) setMe({ name: myName.value.trim(), title: myTitle.value.trim(), role: myRole.value });
         const company = Object.assign({}, s.company);
         if (cEmail.value.trim()) company.contactEmail = cEmail.value.trim(); else delete company.contactEmail;
         if (cPhone.value.trim()) company.contactPhone = cPhone.value.trim(); else delete company.contactPhone;
         state.settings = await S.writeSettings(state.root, Object.assign({}, s, {
           company, vendorTypes: vt, fmcsaLookups: fmcsa.checked, trackAllPolicies: track.checked,
-          approvals: Object.assign({}, s.approvals, { tier3SecondSignoff: second.checked }) }));
+          approvals: Object.assign({ exceptionApprovers: 1, tier3SecondSignoff: false }, s.approvals, { approvers: approvers }) }));
         state.msg = ['ok', 'Settings saved.'];
         settingsScreen();
       } }, 'Save settings')));

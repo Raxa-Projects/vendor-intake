@@ -91,10 +91,35 @@
         "exceptionApprovers": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 3
+          "maximum": 3,
+          "description": "Older setting, kept so older settings files still load. The approvers list below is what routes exceptions."
         },
         "tier3SecondSignoff": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Older setting, kept so older settings files still load. Replaced by the approvers list."
+        },
+        "approvers": {
+          "description": "Additional approvers, in order. Exceptions and business decisions go to each one in turn; the last one has the final say. Each company sets its own.",
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": [
+              "title"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120
+              }
+            }
+          }
         }
       }
     },
