@@ -34,6 +34,29 @@
   const POLICY_PREFIX = { cgl: 'GL', auto: 'CA', 'wc-el': 'WC', umbrella: 'UM', professional: 'PL', pollution: 'PO', cyber: 'CY', cargo: 'MC', 'contingent-auto': 'CN', 'contingent-cargo': 'CC', 'broker-bond': 'BD' };
 
   function live(group) { return !!group && (group.status === 'accepted' || group.status === 'edited'); }
+  /* A coverage line the vendor has to meet, always or when it applies. */
+  const required = l => l.requirement === 'always' || l.requirement === 'if-applicable';
+  function anyRequired(group) { return !!group && (group.lines || []).some(required); }
+  /* A tier asks a vendor for insurance only when it is in force and at least one coverage is required.
+     A tier saved with every coverage set to Not required asks for nothing, the same as one marked not required. */
+  function asks(group) { return live(group) && anyRequired(group); }
+  /* The tiers a vendor's certificate can be checked against: each tier of the vendor type that is not set aside
+     and has a coverage required. Tiers nobody has decided yet count, so the made-up sample vendors can be checked. */
+  function coiGroups(groups, vendorType) {
+    return (groups || []).filter(g => g.vendorType === vendorType && g.status !== 'not-required' && anyRequired(g));
+  }
+  /* Whether one vendor needs a certificate check before a plain approval. The review checklist and the certificate
+     card both ask this, so they cannot disagree.
+     A vendor is held to the tier on their own record while it is in force, so one invited under a tier that asks
+     for nothing needs no check, whatever the other tiers ask. Two things bring the need back: the reviewer checked
+     them against a tier that asks (their work changed), or their own tier is no longer in force. */
+  function coiNeeded(groups, vendorType, ownId, checkedId) {
+    const pool = coiGroups(groups, vendorType);
+    if (!pool.length) return false;
+    if (checkedId && pool.some(g => g.id === checkedId)) return true;
+    const own = (groups || []).find(g => g.vendorType === vendorType && g.id === ownId);
+    return !(live(own) && !anyRequired(own));
+  }
 
   /* Which tier fits a vendor: the group's own text, else the shipped sample's (older saved versions have none). */
   const TIER_RULES = [
@@ -67,11 +90,10 @@
   /* The sample certificate for one requirements group. Null when the group is not decided
      or asks for no insurance. Everything comes from the group the company accepted. */
   function sampleSpec(group, company, opts) {
-    if (!live(group)) return null;
+    if (!asks(group)) return null;
     const o = opts || {};
     const co = (company && company.name) || 'the company';
-    const lines = (group.lines || []).filter(l => l.requirement === 'always' || l.requirement === 'if-applicable');
-    if (!lines.length) return null;
+    const lines = group.lines.filter(required);
     const has = id => lines.some(l => l.id === id);
     const cond = id => (group.conditions || []).find(c => c.id === id && c.required) || null;
     const onLines = c => (c && c.appliesTo ? c.appliesTo : []).filter(has);
@@ -288,5 +310,5 @@
     return TERMS.map(t => ({ id: t.id, term: t.term, text: t.vendor.replace(/\{co\}/g, co) }));
   }
 
-  return { SHORT, TRIGGER, live, TIER_RULES, whoFits, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
+  return { SHORT, TRIGGER, live, anyRequired, asks, coiGroups, coiNeeded, TIER_RULES, whoFits, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
 });

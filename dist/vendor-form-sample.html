@@ -408,7 +408,9 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
       /* New information while a decision waits on an approver: the decision was made without it, so it no longer counts. */
       if ((e.type === 'submission-imported' || e.type === 'coi-checked') && s.decision && s.decision.waiting)
         s.decision = Object.assign({}, s.decision, { waiting: null, withdrawn: { at: e.at, why: e.type === 'coi-checked' ? 'the COI was checked again' : 'a new submission came in' } });
-      if (e.type === 'form-reissued') { s.lastInviteAt = e.at; if (e.requirementsGroup) s.requirementsGroup = e.requirementsGroup; }
+      /* The record follows the form the vendor now has: a new form that asks for no insurance clears the tier.
+         A new-form record from before the tier was written down says nothing, so the earlier tier stands. */
+      if (e.type === 'form-reissued') { s.lastInviteAt = e.at; if ('requirementsGroup' in e) s.requirementsGroup = e.requirementsGroup || null; }
       if (e.type === 'submission-imported') {
         s.submissions.push({ at: e.at, file: e.file, checkCode: e.checkCode, received: e.received || null });
         s.latest = e.summary || null;
@@ -457,7 +459,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
 
   /* The review checklist: what the COI check and the What's missing rules found, sorted into
      what needs an exception, what needs a business decision and what the reviewer has to look at.
-     coi: the last coi-checked event, or null. insuranceAsked: the vendor type asks for insurance. */
+     coi: the last coi-checked event, or null. insuranceAsked: this vendor needs a certificate check (see coiNeeded in coi.js). */
   function reviewChecklist(input) {
     const s = input.summary, coi = input.coi || null, items = [];
     const add = (id, text, kind) => items.push({ id, text, kind });
@@ -1009,6 +1011,29 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
   const POLICY_PREFIX = { cgl: 'GL', auto: 'CA', 'wc-el': 'WC', umbrella: 'UM', professional: 'PL', pollution: 'PO', cyber: 'CY', cargo: 'MC', 'contingent-auto': 'CN', 'contingent-cargo': 'CC', 'broker-bond': 'BD' };
 
   function live(group) { return !!group && (group.status === 'accepted' || group.status === 'edited'); }
+  /* A coverage line the vendor has to meet, always or when it applies. */
+  const required = l => l.requirement === 'always' || l.requirement === 'if-applicable';
+  function anyRequired(group) { return !!group && (group.lines || []).some(required); }
+  /* A tier asks a vendor for insurance only when it is in force and at least one coverage is required.
+     A tier saved with every coverage set to Not required asks for nothing, the same as one marked not required. */
+  function asks(group) { return live(group) && anyRequired(group); }
+  /* The tiers a vendor's certificate can be checked against: each tier of the vendor type that is not set aside
+     and has a coverage required. Tiers nobody has decided yet count, so the made-up sample vendors can be checked. */
+  function coiGroups(groups, vendorType) {
+    return (groups || []).filter(g => g.vendorType === vendorType && g.status !== 'not-required' && anyRequired(g));
+  }
+  /* Whether one vendor needs a certificate check before a plain approval. The review checklist and the certificate
+     card both ask this, so they cannot disagree.
+     A vendor is held to the tier on their own record while it is in force, so one invited under a tier that asks
+     for nothing needs no check, whatever the other tiers ask. Two things bring the need back: the reviewer checked
+     them against a tier that asks (their work changed), or their own tier is no longer in force. */
+  function coiNeeded(groups, vendorType, ownId, checkedId) {
+    const pool = coiGroups(groups, vendorType);
+    if (!pool.length) return false;
+    if (checkedId && pool.some(g => g.id === checkedId)) return true;
+    const own = (groups || []).find(g => g.vendorType === vendorType && g.id === ownId);
+    return !(live(own) && !anyRequired(own));
+  }
 
   /* Which tier fits a vendor: the group's own text, else the shipped sample's (older saved versions have none). */
   const TIER_RULES = [
@@ -1042,11 +1067,10 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
   /* The sample certificate for one requirements group. Null when the group is not decided
      or asks for no insurance. Everything comes from the group the company accepted. */
   function sampleSpec(group, company, opts) {
-    if (!live(group)) return null;
+    if (!asks(group)) return null;
     const o = opts || {};
     const co = (company && company.name) || 'the company';
-    const lines = (group.lines || []).filter(l => l.requirement === 'always' || l.requirement === 'if-applicable');
-    if (!lines.length) return null;
+    const lines = group.lines.filter(required);
     const has = id => lines.some(l => l.id === id);
     const cond = id => (group.conditions || []).find(c => c.id === id && c.required) || null;
     const onLines = c => (c && c.appliesTo ? c.appliesTo : []).filter(has);
@@ -1263,7 +1287,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
     return TERMS.map(t => ({ id: t.id, term: t.term, text: t.vendor.replace(/\{co\}/g, co) }));
   }
 
-  return { SHORT, TRIGGER, live, TIER_RULES, whoFits, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
+  return { SHORT, TRIGGER, live, anyRequired, asks, coiGroups, coiNeeded, TIER_RULES, whoFits, money, limitsText, sampleSpec, esc, CSS, bodyHtml, sampleHtml, TERMS, vendorTerms, STEP_HELP, stepHelp };
 });
 
 </script>
@@ -1984,6 +2008,8 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
 <script>
 /* Vendor form help: "What this means" and the sample certificate.
    Opens in a dialog over any step, so the vendor never loses their place.
+   "What this means" explains insurance words, so a form that asks for no insurance leaves it out
+   and keeps only the short help under each step.
    The sample is built at Invite from the requirements the company accepted (config.insurance).
    It is guidance for the vendor's agent. Nothing here reads or checks a real certificate. */
 (function () {
@@ -2029,8 +2055,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
     return [head('What this means'),
       h('p', {}, 'Plain-English notes on the insurance words in this form. Your insurance agent can set most of this up, often the same day.'),
       C.vendorTerms(co).map(t => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.term), h('p', { style: 'margin:0' }, t.text))),
-      spec ? h('button', { class: 'btn pri', type: 'button', id: 'help-sample', onclick: () => show('sample') }, 'See a sample certificate')
-        : h('p', { class: 'mute' }, co + ' did not include insurance requirements in this form. Ask them what they need.'),
+      h('button', { class: 'btn pri', type: 'button', id: 'help-sample', onclick: () => show('sample') }, 'See a sample certificate'),
       h('p', { class: 'small mute', style: 'margin-top:14px' }, 'General information, not legal or insurance advice. Your agent and your policy decide what applies to you.')];
   }
   function sample() {
@@ -2046,7 +2071,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
   function stepView(step) {
     return [head('Help: ' + (STEP_NAME[step] || 'this step')),
       C.stepHelp(step, co).map(t => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.term), h('p', { style: 'margin:0' }, t.text))),
-      h('button', { class: 'btn', type: 'button', id: 'help-all', onclick: () => show('terms') }, 'See all insurance terms')];
+      spec ? h('button', { class: 'btn', type: 'button', id: 'help-all', onclick: () => show('terms') }, 'See all insurance terms') : null];
   }
   /* A ? button under each step's heading opens that step's notes. */
   function addStepButton() {
@@ -2065,7 +2090,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
     if (t) t.focus();
   }
 
-  btn.hidden = false;
+  btn.hidden = !spec;
   btn.addEventListener('click', () => { show('terms'); dlg.showModal(); dlg.querySelector('#help-title').focus(); });
   let opener = btn;
   document.addEventListener('click', e => { const b = e.target.closest('#help-btn, #step-help'); if (b) opener = b; }, true);

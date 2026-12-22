@@ -360,6 +360,7 @@
     const reason = h('input', { type: 'text', id: 'dec-reason', placeholder: 'Only for Not required' });
     const note = h('input', { type: 'text', id: 'dec-note', placeholder: 'Optional' });
     const problemsBox = h('div');
+    const noneBox = h('div');
     const acceptBtn = h('button', { class: 'btn pri', id: 'accept' });
     const notReqBtn = h('button', { class: 'btn', id: 'not-required' }, 'Mark not required');
 
@@ -370,6 +371,9 @@
       const probs = R.checkVersion(tmp);
       problemsBox.replaceChildren(...(probs.length ? [h('div', { class: 'banner bad', id: 'problems' }, h('b', {}, 'Fix before saving: '), probs.join(' '))] : []));
       acceptBtn.disabled = probs.length > 0;
+      /* Requirements with every coverage off ask vendors for nothing. Say so here, where it is set. */
+      noneBox.replaceChildren(...(window.VICoi.anyRequired(w) ? [] : [h('div', { class: 'banner info', id: 'asks-none', style: 'margin-top:10px' },
+        'Every coverage is set to Not required, so these requirements ask vendors for no insurance. The endorsements and conditions below are not used.')]));
     };
 
     async function decide(status) {
@@ -409,6 +413,7 @@
         g.mainCoveragesIfDrives ? ', plus AUTO when the vendor drives as a main part of the work' : ''),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Coverage'), h('th', {}, 'Sample and sources'), h('th', {}, 'Target'), h('th', {}, 'Minimum accepted'), h('th', {}, 'Score'))),
         h('tbody', {}, rows)),
+      noneBox,
       h('h3', { style: 'margin-top:14px' }, 'Endorsements and conditions'),
       conds,
       problemsBox,

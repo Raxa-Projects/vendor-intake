@@ -63,11 +63,12 @@ window.VIHelp = function (api) {
           h('tr', {}, h('th', { scope: 'row' }, t.term), h('td', {}, t.what), h('td', {}, t.asked), h('td', {}, t.watch)))))];
   }
 
-  function liveGroups() { return ((state.req && state.req.groups) || []).filter(C.live); }
+  /* Only a group that asks for insurance has a sample certificate. */
+  function sampleGroups() { return ((state.req && state.req.groups) || []).filter(C.asks); }
   function sampleTopic() {
-    const groups = liveGroups();
+    const groups = sampleGroups();
     const intro = p('Built from the requirements you accepted: your company as additional insured, your limits and the endorsements to attach. Vendors see it in their form and can download it for their agent. It is an original layout, not an ACORD form, filled with made-up vendor data. It only shows what you ask for; it never reads or checks a real certificate.');
-    if (!groups.length) return [intro, h('div', { class: 'banner warn' }, 'Accept or edit a requirements group on the Insurance requirements screen first. The sample is built from it.')];
+    if (!groups.length) return [intro, h('div', { class: 'banner warn' }, 'No requirements group asks for insurance. On the Insurance requirements screen, accept a group, or set at least one coverage to Always or If applicable. The sample is built from it.')];
     const pick = h('select', { id: 'sample-group' }, groups.map(g => h('option', { value: g.id }, g.label)));
     if (state.helpGroup && groups.some(g => g.id === state.helpGroup)) pick.value = state.helpGroup;
     const box = h('div', { id: 'sample-preview' });
