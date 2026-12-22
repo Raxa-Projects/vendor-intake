@@ -72,7 +72,11 @@ Vendor Records/
 | Not approved | 3 Failed |
 | Approved, Approved with exception, Inactive | 4 Complete |
 
-Log events (`schemas/vendor-event.schema.json`): `invited`, `form-reissued`, `submission-imported`, `review-started`, `status-fixed`, `bank-callback-logged`, `bank-change-approved`, `coi-checked`. Decisions come in build step 3.
+Log events (`schemas/vendor-event.schema.json`): `invited`, `form-reissued`, `submission-imported`, `review-started`, `status-fixed`, `bank-callback-logged`, `bank-change-approved`, `coi-checked`, `decision-made`, `approval-signed`.
+
+A `decision-made` event keeps the decision (approve, approve-exception, not-approved, needs-info), the items the reviewer checked, the exception (the failed items, reason, optional conditions and end date), a business decision with a reason for each below-target item, who signed and their role, and the COI check it was judged against. When Settings lists additional approvers, the decision carries a copy of that list as `route`, so a later change in Settings doesn't move a decision already sent. The vendor stays In review until each approver signs an `approval-signed` event in turn (`step` 0, 1, ...). The last one sets the final status; a no from any of them ends it as Not approved, with a note. The exception end date is recorded only; nothing tracks renewals yet.
+
+Settings `approvals.approvers` is the ordered list of additional approvers (a title, and a name if the step is for one person). The older `exceptionApprovers` and `tier3SecondSignoff` fields are kept so older settings files still load.
 
 A `coi-checked` event keeps what the reviewer entered from the certificate (named insured, and per line the carrier, AM Best rating, expiry and limits), the conditions answered, the requirement group and version it was judged against, the result per line and condition, and the named insured vs W-9 name result. A COI has no tax ID box, so the name check compares the named insured with the W-9 legal name and DBA. Spelling and punctuation don't count; a different company type (LLC vs Inc) does.
 

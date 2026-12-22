@@ -60,10 +60,25 @@
       schemaVersion: '1.0', kind: 'vendor-intake/vendor', id: first.vendorId, name: first.vendorName,
       type: first.vendorType, email: first.vendorEmail || '', status: 'invited',
       invitedAt: first.at, invitedBy: first.by, lastInviteAt: first.at, requirementsGroup: first.requirementsGroup || null, submissions: [], latest: null,
-      bank: { flagged: false, callbacks: [], approved: null }, coi: null, acknowledged: [], history: []
+      bank: { flagged: false, callbacks: [], approved: null }, coi: null, decision: null, acknowledged: [], history: []
     };
     for (const e of ev) {
       if (EVENT_STATUS[e.type] && !e.keepStatus) s.status = EVENT_STATUS[e.type];
+      if (e.type === 'decision-made') {
+        const route = (e.route || []).map(r => ({ title: r.title, name: r.name || '' }));
+        s.status = route.length ? 'in-review' : DECISION_STATUS[e.decision];
+        s.decision = { at: e.at, by: e.by, decision: e.decision, route, signed: [], declined: null,
+          waiting: route.length ? route[0] : null, endsOn: (e.exception && e.exception.endsOn) || null, needs: e.needs || null };
+      }
+      if (e.type === 'approval-signed' && s.decision && s.decision.waiting && e.step === s.decision.signed.length) {
+        const d = s.decision, signed = d.signed.concat([{ step: e.step, title: e.title, by: e.by, at: e.at, approve: !!e.approve, note: e.note || '' }]);
+        if (!e.approve) { s.status = 'not-approved'; s.decision = Object.assign({}, d, { signed, waiting: null, declined: { by: e.by, title: e.title, at: e.at, note: e.note || '' } }); }
+        else {
+          const waiting = d.route[signed.length] || null;
+          s.status = waiting ? 'in-review' : DECISION_STATUS[d.decision];
+          s.decision = Object.assign({}, d, { signed, waiting });
+        }
+      }
       if (e.type === 'form-reissued') { s.lastInviteAt = e.at; if (e.requirementsGroup) s.requirementsGroup = e.requirementsGroup; }
       if (e.type === 'submission-imported') {
         s.submissions.push({ at: e.at, file: e.file, checkCode: e.checkCode, received: e.received || null });
@@ -92,8 +107,105 @@
       case 'coi-checked': return 'COI checked against ' + (e.groupLabel || e.groupId) + ' (requirements version ' + e.requirementsVersion + '): ' +
         ({ pass: 'meets requirements', 'below-target': 'below target, needs a business decision', fail: 'does not meet requirements', 'needs-info': 'needs info' }[e.result && e.result.overall] || 'checked') +
         '.' + (e.nameMatch && !e.nameMatch.ok ? ' Named insured doesn\'t match the W-9.' : '');
+      case 'decision-made': return describeDecision(e);
+      case 'approval-signed': return (e.approve ? 'Approved' : 'Not approved') + ' by ' + (e.title || 'additional approver') + ' (approver ' + (e.step + 1) + ').' + (e.note ? ' ' + e.note : '');
       default: return e.type;
     }
+  }
+
+  /* ---------- decisions (build step 3) ---------- */
+  const DECISION_LABEL = { approve: 'Approve', 'approve-exception': 'Approve with exception', 'not-approved': 'Not approved', 'needs-info': 'Ask for more info' };
+  const DECISION_STATUS = { approve: 'approved', 'approve-exception': 'approved-exception', 'not-approved': 'not-approved', 'needs-info': 'needs-info' };
+  function describeDecision(e) {
+    const who = e.signoff ? ' Signed by ' + e.signoff.name + ', ' + e.signoff.title + '.' : '';
+    if (e.decision === 'needs-info') return 'Asked the vendor for more info: ' + (e.needs || '') + '.';
+    if (e.decision === 'not-approved') return 'Not approved: ' + (e.reason || '') + '.';
+    const sent = (e.route || []).length ? ' Sent to ' + e.route.map(r => r.title).join(', then ') + '.' : '';
+    if (e.decision === 'approve-exception') return 'Approved with exception: ' +
+      ((e.exception && e.exception.reason) || '') + (e.exception && e.exception.endsOn ? ' Exception ends ' + e.exception.endsOn + '.' : '') + who + sent;
+    return 'Approved.' + ((e.business || []).length ? ' Business decision on ' + e.business.length + ' item' + (e.business.length > 1 ? 's' : '') + '.' : '') + who + sent;
+  }
+
+  /* The review checklist: what the COI check and the What's missing rules found, sorted into
+     what needs an exception, what needs a business decision and what the reviewer has to look at.
+     coi: the last coi-checked event, or null. insuranceAsked: the vendor type asks for insurance. */
+  function reviewChecklist(input) {
+    const s = input.summary, coi = input.coi || null, items = [];
+    const add = (id, text, kind) => items.push({ id, text, kind });
+    if (input.insuranceAsked) {
+      if (!coi) add('coi-not-checked', 'COI not checked yet.', 'fail');
+      else {
+        for (const l of (coi.result && coi.result.lines) || []) {
+          if (l.result === 'fail') add('coi:' + l.id, l.label + ': ' + (l.reasons || []).join(' '), 'fail');
+          else if (l.result === 'needs-info') add('coi:' + l.id, l.label + ': ' + (l.reasons || []).join(' '), 'fail');
+          else if (l.result === 'below-target') add('coi:' + l.id, l.label + ': ' + (l.reasons || []).join(' '), 'below');
+        }
+        for (const c of (coi.result && coi.result.conditions) || []) {
+          if (c.result === 'fail' || c.result === 'needs-info') add('coi:' + c.id, c.label + ': ' + (c.reason || ''), 'fail');
+          else if (c.result === 'below-target') add('coi:' + c.id, c.label + ': ' + (c.reason || ''), 'below');
+        }
+        if (coi.nameMatch && !coi.nameMatch.ok) add('coi-name', coi.nameMatch.text || 'Named insured doesn\'t match the W-9.', 'fail');
+      }
+    }
+    for (const g of input.gaps || []) {
+      if (g.id === 'bank-callback' || g.id === 'bank-approval') continue;   /* bank changes block approval below */
+      add('gap:' + g.id + ':' + items.length, g.text, 'check');
+    }
+    const blockers = [];
+    if (s.bank && s.bank.flagged && !s.bank.approved) blockers.push('Finish the bank change callback and second-person approval first.');
+    if (s.status !== 'in-review') blockers.push('Start the review first.');
+    return { items, blockers,
+      fails: items.filter(i => i.kind === 'fail'), below: items.filter(i => i.kind === 'below'), checks: items.filter(i => i.kind === 'check') };
+  }
+
+  /* Checks one decision before it is saved. Returns a list of problems (empty when it can be saved).
+     d: { decision, reason, needs, checked: {itemId: true}, exception: {reason, conditions, endsOn},
+          business: {itemId: reason}, signoff: {name, title, role, confirmed} } */
+  function checkDecision(list, d, opts) {
+    const e = [], o = opts || {};
+    if (!DECISION_LABEL[d.decision]) return ['Pick a decision.'];
+    if (d.decision === 'needs-info') { if (!String(d.needs || '').trim()) e.push('Say what the vendor needs to send.'); return e; }
+    if (list.blockers.length && d.decision !== 'not-approved') return list.blockers.slice();
+    if (d.decision === 'not-approved') { if (!String(d.reason || '').trim()) e.push('Give the reason it is not approved.'); return e; }
+    for (const c of list.checks) if (!(d.checked || {})[c.id]) e.push('Check each item on the list: ' + c.text);
+    if (d.decision === 'approve' && list.fails.length) e.push('Some items do not meet the requirements. Pick Approve with exception or Not approved.');
+    if (d.decision === 'approve-exception') {
+      if (!list.fails.length) e.push('Nothing fails, so there is no exception. Pick Approve.');
+      const x = d.exception || {};
+      if (!String(x.reason || '').trim()) e.push('Give the reason for the exception.');
+      if (!x.endsOn || !/^\d{4}-\d{2}-\d{2}$/.test(x.endsOn)) e.push('Pick the date the exception ends.');
+      else if (o.today && x.endsOn <= o.today) e.push('The exception has to end after today.');
+    }
+    for (const b of list.below) if (!String((d.business || {})[b.id] || '').trim()) e.push('Give a reason for the business decision: ' + b.text);
+    if (needsSignoff(list, d.decision)) {
+      const sg = d.signoff || {};
+      const route = o.route || [];
+      if (!route.length && sg.role !== 'approver') e.push('An approver signs exceptions and business decisions. Switch to an approver in Settings, or add additional approvers there.');
+      else if (!String(sg.name || '').trim() || !String(sg.title || '').trim()) e.push('Add your name and title in Settings first.');
+      else if (!sg.confirmed) e.push('Check the box to sign.');
+    }
+    return e;
+  }
+  /* Exceptions and business decisions need a sign-off. Plain approvals, no and ask for more info don't. */
+  function needsSignoff(list, decision) {
+    return decision === 'approve-exception' || (decision === 'approve' && list.below.length > 0);
+  }
+  /* Who it goes to: the company's additional approvers from Settings, in order. The last one has the final say.
+     A copy goes on the decision, so a later change in Settings doesn't move a decision already sent. */
+  function routeFor(settings, list, decision) {
+    if (!needsSignoff(list, decision)) return [];
+    const a = (settings && settings.approvals && settings.approvals.approvers) || [];
+    return a.filter(x => String(x.title || '').trim()).map(x => ({ title: x.title.trim(), name: String(x.name || '').trim() }));
+  }
+  function canSignStep(summary, person) {
+    const d = summary.decision;
+    if (!d || !d.waiting) return { ok: false, reason: 'Nothing waits on an approver.' };
+    if (!person || person.role !== 'approver') return { ok: false, reason: 'Switch to Approver in Settings to sign this.' };
+    if (!String(person.name || '').trim()) return { ok: false, reason: 'Add your name and title in Settings first.' };
+    if (d.waiting.name && !samePerson(d.waiting.name, person.name)) return { ok: false, reason: 'This step is for ' + d.waiting.name + ', ' + d.waiting.title + '.' };
+    if (samePerson(d.by && d.by.name, person.name) || d.signed.some(x => samePerson(x.by && x.by.name, person.name)))
+      return { ok: false, reason: 'Each approver has to be someone who hasn\'t signed this decision yet.' };
+    return { ok: true };
   }
 
   /* ---------- invite aging (review fix 5) ---------- */
@@ -523,6 +635,7 @@
     sortEvents, summarize, describe, STALE_DAYS, inviteAge, checkTin, digitsOnly, formChecks, EMAIL_SAFE_BYTES, STEPS, STEP_LABEL, stepsFor, insuranceLines, NOTE_REASON, ENTITY, contactRoles, checkStep, phoneOk,
     SKIPPABLE_STEPS, canSkip, unfinishedSteps, CONTACT_NA_ROLES, contactNaAllowed, resolveContact, resolveContacts,
     submissionSummary, diffSubmissions, bankChanged, checkCallback, canApproveBankChange, samePerson, nameParts, nameMatch, agreementsToReack, LOCK_MINUTES, lockState,
-    isConflictCopy, REGISTER_HEAD, registerRows, findGaps
+    isConflictCopy, REGISTER_HEAD, registerRows, findGaps,
+    DECISION_LABEL, DECISION_STATUS, reviewChecklist, checkDecision, needsSignoff, routeFor, canSignStep
   };
 });

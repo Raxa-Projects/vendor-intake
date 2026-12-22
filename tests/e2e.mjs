@@ -189,9 +189,18 @@ try {
 
   await step('settings save to settings.json', async () => {
     await page.click('nav button[data-view=settings]');
-    await page.check('#s-second');
+    await page.click('#s-add-approver');
+    await page.click('#s-add-approver');
+    await page.locator('#s-approvers .ap-row').nth(1).locator('.ap-num', { hasText: 'Final say' }).waitFor();
+    await page.locator('#s-approvers .ap-title').nth(0).fill('Regional Manager');
     await page.click('#save-settings');
     await page.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+    assert.equal(await page.locator('#s-approvers .ap-row').count(), 1, 'an empty row is dropped');
+    await page.locator('#s-approvers .ap-num', { hasText: '1. Final say' }).waitFor();
+    await page.locator('#s-approvers button', { hasText: 'Remove' }).click();
+    await page.click('#save-settings');
+    await page.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+    assert.equal(await page.locator('#s-approvers .ap-row').count(), 0);
   });
 
   await step(FROM_DISK ? 'leaving would wipe the in-memory demo, so the page asks first' : 'leaving a demo the browser keeps asks nothing', async () => {
@@ -737,9 +746,9 @@ try {
     await p.click('#create');
     await p.click('nav button[data-view=home]');
     await p.click('#seed');
-    await p.locator('.banner.ok', { hasText: 'four made-up vendors' }).waitFor();
+    await p.locator('.banner.ok', { hasText: 'five made-up vendors' }).waitFor();
     await p.locator('[data-tab="1 New"] .count', { hasText: '3' }).waitFor();
-    await p.locator('[data-tab="2 In Progress"] .count', { hasText: '1' }).waitFor();
+    await p.locator('[data-tab="2 In Progress"] .count', { hasText: '2' }).waitFor();
     await p.locator('[data-vendor=V-0002] .chip', { hasText: /Invited 4\d days ago/ }).waitFor();
     await p.locator('[data-vendor=V-0001] .chip', { hasText: 'Bank change' }).waitFor();
     assert.equal(await p.locator('[data-vendor=V-0004] .chip', { hasText: 'days ago' }).count(), 0, 'recent invites have no aging chip');
@@ -835,21 +844,114 @@ try {
     await p.locator('#vendors').waitFor();
     await p.evaluate(async () => {
       const root = await window.__demoRoot();
-      const v = await (await root.getDirectoryHandle('4 Complete')).getDirectoryHandle('V-0005 Hand Moved Co', { create: true });
+      const v = await (await root.getDirectoryHandle('4 Complete')).getDirectoryHandle('V-0009 Hand Moved Co', { create: true });
       const log = await v.getDirectoryHandle('log', { create: true });
       const w = await (await log.getFileHandle('2026-12-01T00-00-00Z invited.json', { create: true })).createWritable();
-      await w.write(JSON.stringify({ type: 'invited', at: '2026-12-01T00:00:00.000Z', vendorId: 'V-0005', vendorName: 'Hand Moved Co', vendorType: 'service-provider', by: { name: 'Jane Doe', title: 'Office Manager' } }));
+      await w.write(JSON.stringify({ type: 'invited', at: '2026-12-01T00:00:00.000Z', vendorId: 'V-0009', vendorName: 'Hand Moved Co', vendorType: 'service-provider', by: { name: 'Jane Doe', title: 'Office Manager' } }));
       await w.close();
     });
     await p.click('nav button[data-view=home]');
-    await p.locator('[data-mismatch=V-0005] button', { hasText: 'Move it to 1 New' }).click();
+    await p.locator('[data-mismatch=V-0009] button', { hasText: 'Move it to 1 New' }).click();
     assert.equal(await p.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
-    await p.locator('.banner.ok', { hasText: 'V-0005 moved back to 1 New' }).waitFor();
+    await p.locator('.banner.ok', { hasText: 'V-0009 moved back to 1 New' }).waitFor();
     await p.click('[data-tab="1 New"]');
-    await p.locator('[data-vendor=V-0005]').waitFor();
+    await p.locator('[data-vendor=V-0009]').waitFor();
 
     const reg = await downloaded(p, () => p.click('#register'));
     assert.equal(reg.bytes.subarray(0, 2).toString(), 'PK');
+    await ctx.close();
+  });
+
+  await step('decision: checklist, exception sent to the VP of Operations, needs info, not approved', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+    const p = await ctx.newPage(); watch(p, 'decision');
+    await p.goto(appUrl + '?demo');
+    await p.fill('#company', 'Sample Manufacturing Co');
+    await p.fill('#me-name', 'Jane Doe');
+    await p.fill('#me-title', 'Office Manager');
+    await p.click('#create');
+    await p.click('nav button[data-view=home]');
+    await p.click('#seed');
+    await p.locator('.banner.ok', { hasText: 'sample Vice President of Operations' }).waitFor();
+    await p.click('[data-tab="2 In Progress"]');
+    await p.locator('[data-vendor=V-0005] button').first().click();
+
+    /* The checklist sorts what the COI check found. The umbrella counts, and the aggregates are still short. */
+    await p.locator('#review-checklist li[data-kind=fail]', { hasText: 'General aggregate' }).first().waitFor();
+    await p.locator('#review-checklist', { hasText: 'It suggests. You decide.' }).waitFor();
+    await p.click('#go-decision');
+    await p.locator('h1', { hasText: 'Decision for V-0005 Sample Electric Co' }).waitFor();
+    await p.check('#dec-approve');
+    assert.equal(await p.isVisible('#dec-exception'), false);
+    await p.click('#save-decision');
+    await p.locator('#decision .banner.bad', { hasText: 'Pick Approve with exception or Not approved' }).waitFor();
+
+    await p.check('#dec-approve-exception');
+    await p.locator('#dec-route li', { hasText: 'Vice President of Operations, final say' }).waitFor();
+    await p.locator('#dec-foot', { hasText: 'stays in 2 In Progress until the last approver signs' }).waitFor();
+    await p.click('#save-decision');
+    await p.locator('#decision .banner.bad', { hasText: 'Give the reason for the exception' }).waitFor();
+    for (const box of await p.$$('#dec-checks input[type=checkbox]')) await box.check();
+    await p.fill('#ex-reason', 'Only licensed electrician the site can get this month.');
+    await p.fill('#ex-conditions', 'New COI with $4M aggregate within 60 days.');
+    const ends = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+    await p.fill('#ex-ends', ends);
+    await p.check('#sign-confirm');
+    await p.click('#save-decision');
+    await p.locator('.banner.ok', { hasText: 'Decision saved. It goes to Vice President of Operations next.' }).waitFor();
+    await p.locator('#decision-card #route li[data-step="0"]', { hasText: 'waiting' }).waitFor();
+    assert.equal(await p.locator('#review-checklist').count(), 0, 'the checklist steps aside while an approver signs');
+
+    /* Jane is a reviewer and made the decision, so she can't sign it. */
+    await p.click('#sign-approve');
+    await p.locator('#decision-card .banner.bad', { hasText: 'Switch to Approver' }).waitFor();
+    await p.click('text=Back to vendors');
+    await p.click('[data-tab="2 In Progress"]');
+    await p.locator('[data-vendor=V-0005] .chip', { hasText: 'Waiting on Vice President of Operations' }).waitFor();
+
+    await p.click('nav button[data-view=settings]');
+    await p.fill('#s-me-name', 'John Doe');
+    await p.fill('#s-me-title', 'Vice President of Operations');
+    await p.selectOption('#s-me-role', 'approver');
+    await p.click('#save-settings');
+    await p.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+    await p.click('nav button[data-view=home]');
+    await p.click('[data-tab="2 In Progress"]');
+    await p.locator('[data-vendor=V-0005] button').first().click();
+    await p.click('#sign-decline');
+    await p.locator('#decision-card .banner.bad', { hasText: 'Say why it is not approved' }).waitFor();
+    await p.click('#sign-approve');
+    await p.locator('.banner.ok', { hasText: 'Signed. V-0005 is approved with exception and moved to 4 Complete.' }).waitFor();
+    await p.locator('#decision-card #route li', { hasText: 'approved by John Doe' }).waitFor();
+    await p.locator('#decision-card', { hasText: 'The exception ends ' + ends }).waitFor();
+    await p.locator('td', { hasText: 'Approved by Vice President of Operations (approver 1).' }).waitFor();
+    await p.click('text=Back to vendors');
+    await p.click('[data-tab="4 Complete"]');
+    await p.locator('[data-vendor=V-0005] .chip', { hasText: 'Exception ends ' + ends }).waitFor();
+
+    /* Ask for more info keeps the vendor in 2 In Progress, and Review again picks it back up. */
+    await p.click('[data-tab="2 In Progress"]');
+    await p.locator('[data-vendor=V-0003] button').first().click();
+    await p.click('#ask-info');
+    await p.locator('#dec-needs-info:checked').waitFor();
+    await p.click('#save-decision');
+    await p.locator('#decision .banner.bad', { hasText: 'Say what the vendor needs to send' }).waitFor();
+    await p.fill('#needs-text', 'A COI showing $100k cargo per load, with the LLC as named insured.');
+    await p.click('#save-decision');
+    await p.locator('.banner.ok', { hasText: 'Decision saved. V-0003 waits on more info from the vendor.' }).waitFor();
+    await p.locator('#decision-card', { hasText: 'Asked the vendor for more info' }).waitFor();
+    await p.click('#start-review');
+    await p.locator('#review-checklist').waitFor();
+
+    /* Not approved needs a reason and moves the folder to 3 Failed. */
+    await p.click('#go-decision');
+    await p.check('#dec-not-approved');
+    await p.click('#save-decision');
+    await p.locator('#decision .banner.bad', { hasText: 'Give the reason it is not approved' }).waitFor();
+    await p.fill('#no-reason', 'Cargo limit too low for our loads.');
+    await p.click('#save-decision');
+    await p.locator('.banner.ok', { hasText: 'moved to 3 Failed' }).waitFor();
+    assert.equal(await p.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
     await ctx.close();
   });
 
@@ -1018,7 +1120,7 @@ try {
     await p.click('#start-review');
     await p.locator('.banner.ok', { hasText: 'moved to 2 In Progress' }).waitFor();
     await p.click('text=Back to vendors');
-    assert.equal((await p.textContent('[data-tab="2 In Progress"] .count')).trim(), '2');
+    assert.equal((await p.textContent('[data-tab="2 In Progress"] .count')).trim(), '3');
     const reg = await downloaded(p, () => p.click('#register'));
     assert.equal(reg.bytes.subarray(0, 2).toString(), 'PK');
     /* Leaving the page would wipe this demo, so the browser asks first. */

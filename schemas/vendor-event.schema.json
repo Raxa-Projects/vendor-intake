@@ -27,7 +27,9 @@
         "status-fixed",
         "bank-callback-logged",
         "bank-change-approved",
-        "coi-checked"
+        "coi-checked",
+        "decision-made",
+        "approval-signed"
       ]
     },
     "at": {
@@ -234,6 +236,269 @@
               }
             }
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "decision-made"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "decision",
+          "by"
+        ],
+        "properties": {
+          "decision": {
+            "enum": [
+              "approve",
+              "approve-exception",
+              "not-approved",
+              "needs-info"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "needs": {
+            "type": "string",
+            "minLength": 1
+          },
+          "checked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "text"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "exception": {
+            "type": "object",
+            "required": [
+              "items",
+              "reason",
+              "endsOn"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "text"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "conditions": {
+                "type": "string"
+              },
+              "endsOn": {
+                "type": "string",
+                "format": "date",
+                "description": "Recorded only. The app does not track renewals or remind anyone yet."
+              }
+            }
+          },
+          "business": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "text",
+                "reason"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "signoff": {
+            "type": "object",
+            "required": [
+              "name",
+              "title",
+              "role",
+              "at"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "role": {
+                "enum": [
+                  "reviewer",
+                  "approver"
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "route": {
+            "description": "Copy of the additional approvers from Settings when the decision was made, in order. The last one has the final say.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "title"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "coiCheckedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "groupId": {
+            "type": "string"
+          },
+          "requirementsVersion": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "decision": {
+                  "const": "needs-info"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "needs"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "decision": {
+                  "const": "not-approved"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "reason"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "decision": {
+                  "const": "approve-exception"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "exception",
+                "signoff"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval-signed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "step",
+          "title",
+          "approve",
+          "by"
+        ],
+        "properties": {
+          "step": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "approve": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "if": {
+          "properties": {
+            "approve": {
+              "const": false
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "note"
+          ]
         }
       }
     }
