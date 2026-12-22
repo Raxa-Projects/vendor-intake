@@ -10,7 +10,7 @@
 <style>
 /* Vendor form: phone first. Target WCAG 2.2 AA (review fix 8).
    Same palette as Incident Intake and the reviewer app. Text colors pass 4.5:1 on their backgrounds. */
-:root{--ink:#1c2733;--mute:#4f5b67;--line:#8a96a3;--soft:#d5dbe1;--bg:#f4f6f8;--card:#fff;--brand:#0f5e75;--warn:#7a4f00;--warnbg:#fff4d6;--bad:#a4262c;--badbg:#fde7e9;--ok:#1f6f43;--okbg:#e3f5ea;--focus:#c25e00}
+:root{--ink:#1c2733;--mute:#4f5b67;--line:#808c99;--soft:#d5dbe1;--bg:#f4f6f8;--card:#fff;--brand:#0f5e75;--warn:#7a4f00;--warnbg:#fff4d6;--bad:#a4262c;--badbg:#fde7e9;--ok:#1f6f43;--okbg:#e3f5ea;--focus:#0f5e75;--brand-d:#0b4a5c;--brand-dd:#083a48;--brand2:#e3f1f5;--brand3:#cfe5ec;--lift:0 1px 2px rgba(16,40,52,.07)}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
@@ -106,6 +106,67 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
 .fc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .fc-top .edit{min-height:44px}
 .size-bar{margin-top:10px}
+/* ---------- How controls respond: hover, pressed, focused, picked. ----------
+   Order matters. Pressed rules come after hover rules, so a press shows while the mouse is on the control.
+   Hover rules sit inside (hover:hover) so a tap on a phone never leaves a control looking hovered.
+   Motion is short, and off for anyone who asks for reduced motion. */
+button,label,summary{-webkit-tap-highlight-color:rgba(15,94,117,.18)}
+::selection{background:var(--brand3);color:var(--ink)}
+.top{box-shadow:0 1px 0 var(--brand-dd),0 2px 8px rgba(16,40,52,.16)}
+.card{box-shadow:var(--lift)}
+.btn,.helpbtn,.radio-row label{transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s}
+.btn{box-shadow:var(--lift)}
+.btn.pri{box-shadow:0 1px 2px rgba(8,58,72,.3)}
+.btn.link{box-shadow:none}
+.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+/* A choice in a row of choices: the whole box is the target, and the picked one is plain to see. */
+.radio-row label{cursor:pointer}
+.radio-row label:has(input:checked){border-color:var(--brand);background:var(--brand2);box-shadow:inset 0 0 0 1px var(--brand)}
+label.check{cursor:pointer}
+input[type=checkbox],input[type=radio]{accent-color:var(--brand);cursor:pointer}
+summary{cursor:pointer;color:var(--brand);font-weight:600;border-radius:4px}
+@media (hover:hover){
+  .btn:hover:not(:disabled){background:var(--brand2)}
+  .btn.pri:hover:not(:disabled){background:var(--brand-d);border-color:var(--brand-d)}
+  .btn.link:hover:not(:disabled){background:none;color:var(--brand-d);text-decoration-thickness:2px}
+  .helpbtn:hover{background:rgba(255,255,255,.14)}
+  .radio-row label:hover{border-color:var(--brand)}
+  a:hover{color:var(--brand-d);text-decoration-thickness:2px}
+  .banner a:hover{color:inherit}
+  summary:hover{color:var(--brand-d);text-decoration:underline}
+  input[type=text]:hover,input[type=email]:hover,input[type=tel]:hover,input[type=password]:hover,select:hover,textarea:hover{border-color:var(--mute)}
+  input[aria-invalid=true]:hover,select[aria-invalid=true]:hover,textarea[aria-invalid=true]:hover{border-color:var(--bad)}
+  input[type=file]:hover::file-selector-button{background:var(--brand2)}
+}
+.btn:active:not(:disabled){background:var(--brand3);box-shadow:none;transform:translateY(1px)}
+.btn.pri:active:not(:disabled){background:var(--brand-dd);border-color:var(--brand-dd)}
+.btn.link:active:not(:disabled){background:none;transform:none;color:var(--brand-dd)}
+.helpbtn:active{background:var(--brand-dd)}
+.radio-row label:active{background:var(--brand2)}
+summary:active{color:var(--brand-dd)}
+input[type=file]:active::file-selector-button{background:var(--brand3)}
+/* Fields: the one you are in is plain to see. */
+input[type=text],input[type=email],input[type=tel],input[type=password],select,textarea{transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus-visible,input[type=email]:focus-visible,input[type=tel]:focus-visible,input[type=password]:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outline-offset:0;box-shadow:0 0 0 6px rgba(15,94,117,.16)}
+/* Lists that drop down: our own arrow, the same in every browser. Drawn with gradients, so no picture file is fetched. */
+select{appearance:none;-webkit-appearance:none;padding-right:36px;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-position:calc(100% - 19px) 50%,calc(100% - 13px) 50%;background-size:6px 6px;background-repeat:no-repeat}
+input[type=file]{max-width:100%;color:var(--mute)}
+input[type=file]::file-selector-button{font:inherit;font-weight:700;color:var(--brand);background:#fff;border:2px solid var(--brand);border-radius:8px;padding:9px 14px;margin-right:12px;min-height:44px;cursor:pointer;transition:background-color .15s}
+/* Keyboard focus: white on the dark top bar, and a choice box is ringed whole, not only its dot. */
+.top :focus-visible,.skip:focus-visible{outline-color:#fff}
+.radio-row label:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+.radio-row label:has(input:focus-visible) input{outline:none}
+dialog#help{box-shadow:0 20px 40px rgba(15,25,35,.3)}
+@media (max-width:600px){.nav{box-shadow:0 -4px 12px rgba(16,40,52,.06)}}
+/* Windows contrast themes drop fills and gradients: give drop-downs their own arrow back and mark picked things by system colours. */
+@media (forced-colors:active){
+  select{appearance:auto;-webkit-appearance:auto;background-image:none;padding-right:11px}
+  .radio-row label:has(input:checked){border:2px solid Highlight;padding:7px 11px}
+  .bar{border:1px solid CanvasText}
+  .bar span{background:Highlight;forced-color-adjust:none}
+}
+@media print{.card,.btn,.btn.pri{box-shadow:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}input[type=file]::file-selector-button{transition:none}.btn:active:not(:disabled){transform:none}}
 
 </style>
 </head>

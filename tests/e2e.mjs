@@ -71,6 +71,21 @@ function watch(page, label) {
 }
 const fakePdf = Buffer.from('%PDF-1.4\n% made-up W-9 for tests\n%%EOF\n');
 
+/* One style value of a control at rest, with the mouse on it, and with the mouse held down on it. */
+async function restHoverPressed(page, selector, prop = 'backgroundColor') {
+  const read = () => page.locator(selector).first().evaluate((el, p) => getComputedStyle(el)[p], prop);
+  const settle = () => page.waitForTimeout(260);   // a little longer than the longest colour fade
+  await page.mouse.move(1, 1); await settle();
+  const rest = await read();
+  await page.locator(selector).first().hover(); await settle();
+  const hover = await read();
+  await page.mouse.down(); await settle();
+  const pressed = await read();
+  await page.mouse.move(1, 1); await page.mouse.up(); await settle();   // let go away from the control, so nothing is clicked
+  return { rest, hover, pressed };
+}
+const allDiffer = s => s.rest !== s.hover && s.hover !== s.pressed && s.rest !== s.pressed;
+
 /* ---------- helpers for the steps that need a records folder of their own ---------- */
 /* A reviewer in a fresh demo records folder, set up and standing on Insurance requirements. */
 async function freshReviewer(label) {
@@ -191,6 +206,7 @@ try {
   await step('start screen offers folder and demo', async () => {
     await page.goto(appUrl);
     await page.getByRole('button', { name: 'Try the demo' }).waitFor();
+    assert.equal(await page.isVisible('#nav'), false, 'no menu until a records folder is open: its screens need one');
     await page.locator('#demo-note', { hasText: FROM_DISK ? 'in this tab only' : 'in this browser only' }).waitFor();
     assert.equal(await page.textContent('#disclaimer'), 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.');
     assert.equal(await page.locator('#app').evaluate(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === 'null')), false);
@@ -1111,6 +1127,53 @@ try {
     await p.locator('.card.more').first().waitFor();
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, 'no sideways scroll');
     await ctx.close();
+  });
+
+  await step('controls answer the mouse, a press and the keyboard, and picked things look picked', async () => {
+    const { ctx, p } = await freshReviewer('look and feel, reviewer');
+    assert.equal(await p.isVisible('#nav'), true, 'the menu is there once a folder is open');
+    /* A press has to show while the mouse is on the control, so the pressed look must differ from the hover look. */
+    for (const sel of ['nav button[data-view=import]', '[data-group=service-provider-tier-2]']) {
+      const s = await restHoverPressed(p, sel);
+      assert.ok(allDiffer(s), sel + ': rest, hover and pressed each look different: ' + JSON.stringify(s));
+    }
+    await p.click('[data-group=service-provider-tier-1]');
+    await p.locator('#editor').waitFor();
+    assert.equal(await p.locator('[data-group=service-provider-tier-1]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(227, 241, 245)', 'the open group is filled');
+    let s = await restHoverPressed(p, '#accept');
+    assert.ok(allDiffer(s), 'main button: ' + JSON.stringify(s));
+    s = await restHoverPressed(p, '#not-required');
+    assert.ok(allDiffer(s), 'plain button: ' + JSON.stringify(s));
+    /* A box with the keyboard in it has a brand ring, and one in error keeps its red edge. */
+    await p.fill('#m-cgl-each-occurrence', 'abc'); await p.press('#m-cgl-each-occurrence', 'Tab');
+    await p.keyboard.press('Shift+Tab');
+    /* The edge fades to red over a moment, so wait for the colour itself, not for a fixed time. */
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('#m-cgl-each-occurrence')).borderTopColor === 'rgb(164, 38, 44)', null, { timeout: 5000 });
+    const box = await p.locator('#m-cgl-each-occurrence').evaluate(el => { const c = getComputedStyle(el); return { focused: document.activeElement === el, bad: el.classList.contains('bad'), ring: c.outlineColor, width: c.outlineWidth, edge: c.borderTopColor }; });
+    assert.deepEqual(box, { focused: true, bad: true, ring: 'rgb(15, 94, 117)', width: '3px', edge: 'rgb(164, 38, 44)' });
+    /* Drop-downs carry one arrow of our own, and fall back to the browser's in a Windows contrast theme. */
+    assert.equal(await p.locator('select[id^="req-"]').first().evaluate(el => getComputedStyle(el).appearance), 'none');
+    await p.emulateMedia({ forcedColors: 'active' });
+    assert.equal(await p.locator('select[id^="req-"]').first().evaluate(el => getComputedStyle(el).appearance), 'auto', 'contrast themes get the browser arrow back');
+    await p.emulateMedia({ forcedColors: 'none' });
+    await ctx.close();
+
+    /* The vendor form: the same press rule, an error edge that survives the mouse, and a white ring on the dark bar. */
+    const vctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+    const f = await vctx.newPage(); watch(f, 'look and feel, vendor form');
+    await f.goto(url + 'form.html');
+    await f.locator('#step-title').waitFor();
+    await f.keyboard.press('Tab');
+    assert.deepEqual(await f.evaluate(() => [document.activeElement.className, getComputedStyle(document.activeElement).outlineColor]), ['skip', 'rgb(255, 255, 255)'], 'the skip link has a ring that shows on the dark bar');
+    s = await restHoverPressed(f, '#next');
+    assert.ok(allDiffer(s), 'Next: ' + JSON.stringify(s));
+    await f.click('#next');
+    await f.locator('#legalName').waitFor();
+    await f.click('#next');
+    await f.locator('[role=alert]').first().waitFor();
+    s = await restHoverPressed(f, '#legalName', 'borderTopColor');
+    assert.deepEqual([s.rest, s.hover], ['rgb(164, 38, 44)', 'rgb(164, 38, 44)'], 'a box in error keeps its red edge under the mouse');
+    await vctx.close();
   });
 
   /* A vendor type whose every tier is marked not required asks for no insurance. The invite says so and
