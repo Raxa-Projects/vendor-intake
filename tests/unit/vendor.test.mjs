@@ -19,7 +19,7 @@ test('every status maps to one of the four folders', () => {
 
 test('ids count up from the highest V-number in any folder', () => {
   assert.equal(V.nextId([]), 'V-0001');
-  assert.equal(V.nextId(['V-0002 Sample HVAC Co', 'V-0010 Bluegate Freight LLC', 'notes.txt', 'V-0009 x vendor form.html']), 'V-0011');
+  assert.equal(V.nextId(['V-0002 Sample HVAC Co', 'V-0010 Sample Freight LLC', 'notes.txt', 'V-0009 x vendor form.html']), 'V-0011');
   assert.equal(V.parseId('V-12345 Big'), 12345);
 });
 
@@ -238,7 +238,7 @@ test('COI named insured vs W-9: spelling is forgiven, company type and other nam
   assert.equal(r('The Sample HVAC Co', 'Sample HVAC Co'), 'match');
   assert.equal(r('Smith L.L.C.', 'Smith LLC'), 'match');
   assert.equal(r('Smith & Sons Inc', 'Smith and Sons, Inc.'), 'match');
-  assert.equal(r('Bluegate Freight Inc', 'Bluegate Freight LLC'), 'entity');
+  assert.equal(r('Sample Freight Inc', 'Sample Freight LLC'), 'entity');
   assert.equal(r('Cool Air', 'Sample HVAC Co', 'Cool Air'), 'dba');
   assert.equal(r('Sample Heating & Air LLC', 'Sample HVAC Co'), 'mismatch');
   assert.equal(r('', 'Sample HVAC Co'), 'missing');
@@ -250,7 +250,7 @@ test('COI named insured: dba names and a missing company type are not called two
   const r = (a, b, c) => V.nameMatch(a, b, c).result;
   assert.equal(r('Sam Example dba Sample HVAC', 'Sam Example', 'Sample HVAC'), 'match');
   assert.equal(r('Sam Example d/b/a Sample HVAC', 'Sam Example'), 'match');
-  assert.equal(r('Bluegate Freight', 'Bluegate Freight LLC'), 'suffix-missing');
-  assert.equal(r('Bluegate Freight LLC', 'Bluegate Freight'), 'suffix-missing');
-  assert.equal(r('Bluegate Freight Inc', 'Bluegate Freight LLC'), 'entity');
+  assert.equal(r('Sample Freight', 'Sample Freight LLC'), 'suffix-missing');
+  assert.equal(r('Sample Freight LLC', 'Sample Freight'), 'suffix-missing');
+  assert.equal(r('Sample Freight Inc', 'Sample Freight LLC'), 'entity');
 });

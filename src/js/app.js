@@ -167,8 +167,8 @@
       h('span', { class: 'lbl' }, 'Vendor types you screen'),
       f.types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
       h('span', { class: 'lbl', style: 'margin-top:10px' }, 'Options (both off by default)'),
-      h('label', { class: 'check' }, f.fmcsa, h('span', {}, 'FMCSA lookups for carriers and brokers. The only time the app goes online.')),
-      h('label', { class: 'check' }, f.track, h('span', {}, 'Track all policies for renewals, not only main coverage.')),
+      h('label', { class: 'check' }, f.fmcsa, h('span', {}, 'FMCSA lookups for carriers and brokers. Not built yet; this only saves your choice.')),
+      h('label', { class: 'check' }, f.track, h('span', {}, 'Track all policies for renewals, not only main coverage. Not built yet; this only saves your choice.')),
       h('div', { class: 'row', style: 'margin-top:12px' },
         h('button', { class: 'btn pri', id: 'create', onclick: async () => {
           const types = f.types.filter(c => c.checked).map(c => c.value);
@@ -479,8 +479,8 @@
         h('div', { class: 'field' }, h('label', { for: 's-contact-phone' }, 'Phone vendors call for the passphrase'), cPhone)),
       h('span', { class: 'lbl' }, 'Vendor types'),
       types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
-      h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (off by default)'),
-      h('label', { class: 'check' }, track, 'Track all policies for renewals (off by default)'),
+      h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (not built yet; saves your choice)'),
+      h('label', { class: 'check' }, track, 'Track all policies for renewals (not built yet; saves your choice)'),
       h('h3', {}, 'Additional approvers'),
       h('p', { class: 'small mute' }, 'Who exceptions and business decisions go to after the reviewer signs, in order. The last one has the final say. Leave it empty and one approver signs alone. Set this to fit your company. The app\'s checks are recommendations, not rules you have to follow.'),
       apRows, addAp,

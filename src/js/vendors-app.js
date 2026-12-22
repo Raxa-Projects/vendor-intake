@@ -540,7 +540,7 @@ window.VIScreens = function (api) {
   function gapsCard(v, sub) {
     const imp = v.events.filter(e => e.type === 'submission-imported').pop();
     const gaps = V.findGaps({ summary: v.summary, submission: sub, agreements: state.agreements.agreements, now: new Date(), checks: imp && imp.formChecks });
-    const foot = h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'Insurance limits are not checked here yet. These are fixed rules, not advice; the final call is yours.');
+    const foot = h('p', { class: 'small mute', style: 'margin:8px 0 0' }, 'These are fixed rules, not advice; the final call is yours.');
     if (!gaps.length) return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing"), h('div', { class: 'banner ok', style: 'margin:0' }, 'Nothing missing by these rules.'), foot);
     return h('div', { class: 'card', id: 'gaps' }, h('h3', {}, "What's missing (" + gaps.length + ')'),
       h('ul', { class: 'gaps' }, gaps.map(g => h('li', { 'data-gap': g.id }, g.text))), foot);
@@ -673,17 +673,19 @@ window.VIScreens = function (api) {
     if (!d) return null;
     const e = v.events.filter(x => x.type === 'decision-made').pop() || {};
     const parts = [h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Decision'),
-      chip(d.declined ? 'Not approved' : V.DECISION_LABEL[d.decision], d.declined || d.decision === 'not-approved' ? 'bad' : d.decision === 'needs-info' || d.waiting ? 'warn' : 'ok'))];
+      chip(d.withdrawn ? 'Withdrawn' : d.declined ? 'Not approved' : V.DECISION_LABEL[d.decision], d.withdrawn ? 'warn' : d.declined || d.decision === 'not-approved' ? 'bad' : d.decision === 'needs-info' || d.waiting ? 'warn' : 'ok'))];
     parts.push(h('p', { class: 'small' }, V.describe(e) + ' Recorded ' + fmtDate(d.at) + ' by ' + d.by.name + '.'));
     if (d.decision === 'needs-info' && s.status === 'needs-info')
       parts.push(h('p', { class: 'small mute' }, 'Send the vendor what you need. When their new copy comes in, import it as usual, or press Review again to go on without it.'));
+    if (d.withdrawn)
+      parts.push(h('div', { class: 'banner warn', id: 'withdrawn' }, 'Before every approver signed, ' + d.withdrawn.why + ' (' + fmtDate(d.withdrawn.at) + '). This decision no longer counts. Review the vendor and decide again.'));
     if (d.route.length) {
       parts.push(h('ol', { class: 'route', id: 'route' }, d.route.map((r, i) => {
         const sg = d.signed[i];
         const who = r.title + (r.name ? ' (' + r.name + ')' : '') + (i === d.route.length - 1 ? ', final say' : '');
         return h('li', { 'data-step': String(i) }, who + ': ',
           sg ? (sg.approve ? 'approved by ' : 'not approved by ') + sg.by.name + ', ' + fmtDate(sg.at) + (sg.note ? '. ' + sg.note : '')
-            : d.waiting && i === d.signed.length ? h('b', {}, 'waiting') : d.declined ? 'not needed' : 'next');
+            : d.waiting && i === d.signed.length ? h('b', {}, 'waiting') : d.declined || d.withdrawn ? 'not needed' : 'next');
       })));
     }
     if (s.status === 'approved-exception' && d.endsOn)
@@ -1129,27 +1131,27 @@ window.VIScreens = function (api) {
       summary: sub('Sample HVAC Co', 'Other Sample Bank', '9032', '(555) 010-0199'), bankChanged: true, bankFrom: { bankName: 'Sample Bank', last4: '4417' }, bankTo: { bankName: 'Other Sample Bank', last4: '9032' } });
     await settle(await findVendor('V-0001'));
     await make('V-0002', 'Sample Landscaping', 'service-provider', 41);
-    await make('V-0003', 'Bluegate Freight LLC', 'motor-carrier', 9);
+    await make('V-0003', 'Sample Freight LLC', 'motor-carrier', 9);
     v = await findVendor('V-0003');
-    await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(4), vendorId: 'V-0003', by: who, file: '', jsonFile: '', checkCode: '2222 2222 2222 2222', filesMatched: 2, received: daysAgo(4).slice(0, 10), summary: sub('Bluegate Freight LLC', 'Sample Bank', '1200', '(555) 010-0150') });
+    await S.writeEvent(v.handle, { type: 'submission-imported', at: daysAgo(4), vendorId: 'V-0003', by: who, file: '', jsonFile: '', checkCode: '2222 2222 2222 2222', filesMatched: 2, received: daysAgo(4).slice(0, 10), summary: sub('Sample Freight LLC', 'Sample Bank', '1200', '(555) 010-0150') });
     await S.writeEvent(v.handle, { type: 'review-started', at: daysAgo(2), vendorId: 'V-0003', by: who });
     /* A made-up COI with a cargo limit under the minimum and a named insured that's a different company type than the W-9. */
     const mc = state.req.groups.find(g => g.id === 'motor-carrier');
     if (mc) {
       const yr = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10), am = { rating: 'A', size: 'VIII' };
-      const coi = { insuredName: 'Bluegate Freight Inc', checkedOn: daysAgo(1).slice(0, 10), policies: {
+      const coi = { insuredName: 'Sample Freight Inc', checkedOn: daysAgo(1).slice(0, 10), policies: {
         auto: { carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'combined-single-limit': 1000000 } },
         cgl: { carrier: 'Sample Mutual', amBest: am, expires: yr, limits: { 'each-occurrence': 1000000, 'general-aggregate': 2000000, 'products-completed-ops-aggregate': 2000000 } },
         'wc-el': { carrier: 'Sample Comp Co', amBest: am, expires: yr, limits: { 'el-each-accident': 1000000, 'el-disease-each-employee': 1000000, 'el-disease-policy-limit': 1000000 } },
         cargo: { carrier: 'Sample Cargo Co', amBest: am, expires: yr, limits: { 'cargo-per-load': 50000 } },
         pollution: { applies: false }, umbrella: { applies: false, limits: {} } },
         conditions: Object.fromEntries((mc.conditions || []).filter(c => c.required && !c.amBest).map(c => [c.id, c.noticeDays != null ? c.noticeDays : true])) };
-      const nm = V.nameMatch(coi.insuredName, 'Bluegate Freight LLC', '');
+      const nm = V.nameMatch(coi.insuredName, 'Sample Freight LLC', '');
       await S.writeEvent(v.handle, { type: 'coi-checked', at: daysAgo(1), vendorId: 'V-0003', by: who, groupId: mc.id, groupLabel: mc.label, requirementsVersion: state.req.version || 0,
-        coi, result: R.evaluateCoi(mc, coi), nameMatch: { result: nm.result, ok: nm.ok, text: nm.text, legalName: 'Bluegate Freight LLC', dba: '' } });
+        coi, result: R.evaluateCoi(mc, coi), nameMatch: { result: nm.result, ok: nm.ok, text: nm.text, legalName: 'Sample Freight LLC', dba: '' } });
     }
     await settle(await findVendor('V-0003'));
-    await make('V-0004', 'Ridgeline Brokerage', 'broker-forwarder', 2);
+    await make('V-0004', 'Sample Brokerage Co', 'broker-forwarder', 2);
     /* A high-hazard vendor the site needs, short on liability limits even with its $1M umbrella. Its exception goes to the sample approver. */
     await make('V-0005', 'Sample Electric Co', 'service-provider', 8);
     v = await findVendor('V-0005');

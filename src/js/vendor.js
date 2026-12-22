@@ -67,7 +67,7 @@
       if (e.type === 'decision-made') {
         const route = (e.route || []).map(r => ({ title: r.title, name: r.name || '' }));
         s.status = route.length ? 'in-review' : DECISION_STATUS[e.decision];
-        s.decision = { at: e.at, by: e.by, decision: e.decision, route, signed: [], declined: null,
+        s.decision = { at: e.at, by: e.by, decision: e.decision, route, signed: [], declined: null, withdrawn: null,
           waiting: route.length ? route[0] : null, endsOn: (e.exception && e.exception.endsOn) || null, needs: e.needs || null };
       }
       if (e.type === 'approval-signed' && s.decision && s.decision.waiting && e.step === s.decision.signed.length) {
@@ -79,6 +79,9 @@
           s.decision = Object.assign({}, d, { signed, waiting });
         }
       }
+      /* New information while a decision waits on an approver: the decision was made without it, so it no longer counts. */
+      if ((e.type === 'submission-imported' || e.type === 'coi-checked') && s.decision && s.decision.waiting)
+        s.decision = Object.assign({}, s.decision, { waiting: null, withdrawn: { at: e.at, why: e.type === 'coi-checked' ? 'the COI was checked again' : 'a new submission came in' } });
       if (e.type === 'form-reissued') { s.lastInviteAt = e.at; if (e.requirementsGroup) s.requirementsGroup = e.requirementsGroup; }
       if (e.type === 'submission-imported') {
         s.submissions.push({ at: e.at, file: e.file, checkCode: e.checkCode, received: e.received || null });
@@ -549,8 +552,8 @@
   }
 
   /* ---------- COI named insured vs the W-9 legal name and DBA ----------
-     Spelling and punctuation don't count. The entity type does: Bluegate Freight LLC and
-     Bluegate Freight Inc are two different companies on paper. */
+     Spelling and punctuation don't count. The entity type does: Sample Freight LLC and
+     Sample Freight Inc are two different companies on paper. */
   const SUFFIX = { company: 'co', co: 'co', corporation: 'corp', corp: 'corp', incorporated: 'inc', inc: 'inc',
     limited: 'ltd', ltd: 'ltd', llc: 'llc', llp: 'llp', lp: 'lp', pllc: 'pllc', pc: 'pc', pa: 'pa' };
   function nameParts(text) {

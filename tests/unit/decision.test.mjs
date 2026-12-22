@@ -127,3 +127,23 @@ test('with no route the decision sets the status at once', () => {
     { type: 'review-started', at: '2026-12-07T10:00:00.000Z', vendorId: 'V-0005', by: jane }]);
   assert.equal(summary(again).status, 'in-review', 'Review again picks it back up');
 });
+
+test('new information withdraws a decision that still waits on an approver', () => {
+  const sent = { type: 'decision-made', at: '2026-12-05T10:00:00.000Z', vendorId: 'V-0005', by: jane, decision: 'approve-exception',
+    exception: { items: [], reason: 'Only electrician available.', endsOn: '2027-02-20' }, route: [{ title: 'Vice President of Operations' }] };
+  const signed = { type: 'approval-signed', at: '2026-12-07T10:00:00.000Z', vendorId: 'V-0005', by: Object.assign({ role: 'approver' }, john), step: 0, title: 'Vice President of Operations', approve: true };
+  const resent = Object.assign({}, base[1], { at: '2026-12-06T10:00:00.000Z', bankChanged: true, bankFrom: { bankName: 'Sample Bank', last4: '5521' }, bankTo: { bankName: 'Other Sample Bank', last4: '9999' } });
+  const s = summary(base.concat(sent, resent));
+  assert.equal(s.status, 'submitted');
+  assert.equal(s.decision.waiting, null);
+  assert.deepEqual(s.decision.withdrawn, { at: resent.at, why: 'a new submission came in' });
+  assert.equal(V.canSignStep(s, Object.assign({ role: 'approver' }, john)).ok, false);
+  const late = summary(base.concat(sent, resent, signed));
+  assert.equal(late.status, 'submitted', 'a signature on the withdrawn decision does not approve the vendor');
+  assert.equal(late.bank.approved, null);
+  const recheck = summary(base.concat(sent, Object.assign({}, coi, { at: '2026-12-06T10:00:00.000Z' }), signed));
+  assert.equal(recheck.status, 'in-review');
+  assert.equal(recheck.decision.withdrawn.why, 'the COI was checked again');
+  assert.equal(summary(base.concat(sent, signed)).status, 'approved-exception', 'nothing new: the approval stands');
+  assert.equal(summary(base.concat(sent, signed, Object.assign({}, resent, { at: '2026-12-08T10:00:00.000Z', keepStatus: true }))).decision.withdrawn, null, 'a finished decision stays on record');
+});
