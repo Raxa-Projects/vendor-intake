@@ -147,6 +147,8 @@
         if (coi.nameMatch && !coi.nameMatch.ok) add('coi-name', coi.nameMatch.text || 'Named insured doesn\'t match the W-9.', 'fail');
       }
     }
+    /* The work itself decides which tier fits: the reviewer reads what the vendor will do and what it charges. */
+    add('scope-of-work', 'Read the scope of work or rate sheet. Does the work fit the tier and limits this vendor was checked against?', 'check');
     for (const g of input.gaps || []) {
       if (g.id === 'bank-callback' || g.id === 'bank-approval') continue;   /* bank changes block approval below */
       add('gap:' + g.id + ':' + items.length, g.text, 'check');

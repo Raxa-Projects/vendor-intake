@@ -879,6 +879,7 @@ try {
     /* The checklist sorts what the COI check found. The umbrella counts, and the aggregates are still short. */
     await p.locator('#review-checklist li[data-kind=fail]', { hasText: 'General aggregate' }).first().waitFor();
     await p.locator('#review-checklist', { hasText: 'It suggests. You decide.' }).waitFor();
+    await p.locator('#review-checklist li[data-item=scope-of-work]', { hasText: 'scope of work or rate sheet' }).waitFor();
     await p.click('#go-decision');
     await p.locator('h1', { hasText: 'Decision for V-0005 Sample Electric Co' }).waitFor();
     await p.check('#dec-approve');

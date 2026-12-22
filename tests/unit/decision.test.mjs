@@ -27,7 +27,8 @@ test('the checklist sorts fails, below-target items and things to look at', () =
   const l = list(summary(base), coi, [{ id: 'tax-form', text: 'No signed W-9 attached.' }, { id: 'bank-callback', text: 'Bank change not called back yet.' }]);
   assert.deepEqual(l.fails.map(i => i.id), ['coi:cgl']);
   assert.deepEqual(l.below.map(i => i.id), ['coi:cyber']);
-  assert.equal(l.checks.length, 1, 'bank gaps block instead of sitting on the list');
+  assert.deepEqual(l.checks.map(i => i.id.split(':')[0]), ['scope-of-work', 'gap'], 'bank gaps block instead of sitting on the list');
+  assert.match(l.checks[0].text, /scope of work or rate sheet/);
   assert.deepEqual(l.blockers, []);
   assert.equal(list(summary(base), null).fails[0].id, 'coi-not-checked');
   assert.deepEqual(list(summary(base.slice(0, 2)), coi).blockers, ['Start the review first.']);
@@ -37,7 +38,7 @@ test('the checklist sorts fails, below-target items and things to look at', () =
 
 test('a decision is checked before it saves', () => {
   const l = list(summary(base), coi, [{ id: 'tax-form', text: 'No signed W-9 attached.' }]);
-  const chk = { [l.checks[0].id]: true };
+  const chk = Object.fromEntries(l.checks.map(c => [c.id, true]));
   const today = '2026-12-22';
   assert.deepEqual(V.checkDecision(l, {}, { today }), ['Pick a decision.']);
   assert.deepEqual(V.checkDecision(l, { decision: 'needs-info', needs: ' ' }), ['Say what the vendor needs to send.']);
