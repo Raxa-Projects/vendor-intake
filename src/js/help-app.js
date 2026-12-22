@@ -51,7 +51,7 @@ window.VIHelp = function (api) {
         h('tbody', {}, matches(rows, r => [r.g.label, r.summary, (r.examples || []).join(' ')].join(' ')).map(r =>
           h('tr', {}, h('th', { scope: 'row' }, r.g.label), h('td', {}, r.summary || ''), h('td', {}, (r.examples || []).join(', ')))))),
       h('ul', {}, C.TIER_RULES.map(t => h('li', {}, t))),
-      h('div', { class: 'banner info' }, 'Sample wording until you change it. Edit it in your insurance requirements file to fit your operations. General information, not legal or insurance advice.')];
+      h('div', { class: 'banner info' }, 'You can change these tiers in your insurance requirements file. They were written from the author\'s own risk management experience and have not been reviewed by an attorney. Check with yours before you rely on them.')];
   }
 
   function termsTable() {

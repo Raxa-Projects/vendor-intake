@@ -153,7 +153,9 @@ The sample insurance requirements come from public government and university sch
 - California DGS moving services Attachment D
 - 49 CFR 387.9, motor carrier minimum financial responsibility
 
-The tier wording and the "who fits" examples are my own view from my work in risk management. They're a starting point to change for your business, not a rule. No employer or client data, forms or proprietary material was used. All demo, sample and test data is made up, some of it AI-generated.
+**About the tiers.** You can change these tiers. I wrote them, and the "who fits" examples, from my own experience in risk management. They haven't been reviewed by an attorney. Check with yours before you rely on them.
+
+No employer or client data, forms or proprietary material was used. All demo, sample and test data is made up, some of it AI-generated.
 
 | File | What it shows |
 |---|---|
