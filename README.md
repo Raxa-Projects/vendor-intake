@@ -1,90 +1,212 @@
-# Vendor Intake
+<p align="center">
+  <img src="assets/banner.png" alt="Vendor Intake. Free vendor onboarding for companies without a vendor system. One file. No server, no account." width="100%">
+</p>
 
-Free, MIT-licensed vendor onboarding and screening for companies that can't afford a paid prequalification service. One HTML file. No server, no account. Records stay in a folder on your own computer or shared drive.
+<p align="center"><a href="https://github.com/Raxa-Projects/vendor-intake/actions/workflows/test.yml"><img src="https://github.com/Raxa-Projects/vendor-intake/actions/workflows/test.yml/badge.svg" alt="Tests"></a> <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-brightgreen" alt="Contributions welcome"></a> <a href="https://github.com/Raxa-Projects/vendor-intake/releases/latest"><img src="https://img.shields.io/github/v/release/Raxa-Projects/vendor-intake?label=download" alt="Latest release"></a></p>
 
-Status: early version (v0.3.0). The foundation and the review are in: records folder, settings, insurance requirements editor, agreements, Invite, the vendor form with its insurance step, Import, the COI check, the review checklist, decisions with exception sign-off and additional approvers, the vendor file and the vendor register. Not built yet: renewal tracking, FMCSA lookups and the carrier and broker checks. See the [release notes](docs/release-notes/v0.3.0.md).
+<p align="center">License: MIT · Runs in your browser · No server, no account · Records stay in your own folder · Early version v0.3.0</p>
 
-![Insurance requirements editor](docs/screenshot-requirements.png)
+A new vendor shows up. Somebody needs their W-9, their bank details, a certificate of insurance and a signed agreement. It all comes in by email, half of it is missing, and nobody checks the COI against what the company actually asks for. Then the vendor emails a "new bank account" and AP pays it.
 
-## Try it
+Vendor Intake is for the company that has no vendor system for that. You send the vendor one form. They fill it in on their phone and send back one locked file. You open it, see what's missing, check the COI against your own insurance requirements, and record a decision with the person who signed off.
 
-1. Download [vendor-intake.html](https://github.com/Raxa-Projects/vendor-intake/releases/latest/download/vendor-intake.html) from the latest release.
-2. Open it in Chrome or Edge on a computer.
-3. Click Choose records folder, or Try the demo (made-up records; opened from a file on your computer, they last until you close or reload the tab). In the demo, Add sample vendors adds five made-up vendors, one of them a high-hazard vendor short on liability limits whose exception goes to a sample Vice President of Operations.
+The tool sends nothing anywhere. There is no server, no account and no subscription. Your records live in a folder you pick, on your computer or a shared drive.
 
-To see the vendor side, open `dist/vendor-form-sample.html` in any browser, phone included. It uses made-up company settings.
+## Not yet checked
 
-## What works now
+This is an early version. Before you trust it with real vendors, these are still open:
+
+| Open item | Note |
+|---|---|
+| Carrier and broker checks, FMCSA lookups | Not built. The switch in Settings only saves your choice |
+| Renewal tracking and reminders | Not built. An exception's end date is recorded, but nothing reminds you |
+| A COI sent after the last check | The checklist still uses the last COI check until someone checks the new one |
+| Indemnification agreement | Left out until an attorney reviews one. Upload your own agreements |
+| Opening Vendor Register.xlsx in Microsoft Excel | Not checked in Excel yet |
+| AI review | Reviewed by AI reviewers, the same kind of AI that helped build it, not people. No human or legal review yet |
+
+<p align="center">
+  <img src="assets/home.png" alt="The vendor list with five made-up vendors in four status folders, a bank change waiting on a callback and an invite 41 days old." width="820">
+</p>
+
+<p align="center"><sub>Each vendor is a folder that moves through 1 New, 2 In Progress, 3 Failed and 4 Complete. All vendors shown here are made up.</sub></p>
+
+## Try it in two minutes
+
+1. Download [`vendor-intake.html`](https://github.com/Raxa-Projects/vendor-intake/releases/latest/download/vendor-intake.html) from the latest release.
+2. Open it in Google Chrome or Microsoft Edge on a computer.
+3. Click **Try the demo**, then **Add sample vendors** on the Vendors screen. It adds five made-up vendors. Nothing is saved.
+4. When you're ready to use it for real, click **Choose records folder** and pick a folder such as `Vendor Records`.
+
+To see what a vendor sees, open [`dist/vendor-form-sample.html`](dist/vendor-form-sample.html) in any browser, phone included.
+
+Firefox, Safari and phones can fill in the vendor form, but the reviewer app needs Chrome or Edge on a computer, because only they can save into a folder on your computer.
+
+## Features
+
+The checks are suggestions from fixed rules. A person makes every decision. The sample requirements are not legal or insurance advice; confirm them with your insurance broker and attorney.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/features/requirements.png" alt="Insurance requirements editor for Tier 2 with targets, minimums, linked sources and a score for each coverage.">
+      <p>Start from sample insurance requirements. Each one links the public schedule it came from and shows a 1 to 10 score. You accept or edit each tier, and the record shows who chose it.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/features/tiers.png" alt="Who fits note for Tier 2 and all three tiers side by side with examples and two tie-breaker rules.">
+      <p>Wherever someone picks a tier, a "who fits" note gives examples, and Compare tiers shows all three side by side. Go by the riskiest task, and pick higher when unsure.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/features/vendor-form-phone.png" alt="The vendor form's welcome step on a phone, listing what to have ready." width="300">
+      <p>The vendor fills in one form on any device and sends back one locked file. The tax ID is never autosaved and only the last 4 digits go in the file.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/features/vendor-sample-certificate.png" alt="A sample proof of insurance built from the company's requirements, marked SAMPLE." width="300">
+      <p>The vendor gets a sample certificate built from your requirements to hand their agent. It's an original layout, not an ACORD form.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/features/vendor-screen.png" alt="Vendor screen for V-0001 showing its details, What's missing, the COI card and the bank change callback.">
+      <p>Each vendor opens on what's missing, named from fixed rules. A new bank account is flagged until someone calls back on a number already on file and a second person approves.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/features/coi-check.png" alt="COI check results for V-0005: general liability does not meet the aggregate minimums, every other line meets.">
+      <p>Enter what the certificate shows. Each line and endorsement is checked against the vendor's tier, an umbrella counts toward the lines it covers, and the named insured is checked against the W-9.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/features/decision.png" alt="Decision screen for V-0005: approve with exception, reason, conditions, end date and a Vice President of Operations as approver.">
+      <p>Approve, approve with exception, not approved, or ask for more info. Exceptions go to your own approvers in order, and the last one has the final say.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/features/reviewer-help.png" alt="Reviewer help with topics and a sample certificate preview.">
+      <p>Help for reviewers: plain notes on insurance terms, which tier fits, target and minimum limits, bank changes and agreements, with a search box.</p>
+    </td>
+  </tr>
+</table>
+
+Every part in detail: [docs/FEATURES.md](docs/FEATURES.md).
+
+## How it works
 
 ```mermaid
 flowchart LR
     A[Requirements accepted] --> B[Invite: vendor form + passphrase]
     B --> C[Vendor fills the form on any device]
-    C --> D[Locked .visub file comes back by email]
-    D --> E[Import: unlock, check codes, compare]
+    C --> D[Locked file comes back by email]
+    D --> E[Import: unlock and check]
     E --> F[Vendor folder in 1 New]
-    F --> G[Start review: moves to 2 In Progress]
-    G --> H[COI check and review checklist]
-    H --> I{Decision}
-    I -->|Approve| J[4 Complete]
-    I -->|Exception or business decision| K[Additional approvers sign in order]
-    K -->|Last one approves| J
-    K -->|Not approved| L[3 Failed]
-    I -->|Not approved| L
-    I -->|Ask for more info| M[Stays in 2 In Progress until Review again]
+    F --> G[Review: what's missing, COI check, checklist]
+    G --> H{Decision}
+    H -->|Approve| I[4 Complete]
+    H -->|Exception| J[Your approvers sign in order]
+    J -->|Last one approves| I
+    J -->|Not approved| K[3 Failed]
+    H -->|Not approved| K
+    H -->|Ask for more info| L[Stays in 2 In Progress]
 ```
 
-| Area | What it does |
+## What it saves
+
+```
+Vendor Records/
+  settings.json
+  rules/insurance-requirements/      each saved version of your requirements
+  agreements/                        your own agreements, versioned
+  invites/V-0001 ... vendor form.html
+  _locks/                            who has a vendor open right now
+  Vendor Register.xlsx               rebuilt from the vendor folders
+  1 New/
+    V-0001 Sample HVAC Co/
+      vendor.json                    rebuilt from the log
+      log/                           one dated file per change, with the person's name
+      submissions/                   each locked file the vendor sent
+      documents/                     the W-9, COI and other files from inside it
+  2 In Progress/
+  3 Failed/
+  4 Complete/
+```
+
+Every change is a new dated file in `log/`, so nothing is overwritten. `vendor.json` and the register are rebuilt from the logs, so don't type in them. Moving a vendor copies the folder, checks every file, then removes the original. The data model is in [docs/schema.md](docs/schema.md).
+
+## What it does not do
+
+- It does not send anything anywhere, including email. The vendor emails the locked file; an approver opens the vendor in the shared folder to sign.
+- It does not read a certificate of insurance. A person enters what the COI shows.
+- It does not check carriers, brokers or FMCSA records yet.
+- It does not track renewals or send reminders yet.
+- It does not make the decision. It suggests, you decide.
+- It does not replace a full vendor management system. If you onboard hundreds of vendors a month, you have outgrown this.
+
+## Where the content comes from
+
+The sample insurance requirements come from public government and university schedules, plus a few industry articles for brokers and carriers. Each one is linked inside the tool with its source, the date it was checked and a 1 to 10 score. Some of those sources:
+
+- Indiana University vendor insurance policy
+- Ohio University contract insurance guide
+- San Bernardino County risk management insurance requirements
+- City of Sanford FL insurance requirements matrix
+- California DGS moving services Attachment D
+- 49 CFR 387.9, motor carrier minimum financial responsibility
+
+The tier wording and the "who fits" examples are my own view from my work in risk management. They're a starting point to change for your business, not a rule. No employer or client data, forms or proprietary material was used. All demo, sample and test data is made up, some of it AI-generated.
+
+| File | What it shows |
 |---|---|
-| Records folder | `settings.json`, `rules/`, `agreements/`, `invites/`, `_locks/` and the four status folders: `1 New`, `2 In Progress`, `3 Failed`, `4 Complete` |
-| Insurance requirements | Sourced samples with a target and a minimum accepted. A vendor type stays locked for invites until each of its groups is accepted, edited or marked not required |
-| Agreements | Your own PDF or text documents, versioned. Changing one flags vendors who agreed to the old version (review fix 6) |
-| Invite | Makes one vendor form (`invites/V-0001 ... vendor form.html`) and a 12-character passphrase you give the vendor by phone. Post the form on your website or a share link |
-| Vendor form | Welcome, Business, Contacts, Tax (W-9), Payment, Insurance (when the form asks for it), Agreements, Review and sign, Final copy, Download. Phone first, with bigger text and Back and Next pinned to the bottom on a phone, WCAG 2.2 AA target (review fix 8). The tax ID is never autosaved and only the last 4 digits go in the file; saved progress clears after download (review fix 2). Answers save on the device as the vendor types; coming back opens Welcome back with Continue or Start over |
-| Locked file | AES-256-GCM with a key from the passphrase (PBKDF2-SHA256, 600,000 rounds). Each file inside has a SHA-256 check code; the vendor and the reviewer see the same short code |
-| Final copy | Before locking, the vendor sees exactly what the company gets, with an Edit link on each part and the file size. Big photos are made smaller when attached. The file aims under 14 MB, since email services take about 20 to 25 MB and email adds about a third on the way; if it's bigger, the vendor is told which attachment to make smaller |
-| Import | Unlocks the file, checks every code, shows what changed since the last submission, saves the original file and the documents in the vendor folder |
-| Checks against your own records | Import compares the file with what you sent, never with what the vendor's file says: the form's settings against the copy recorded at Invite, and each agreement's text against your own saved version. If a vendor edited the form or the agreement text, Import says so and it shows on What's missing. Insurance is always compared to your own requirements. Someone who also rewrites the form's code could hide an edit, so your own copy of each agreement is always the one that counts. There's no admin password in the form: vendors never get the reviewer app or your requirements, and a password in a public tool would be public |
-| Vendor folders | Every change is a new dated file in `log/` with the person's name. `vendor.json` is rebuilt from the log. Moving a folder copies it, checks every hash, then removes the original |
-| Shared folder | Review locks in `_locks/` (30 minutes idle; an approver can take over), sync conflict copies flagged, duplicate folders set aside (never deleted), hand-moved folders fixed |
-| Invite aging | A chip at 30 days in 1 New, with Make a new form (review fix 5) |
-| What's missing | A card on the vendor screen that names each gap from fixed rules: no submission yet, bank change not called back or not approved, agreements not agreed or agreed to an older version, W-9 name not matching the legal name, no signed tax form, paper signature, payments to a different address, a 24-hour emergency number that is just the main number, no certificate of insurance, and each insurance note the vendor added. No AI. Insurance limits are checked in the COI check, not here. The reviewer makes the call |
-| Insurance notes | On the Insurance step the vendor attaches their COI. Under each coverage asked for, "Different from what we asked for? Add a note" lets them pick why (not required for their business, exempt under state law, already waived, or other), explain in a few words and attach proof if they have it. A note never counts as meeting the requirement; it shows on What's missing as "Vendor says ... Your call." |
-| Reviewer on a phone | Home opens on the vendors that need you as big cards (Needs me or All). A vendor opens on What's missing with Start review; the history and documents sit behind Open the full file. Invite, Import and Settings are under Menu. Real records still need a computer: phone browsers can't open a folder, so on a phone the reviewer app runs the demo |
-| Bank changes | A new account or remit-to address is flagged. Log the callback on a number already on file; a second person approves (review fix 7) |
-| COI check | The reviewer enters what the certificate shows. Each line and endorsement is checked against the requirements for the vendor's tier, an umbrella counts toward the lines it covers, and the named insured is checked against the W-9 |
-| Review checklist | Sorts what the COI check and What's missing found: does not meet, below target, and things to look at, starting with the scope of work or rate sheet. It suggests; the reviewer decides. A bank change still waiting on approval has to be finished before anyone approves |
-| Decision | Approve, Approve with exception, Not approved or Ask for more info. An exception needs a reason, optional conditions and an end date. Each below-target item needs a business decision with a reason. Saved as a new dated file and the folder moves to match |
-| Additional approvers | Set in Settings, in order, with + Add approver. Exceptions and business decisions go to each one in turn and the last one has the final say. With none set, one approver signs. Each approver has to be someone who hasn't signed that decision yet. If the vendor sends a new submission or the COI is checked again before the last one signs, the decision is withdrawn and has to be made again. There's no server, so nothing is emailed: the approver opens the vendor in the shared folder and signs there. The checks are recommendations; each company sets its own approvers |
-| Help | A Help screen for reviewers: getting started, the records folder, inviting, insurance terms, the sample certificate, target and minimum limits, bank changes and agreements. A search box filters topics and terms |
-| Vendor help and sample certificate | A "? Help with this step" button under each step heading opens two or three plain notes for that step. "What this means" in the header opens every term: plain notes on additional insured, endorsements, primary and noncontributory, waiver of subrogation and more. A sample certificate built from the requirements you picked at Invite, with your company as additional insured, your limits, the endorsements to attach and what is usually accepted or sent back. The vendor can download it for their agent. It's an original layout, not an ACORD form, and it never reads or checks a real certificate |
-| Vendor Register.xlsx | Rebuilt from the vendor folders. Last 4 digits only. No coverage or renewal columns yet |
+| [samples/insurance-requirements.sample.json](samples/insurance-requirements.sample.json) | Every sample limit with its sources |
+| [docs/FEATURES.md](docs/FEATURES.md) | Every part of the tool in detail |
+| [docs/schema.md](docs/schema.md) | The data model in plain English |
+| [docs/release-notes/](docs/release-notes/) | What changed in each version |
 
-The first screen says: "Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours."
+## Disclaimer
 
-Not in this build: renewal tracking, Expiring Items and the Renewals panel. An exception's end date is recorded, but nothing reminds anyone yet.
+**Not legal or insurance advice.** Vendor Intake is a free tool for keeping your own vendor records. It is not legal, tax or insurance advice, and using it does not make your vendor program compliant with any law or contract.
 
-The samples are not insurance or legal advice. The company chooses its own limits and the record shows who chose them.
+The sample requirements and tiers are my own views, not facts and not a standard. Rules and market practice change, and this tool may be out of date or wrong. Confirm your requirements with your insurance broker and attorney.
 
-## Build and test
+This tool is free and open source, provided as is, with no warranty of any kind. Because it's an early version, you may run into bugs. Check everything it produces before you rely on it, and back up your records folder.
 
-```
-npm install
-npm test
-```
+Your business owns and is responsible for its vendor records, their accuracy and their security. These records hold tax forms, bank details and contacts. Keep the folder somewhere only the right people can open. A records folder inside OneDrive, Dropbox, Google Drive or a shared drive is copied to that service and to anyone who shares the folder.
 
-`npm test` builds `dist/vendor-intake.html`, runs the unit and schema tests, then the browser test of the built file in demo mode twice: served from a local address, and opened from disk the way a download is.
+If you would like help setting it up or tailoring it to your business, reach out at [info@raxarisk.com](mailto:info@raxarisk.com).
 
-| Path | What it is |
+## Help build it
+
+You don't need to code to help. Risk and AP people who can check a requirement or a step are needed right now.
+
+| I want to... | Start here |
 |---|---|
-| `src/` | Reviewer app: `index.html`, `css/app.css`, `js/rules.js`, `js/vendor.js` and `js/coi.js` (pure logic; `coi.js` holds the help terms and the sample certificate), `js/zip.js`, `js/seal.js`, `js/xlsx.js`, `js/store.js` (folder reads and writes), `js/memfolder.js` (the demo's in-memory folder, used when the browser gives the page no private storage, as it does for a file opened from disk), `js/app.js`, `js/vendors-app.js` and `js/help-app.js` (screens) |
-| `src/form/` | The vendor form: `index.html`, `form.css`, `form.js`, `help.js` (the What this means dialog) |
-| `build.mjs` | Inlines everything into one HTML file per app. The reviewer app carries the vendor form inside it |
-| `schemas/` | JSON Schemas for `settings.json`, requirements versions, `submission.json` and vendor log events |
-| `samples/` | Shipped requirement samples, a made-up submission and the sample form settings |
-| `tests/` | `unit/*.test.mjs` (node:test) and `e2e.mjs` (Playwright: reviewer app, vendor form on a phone, import, demo vendors) |
-| `docs/schema.md` | The data model in plain English |
+| Report something confusing or broken | [Bug report](../../issues/new?template=bug_report.yml) |
+| Check an insurance requirement or a source | [Requirement check](../../issues/new?template=requirement_check.yml) |
+| Suggest a feature | [Feature request](../../issues/new?template=feature_request.yml) |
+| Write code | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-## License
+Please be kind. See the [code of conduct](CODE_OF_CONDUCT.md). Found a privacy or security problem? See [SECURITY.md](SECURITY.md).
 
-MIT. See LICENSE.
+### Contributors
+
+Thank you to everyone who has helped. Your name goes here when your first contribution is merged.
+
+<!-- contributors -->
+
+## Change it
+
+MIT licensed. Use it, change it, have your developer tailor it. The whole tool builds into one HTML file with no outside libraries.
+
+The MIT license lets anyone use, copy, change and share this tool, as long as the copyright and license notice stay with it. See [LICENSE](LICENSE).
+
+The license covers the code, not the RaxaRisk name. Please don't present this tool as your own original work, and don't use the RaxaRisk, LLC name or logo to say or suggest that you work for, partner with, or are endorsed by RaxaRisk. If you share a changed version, label it as your version.
+
+| Command | What it does |
+|---|---|
+| `npm install` | Gets the test tools. Only needed for the commands below |
+| `npm test` | Builds `dist/` and runs the unit tests and the browser tests, on made-up data |
+| `npm run screenshots` | Retakes the pictures in `assets/` from the demo |
+
+## Author
+
+Built by RaxaRisk, LLC. The tool is free. If you'd like help setting it up or tailoring it to your business, RaxaRisk offers that as a separate paid service.
