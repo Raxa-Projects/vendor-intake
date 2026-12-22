@@ -2441,15 +2441,26 @@ window.VIScreens = function (api) {
     return { formId, passphrase, html, file, requirementsGroup: group ? group.id : null, configSha256, asks: C.asks(group) ? group.label : null };
   }
 
-  async function createInvite(type, vendorName, vendorEmail, groupId) {
-    const names = state.list.vendors.map(v => v.dirName);
-    for await (const [n] of (await state.root.getDirectoryHandle('invites', { create: true })).entries()) names.push(n);
-    const id = V.nextId(names);
-    const f = await writeForm(id, vendorName, type, groupId);
-    await S.createVendor(state.root, { type: 'invited', at: nowIso(), vendorId: id, vendorName, vendorType: type, vendorEmail, by: by(),
-      formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version,
-      requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
-    inviteDone(id, vendorName, f);
+  /* One form at a time, for a first invite and for a new form alike: a second press while the first is still being
+     written does nothing, so a double click cannot leave two records for one file. */
+  let makingForm = false;
+  async function oneFormAtATime(make) {
+    if (makingForm) return;
+    makingForm = true;
+    try { await make(); } finally { makingForm = false; }
+  }
+
+  function createInvite(type, vendorName, vendorEmail, groupId) {
+    return oneFormAtATime(async () => {
+      const names = state.list.vendors.map(v => v.dirName);
+      for await (const [n] of (await state.root.getDirectoryHandle('invites', { create: true })).entries()) names.push(n);
+      const id = V.nextId(names);
+      const f = await writeForm(id, vendorName, type, groupId);
+      await S.createVendor(state.root, { type: 'invited', at: nowIso(), vendorId: id, vendorName, vendorType: type, vendorEmail, by: by(),
+        formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version,
+        requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
+      inviteDone(id, vendorName, f);
+    });
   }
 
   /* A new form keeps the requirements the vendor's form already has, while those are in force. When they are not
@@ -2483,19 +2494,14 @@ window.VIScreens = function (api) {
           catch (e) { err(box, e.message); }
         } }, 'Make the new form'))));
   }
-  /* One new form at a time: a second press while the first is still being written does nothing, so a double
-     click cannot leave two records for one file. */
-  let makingForm = false;
-  async function makeNewForm(v, groupId) {
-    if (makingForm) return;
-    makingForm = true;
-    try {
+  function makeNewForm(v, groupId) {
+    return oneFormAtATime(async () => {
       const f = await writeForm(v.id, v.summary.name, v.summary.type, groupId);
       await S.writeEvent(v.handle, { type: 'form-reissued', at: nowIso(), vendorId: v.id, by: by(), formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase,
         agreementsVersion: state.agreements.version, requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
       await S.rebuildSummary(v.handle);
       inviteDone(v.id, v.summary.name, f, true);
-    } finally { makingForm = false; }
+    });
   }
 
   function inviteDone(id, vendorName, f, again) {
@@ -3025,8 +3031,8 @@ window.VIScreens = function (api) {
     if (last) parts.push(h('p', { class: 'small mute' }, 'Checked ' + fmtDate(last.at) + ' by ' + last.by.name + ' against ' + (last.groupLabel || last.groupId) +
       ', requirements version ' + last.requirementsVersion + '. Named insured: ' + last.coi.insuredName + '.'), coiResults(last.result, last.nameMatch));
     if (!needed) parts.push(h('p', { class: 'small mute', id: 'coi-why' }, last
-      ? 'This check is not counted at review: this vendor\'s tier now asks for no insurance.'
-      : 'This vendor\'s form asked for no insurance, so no certificate check is needed. Check one only if their work now fits a tier that asks for insurance.'));
+      ? 'This check is not counted at review: this vendor\'s tier asks for no insurance.'
+      : 'This vendor\'s tier asks for no insurance, so no certificate check is needed. Check one only if their work now fits a tier that asks for insurance.'));
     else if (!last) parts.push(h('p', { class: 'small mute' }, 'Enter what the certificate shows. Each line is checked against the requirements for this vendor type, and the named insured against the W-9.'));
     if (!readOnly) parts.push(h('button', { class: 'btn' + (last || !needed ? '' : ' pri'), id: 'coi-open', onclick: () => coiForm(v, groups, last, body, needed) }, last ? 'Check a new COI' : 'Check a COI'));
     parts.push(body);
@@ -3050,6 +3056,7 @@ window.VIScreens = function (api) {
     let inputs = null;
 
     function buildLines() {
+      msg.replaceChildren();   // a message about the last pick does not outlive it
       const g = groups.find(x => x.id === pick.value);
       fromInvite.textContent = g && invited && g.id === invited.id ? 'This is the tier on the vendor\'s invite. Change it if their work has changed.' : '';
       sampleNote.replaceChildren(g && g.status === 'sample' ? h('p', { class: 'small warnnote' }, 'These are the shipped sample requirements. Nobody has accepted or edited them yet, so check them under Insurance requirements.') : '');

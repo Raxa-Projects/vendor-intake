@@ -100,18 +100,30 @@ async function saveContact(p) {
 }
 /* Invites one vendor, under the given tier when one is named. Returns what Invite offered, the note under that list,
    what the hand-over screen says the form asks for, the passphrase and the form. */
-async function invite(p, name, groupId) {
+async function invite(p, name, groupId, twoPresses) {
   await p.click('nav button[data-view=invite]');
   await p.locator('#inv-group').waitFor();
   const offered = await p.locator('#inv-group option').allTextContents();
   if (groupId) await p.selectOption('#inv-group', groupId);
   const note = (await p.textContent('#inv-asks', { timeout: 5000 })).trim();
   await p.fill('#inv-name', name);
-  await p.click('#create-form');
+  let drawn = null;
+  if (twoPresses) {
+    /* Two presses before the first has finished. Each form made draws one passphrase, so count those. */
+    await p.evaluate(() => {
+      const draw = window.VISeal.newPassphrase;
+      window.__drawn = 0;
+      window.VISeal.newPassphrase = () => { window.__drawn++; return draw(); };
+      const b = document.querySelector('#create-form'); b.click(); b.click();
+    });
+    await p.locator('#passphrase').waitFor();
+    await p.waitForTimeout(300);   // room for a second, unwanted form to finish, so the count is final
+    drawn = await p.evaluate(() => { const n = window.__drawn; delete window.__drawn; return n; });
+  } else await p.click('#create-form');
   const pass = (await p.textContent('#passphrase')).trim();
   const asks = (await p.textContent('#form-asks', { timeout: 5000 })).trim();
   const form = (await downloaded(p, () => p.click('#download-form'))).bytes.toString('utf8');
-  return { offered, note, pass, asks, form };
+  return { offered, note, pass, asks, form, drawn };
 }
 /* A vendor fills in a form that asks for no insurance, on a phone, and downloads the locked file. */
 async function fillBareForm(path, pass, vendor) {
@@ -832,7 +844,6 @@ try {
     await page.locator('[data-vendor=V-0001] .chip', { hasText: 'Agreement changed' }).waitFor();
   });
 
-  /* ---------- a second, fresh demo: sample vendors, aging, bank change, locks, hand-moved folders ---------- */
   await step('a tier set aside after the invite: Import no longer says insurance is compared', async () => {
     await page.click('nav button[data-view=requirements]');
     await page.click('[data-group=service-provider-tier-2]');
@@ -847,6 +858,7 @@ try {
     assert.equal(await page.locator('#own-checks li[data-check=insurance]').count(), 0, 'the tier this form was made from asks for nothing now');
   });
 
+  /* ---------- a second, fresh demo: sample vendors, aging, bank change, locks, hand-moved folders ---------- */
   await step('sample vendors, stale invite chip, bank change callback and second-person approval', async () => {
     const ctx = await browser.newContext({ acceptDownloads: true });
     const p = await ctx.newPage(); watch(p, 'demo 2');
@@ -1180,8 +1192,10 @@ try {
       await p.locator('[data-vendor=V-0002] button').first().click();
       await p.locator('h1', { hasText: 'V-0002 Sample Roofing Co' }).waitFor();
     };
-    const second = await invite(p, 'Sample Roofing Co');
+    const second = await invite(p, 'Sample Roofing Co', null, true);
     assert.equal(second.asks, 'This form asks for no insurance.');
+    assert.equal(second.drawn, 1, 'two presses on Create vendor form made one form');
+    assert.equal(await invites(), 2, 'and one file');
     /* The company now asks Tier 2 and Tier 3 vendors for insurance. */
     await p.click('nav button[data-view=requirements]');
     for (const [tier, version] of [[2, 4], [3, 5]]) {
@@ -1212,9 +1226,7 @@ try {
     assert.equal(await p.locator('#reissue-ask .banner.bad').count(), 0, 'the message goes once a tier is picked');
     /* Two presses before the first has finished make one form, not two. Each form made draws one passphrase, so count those. */
     await p.evaluate(() => {
-      const draw = window.VISeal.newPassphrase;
-      window.__drawn = 0;
-      window.VISeal.newPassphrase = () => { window.__drawn++; return draw(); };
+      window.__drawn = 0;   // the counter put in place when this vendor was invited is still there
       const b = document.querySelector('#reissue-make'); b.click(); b.click();
     });
     await p.locator('h1', { hasText: 'New vendor form for V-0002 Sample Roofing Co' }).waitFor();
@@ -1298,7 +1310,7 @@ try {
     await p.locator('[data-vendor=V-0001] button').first().click();
     await p.locator('#review-checklist').waitFor();
     await p.locator('#coi-card .chip', { hasText: 'Not needed' }).waitFor({ timeout: 5000 });
-    await p.locator('#coi-why', { hasText: "This vendor's form asked for no insurance, so no certificate check is needed." }).waitFor();
+    await p.locator('#coi-why', { hasText: "This vendor's tier asks for no insurance, so no certificate check is needed." }).waitFor();
     assert.equal(await p.locator('#review-checklist li[data-item=coi-not-checked]').count(), 0, 'and the checklist still asks for none');
     await p.click('#coi-open');
     assert.deepEqual(await p.locator('#coi-group option').evaluateAll(o => o.map(x => x.value)), ['', 'service-provider-tier-2'], 'the tier that asks for nothing is not offered');
@@ -1323,8 +1335,11 @@ try {
     await p.locator('#review-checklist').waitFor();
     assert.equal(await p.locator('#review-checklist li[data-item=coi-not-checked]').count(), 0);
     await p.click('#coi-open');
+    await p.click('#coi-save');
+    await p.locator('#coi-card .banner.bad', { hasText: 'Pick the tier for this vendor first.' }).waitFor({ timeout: 5000 });
     await p.selectOption('#coi-group', 'service-provider-tier-2');
     await p.locator('#coi-insured').waitFor();
+    assert.equal(await p.locator('#coi-card .banner.bad').count(), 0, 'the message goes once a tier is picked');
     /* Going back to the empty line is harmless. */
     await p.selectOption('#coi-group', '');
     await p.locator('#coi-card', { hasText: 'Pick the tier first.' }).waitFor({ timeout: 5000 });
@@ -1334,6 +1349,10 @@ try {
     await p.click('#coi-save');
     await p.locator('.banner', { hasText: 'COI check saved' }).waitFor();
     await p.locator('#review-checklist li[data-kind=fail]').first().waitFor({ timeout: 5000 });
+    /* The card and the checklist agree: this check is counted. */
+    await p.locator('#coi-card .chip').first().waitFor();
+    assert.equal(await p.locator('#coi-card .chip', { hasText: 'Not needed' }).count(), 0);
+    assert.equal(await p.locator('#coi-why').count(), 0, 'a check against a tier that asks is counted, and the card does not say otherwise');
     await p.click('#go-decision');
     await p.check('#dec-approve');
     await p.click('#save-decision');
@@ -1354,6 +1373,19 @@ try {
     await p.click('nav button[data-view=help]');
     await p.getByRole('button', { name: 'Sample certificate', exact: true }).click();
     assert.deepEqual(await p.locator('#sample-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-2'], 'only the tier that asks has a sample');
+
+    /* Tier 2 is later set aside while Tier 3 asks. The check made against Tier 2 is still shown, and no longer counted. */
+    await p.click('nav button[data-view=requirements]');
+    await p.click('[data-group=service-provider-tier-3]');
+    await p.click('#accept');
+    await p.locator('.banner.ok', { hasText: 'Saved as version 5.' }).waitFor();
+    await markNotRequired(p, 2, 6);
+    await p.click('nav button[data-view=home]');
+    await p.click('[data-tab="2 In Progress"]');
+    await p.locator('[data-vendor=V-0002] button').first().click();
+    await p.locator('#review-checklist').waitFor();
+    await p.locator('#coi-why', { hasText: "This check is not counted at review: this vendor's tier asks for no insurance." }).waitFor({ timeout: 5000 });
+    assert.equal(await p.locator('#review-checklist li[data-item^="coi"]').count(), 0, 'nothing from that check is on the checklist');
     await ctx.close();
   });
 
