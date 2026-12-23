@@ -113,7 +113,16 @@ try {
     await page.getByText('They are not insurance or legal advice').waitFor();
     assert.equal(await page.locator('#app').evaluate(el => el.innerText.trim().startsWith('null')), false, 'no stray null text');
     assert.equal(await page.inputValue('#t-cgl-each-occurrence'), '$1M');
-    assert.ok(await page.locator('#editor .src a', { hasText: 'IU' }).count() > 0);
+    assert.equal(await page.locator('#editor a[href^=http]').count(), 0, 'source links live in Help, not in the table');
+    await page.click('[data-group=broker-forwarder]');
+    await page.locator('#editor tr[data-line=professional] .chip', { hasText: 'RaxaRisk opinion' }).waitFor();
+    await page.click('#see-sources');
+    await page.locator('#no-endorsement', { hasText: "don't endorse or sponsor Vendor Intake" }).waitFor();
+    assert.equal(await page.locator('#sources-table tbody tr').count(), 12);
+    await page.locator('#sources-table a[href^="https://inlocc.iu.edu"]').waitFor();
+    await page.getByRole('button', { name: 'Getting started', exact: true }).click();
+    await page.click('nav button[data-view=requirements]');
+    await page.click('[data-group=service-provider-tier-1]');
     await page.locator('#editor .score', { hasText: '7/10 Good' }).first().waitFor();
   });
 

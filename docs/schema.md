@@ -17,6 +17,7 @@ version file
     ├── lines[]
     │   ├── id, label, requirement (always | if-applicable | not-required), appliesWhen
     │   ├── umbrellaCountsToward, underlyingMustList   (umbrella only)
+    │   ├── basis          'author-opinion' when no government or university source backs the sample; no score then
     │   ├── sources[], score {authority, currency, consensus, fit, total, band, checkedOn}
     │   └── limits[]  {key, label, target, minimum, sample {value, text}}
     └── conditions[]  additional insured, P&NC, waiver, notice days, AM Best {target, minimum}, ...

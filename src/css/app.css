@@ -47,7 +47,6 @@ th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #eef1f4;vertical-a
 th{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--mute);background:#fafbfc}
 tr.line td{background:#fafbfc;font-weight:600}
 td.num{white-space:nowrap}
-.src a{color:var(--brand);font-size:11px;margin-right:6px}
 .score{font-size:11px;white-space:nowrap}
 .foot{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
 .foot .field{margin:0;min-width:180px}
