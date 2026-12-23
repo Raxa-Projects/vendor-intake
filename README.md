@@ -35,8 +35,9 @@ This is an early version. Before you trust it with real vendors, these are still
 
 1. Download [`vendor-intake.html`](https://github.com/Raxa-Projects/vendor-intake/releases/latest/download/vendor-intake.html) from the latest release.
 2. Open it in Google Chrome or Microsoft Edge on a computer.
-3. Click **Try the demo**, then **Add sample vendors** on the Vendors screen. It adds five made-up vendors. Nothing is saved.
-4. When you're ready to use it for real, click **Choose records folder** and pick a folder such as `Vendor Records`.
+3. Click **Try the demo**. On **Set up this records folder**, enter a company name, your name and your title, then click **Create records folder**.
+4. Open **Vendors** and click **Add sample vendors**. It adds five made-up vendors. When you open the downloaded file, they stay in this tab only and go away when you close it. The app does keep your name, title and a device ID in this browser.
+5. When you're ready to use it for real, reopen the downloaded file (or reload the page and confirm you want to leave the demo). Then click **Choose records folder** on the start screen and pick a folder such as `Vendor Records`.
 
 To see what a vendor sees, open [`dist/vendor-form-sample.html`](dist/vendor-form-sample.html) in any browser, phone included.
 

@@ -32,7 +32,7 @@ npm test
 
 `npm test` builds `dist/vendor-intake.html`, runs the unit and schema tests, then the browser test of the built file in demo mode twice: served from a local address, and opened from disk the way a download is. The same check runs on every pull request, and it fails if `dist/` wasn't rebuilt.
 
-To see your change by hand, run `npm run build`, open `dist/vendor-intake.html` in Chrome or Edge, and click **Try the demo** so nothing is saved.
+To see your change by hand, run `npm run build`, open `dist/vendor-intake.html` in Chrome or Edge, and click **Try the demo** so no real records folder is touched. Opened from disk, demo vendors stay in the tab only; served from a local address, they stay in this browser's storage. Either way the app keeps the reviewer's name, title, role and a device ID in the browser's local storage.
 
 | Path | What it is |
 |---|---|
