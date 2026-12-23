@@ -216,6 +216,7 @@ try {
     await page.getByRole('button', { name: 'Try the demo' }).click();
     await page.getByRole('button', { name: 'Create records folder' }).click();
     await page.locator('.banner.bad').filter({ hasText: 'Enter the company name' }).waitFor();
+    assert.equal(await page.isVisible('#nav'), false, 'no menu on the set-up screen either');
     await page.fill('#company', 'Sample Facilities Co');
     await page.fill('#state', 'ca');
     await page.fill('#me-name', 'John Doe');
@@ -466,6 +467,7 @@ try {
     const stored = await f.evaluate(() => Object.values(localStorage).join(' '));
     assert.equal(stored.includes('3456789'), false, 'tax id never autosaved');
     await f.click('#method-ach');
+    await f.waitForFunction(() => getComputedStyle(document.querySelector('#method-ach').closest('label')).backgroundColor === 'rgb(227, 241, 245)', null, { timeout: 5000 });   // the picked choice is filled
     await f.fill('#bankName', 'Sample Bank');
     await f.fill('#last4', '4417');
     await f.click('#next');
@@ -1028,6 +1030,7 @@ try {
     await p.locator('#decision .banner.bad', { hasText: 'Pick Approve with exception or Not approved' }).waitFor();
 
     await p.check('#dec-approve-exception');
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('#dec-approve-exception').closest('label')).backgroundColor === 'rgb(227, 241, 245)', null, { timeout: 5000 });   // the picked decision is filled
     await p.locator('#dec-route li', { hasText: 'Vice President of Operations, final say' }).waitFor();
     await p.locator('#dec-foot', { hasText: 'stays in 2 In Progress until the last approver signs' }).waitFor();
     await p.click('#save-decision');
@@ -1137,10 +1140,18 @@ try {
       const s = await restHoverPressed(p, sel);
       assert.ok(allDiffer(s), sel + ': rest, hover and pressed each look different: ' + JSON.stringify(s));
     }
+    /* The current menu item keeps its fill under the mouse, so its label stays readable, and answers with an inner line. */
+    let s = await restHoverPressed(p, 'nav button.on');
+    assert.equal(s.hover, s.rest, 'the current menu item keeps its fill under the mouse: ' + JSON.stringify(s));
+    await p.locator('nav button.on').hover(); await p.waitForTimeout(260);
+    assert.notEqual(await p.locator('nav button.on').evaluate(el => getComputedStyle(el).boxShadow), 'none', 'and shows an inner line there');
+    await p.mouse.move(1, 1);
+    await p.locator('nav button[data-view=import]').focus(); await p.keyboard.press('Shift+Tab');
+    assert.deepEqual(await p.evaluate(() => [!!document.activeElement.closest('.top'), getComputedStyle(document.activeElement).outlineColor]), [true, 'rgb(255, 255, 255)'], 'the keyboard ring is white on the dark top bar');
     await p.click('[data-group=service-provider-tier-1]');
     await p.locator('#editor').waitFor();
     assert.equal(await p.locator('[data-group=service-provider-tier-1]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(227, 241, 245)', 'the open group is filled');
-    let s = await restHoverPressed(p, '#accept');
+    s = await restHoverPressed(p, '#accept');
     assert.ok(allDiffer(s), 'main button: ' + JSON.stringify(s));
     s = await restHoverPressed(p, '#not-required');
     assert.ok(allDiffer(s), 'plain button: ' + JSON.stringify(s));
@@ -1151,10 +1162,15 @@ try {
     await p.waitForFunction(() => getComputedStyle(document.querySelector('#m-cgl-each-occurrence')).borderTopColor === 'rgb(164, 38, 44)', null, { timeout: 5000 });
     const box = await p.locator('#m-cgl-each-occurrence').evaluate(el => { const c = getComputedStyle(el); return { focused: document.activeElement === el, bad: el.classList.contains('bad'), ring: c.outlineColor, width: c.outlineWidth, edge: c.borderTopColor }; });
     assert.deepEqual(box, { focused: true, bad: true, ring: 'rgb(15, 94, 117)', width: '3px', edge: 'rgb(164, 38, 44)' });
+    await p.keyboard.press('Tab');
+    s = await restHoverPressed(p, '#m-cgl-each-occurrence', 'borderTopColor');
+    assert.deepEqual([s.rest, s.hover], ['rgb(164, 38, 44)', 'rgb(164, 38, 44)'], 'and under the mouse');
     /* Drop-downs carry one arrow of our own, and fall back to the browser's in a Windows contrast theme. */
     assert.equal(await p.locator('select[id^="req-"]').first().evaluate(el => getComputedStyle(el).appearance), 'none');
     await p.emulateMedia({ forcedColors: 'active' });
     assert.equal(await p.locator('select[id^="req-"]').first().evaluate(el => getComputedStyle(el).appearance), 'auto', 'contrast themes get the browser arrow back');
+    s = await restHoverPressed(p, 'nav button.on');
+    assert.deepEqual([s.hover, s.pressed], [s.rest, s.rest], 'contrast themes: the current menu item keeps its system fill under the mouse and while pressed, so its words stay readable: ' + JSON.stringify(s));
     await p.emulateMedia({ forcedColors: 'none' });
     await ctx.close();
 

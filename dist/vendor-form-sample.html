@@ -111,6 +111,7 @@ dialog#help::backdrop{background:rgba(15,25,35,.55)}
    Hover rules sit inside (hover:hover) so a tap on a phone never leaves a control looking hovered.
    Motion is short, and off for anyone who asks for reduced motion. */
 button,label,summary{-webkit-tap-highlight-color:rgba(15,94,117,.18)}
+.top button,.btn.pri{-webkit-tap-highlight-color:rgba(255,255,255,.3)}
 ::selection{background:var(--brand3);color:var(--ink)}
 .top{box-shadow:0 1px 0 var(--brand-dd),0 2px 8px rgba(16,40,52,.16)}
 .card{box-shadow:var(--lift)}
@@ -165,7 +166,7 @@ dialog#help{box-shadow:0 20px 40px rgba(15,25,35,.3)}
   .bar{border:1px solid CanvasText}
   .bar span{background:Highlight;forced-color-adjust:none}
 }
-@media print{.card,.btn,.btn.pri{box-shadow:none}}
+@media print{.card,.btn,.btn.pri{box-shadow:none}select{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}input[type=file]::file-selector-button{transition:none}.btn:active:not(:disabled){transform:none}}
 
 </style>
