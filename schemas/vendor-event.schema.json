@@ -55,7 +55,7 @@
       }
     },
     "requirementsGroup": {
-      "description": "invited, form-reissued: id of the insurance requirements group the vendor form's sample certificate was built from. Null when the vendor type asks for no insurance.",
+      "description": "invited, form-reissued: id of the insurance requirements group the vendor form was made from. Null when no group of the vendor type was in force. A group in force with every coverage set to Not required is still named here, and its form asks for no insurance.",
       "type": [
         "string",
         "null"

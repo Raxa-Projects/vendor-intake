@@ -14,10 +14,10 @@ if (unknown.length) { console.error('Unknown argument: ' + unknown.join(' ') + '
 
 const html = readFileSync(new URL('../dist/vendor-intake.html', import.meta.url));
 let formHtml = '';   // the vendor form the reviewer app made, served at /form.html
-let bareFormHtml = '';   // a vendor form that asks for no insurance, served at /form-no-insurance.html
+const otherForms = new Map();   // other vendor forms made during the run, by the path each is served at
 const server = createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  res.end(req.url.startsWith('/form-no-insurance.html') ? bareFormHtml : req.url.startsWith('/form.html') ? formHtml : html);
+  res.end(otherForms.get(req.url.split('?')[0]) || (req.url.startsWith('/form.html') ? formHtml : html));
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/`;
@@ -71,6 +71,131 @@ function watch(page, label) {
 }
 const fakePdf = Buffer.from('%PDF-1.4\n% made-up W-9 for tests\n%%EOF\n');
 
+/* One style value of a control at rest, with the mouse on it, and with the mouse held down on it. */
+async function restHoverPressed(page, selector, prop = 'backgroundColor') {
+  const read = () => page.locator(selector).first().evaluate((el, p) => getComputedStyle(el)[p], prop);
+  const settle = () => page.waitForTimeout(260);   // a little longer than the longest colour fade
+  await page.mouse.move(1, 1); await settle();
+  const rest = await read();
+  await page.locator(selector).first().hover(); await settle();
+  const hover = await read();
+  await page.mouse.down(); await settle();
+  const pressed = await read();
+  await page.mouse.move(1, 1); await page.mouse.up(); await settle();   // let go away from the control, so nothing is clicked
+  return { rest, hover, pressed };
+}
+const allDiffer = s => s.rest !== s.hover && s.hover !== s.pressed && s.rest !== s.pressed;
+
+/* ---------- helpers for the steps that need a records folder of their own ---------- */
+/* A reviewer in a fresh demo records folder, set up and standing on Insurance requirements. */
+async function freshReviewer(label) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  const p = await ctx.newPage(); watch(p, label);
+  await p.addInitScript(STRAY);
+  await p.goto(appUrl + '?demo');
+  await p.fill('#company', 'Sample Facilities Co');
+  await p.fill('#me-name', 'John Doe');
+  await p.fill('#me-title', 'Risk Manager');
+  await p.click('#create');
+  await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
+  return { ctx, p };
+}
+async function markNotRequired(p, tier, version) {
+  await p.click(`[data-group=service-provider-tier-${tier}]`);
+  await p.fill('#dec-reason', 'These vendors only work remotely.');
+  await p.click('#not-required');
+  await p.locator('.banner.ok', { hasText: `Saved as version ${version}.` }).waitFor();
+}
+async function saveContact(p) {
+  await p.click('nav button[data-view=settings]');
+  await p.fill('#s-contact-email', 'ap@samplefacilities.example');
+  await p.fill('#s-contact-phone', '(555) 010-0142');
+  await p.click('#save-settings');
+  await p.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+}
+/* Invites one vendor, under the given tier when one is named. Returns what Invite offered, the note under that list,
+   what the hand-over screen says the form asks for, the passphrase and the form. */
+async function invite(p, name, groupId, twoPresses) {
+  await p.click('nav button[data-view=invite]');
+  await p.locator('#inv-group').waitFor();
+  const offered = await p.locator('#inv-group option').allTextContents();
+  if (groupId) await p.selectOption('#inv-group', groupId);
+  const note = (await p.textContent('#inv-asks', { timeout: 5000 })).trim();
+  await p.fill('#inv-name', name);
+  let drawn = null;
+  if (twoPresses) {
+    /* Two presses before the first has finished. Each form made draws one passphrase, so count those. */
+    await p.evaluate(() => {
+      const draw = window.VISeal.newPassphrase;
+      window.__drawn = 0;
+      window.VISeal.newPassphrase = () => { window.__drawn++; return draw(); };
+      const b = document.querySelector('#create-form'); b.click(); b.click();
+    });
+    await p.locator('#passphrase').waitFor();
+    await p.waitForTimeout(300);   // room for a second, unwanted form to finish, so the count is final
+    drawn = await p.evaluate(() => { const n = window.__drawn; delete window.__drawn; return n; });
+  } else await p.click('#create-form');
+  const pass = (await p.textContent('#passphrase')).trim();
+  const asks = (await p.textContent('#form-asks', { timeout: 5000 })).trim();
+  const form = (await downloaded(p, () => p.click('#download-form'))).bytes.toString('utf8');
+  return { offered, note, pass, asks, form, drawn };
+}
+/* A vendor fills in a form that asks for no insurance, on a phone, and downloads the locked file. */
+async function fillBareForm(path, pass, vendor) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+  const f = await ctx.newPage(); watch(f, vendor + ', vendor form');
+  await f.addInitScript(STRAY);
+  await f.goto(url + path);
+  await f.locator('h1', { hasText: 'Welcome, ' + vendor }).waitFor();
+  await f.click('#next');
+  await f.fill('#legalName', vendor + ' LLC');
+  await f.selectOption('#entityType', 'llc');
+  await f.fill('#physicalAddress', '100 Sample Way, Anytown, CA 90000');
+  await f.check('#remitSame');
+  await f.click('#next');
+  await f.fill('#c-primary-name', 'Sam Example');
+  await f.fill('#c-primary-phone', '(555) 010-0110');
+  await f.fill('#c-primary-email', 'sam@samplevendor.example');
+  for (const r of ['ar', 'safety', 'emergency', 'banking']) await f.selectOption(`#c-${r}-who`, 'same:primary');
+  await f.click('#next');
+  await f.fill('#nameOnReturn', vendor + ' LLC');
+  await f.selectOption('#classification', 'llc');
+  await f.fill('#tin', '12-3456789');
+  await f.setInputFiles('#w9-file', { name: 'w9 signed.pdf', mimeType: 'application/pdf', buffer: fakePdf });
+  await f.locator('#w9-file-status', { hasText: 'Attached' }).waitFor();
+  await f.click('#next');
+  await f.click('#method-check');
+  await f.click('#next');
+  /* Payment goes straight to Agreements: there is no Insurance step to fill in. */
+  await f.locator('.lbl', { hasText: 'Step 6 of 9: Agreements' }).waitFor();
+  await f.click('#next');
+  await f.locator('h1', { hasText: 'Review and sign' }).waitFor({ timeout: 10000 });
+  assert.deepEqual(await f.locator('.card dl.sum dt').allTextContents(), ['Business', 'Business type', 'Main contact', 'Tax ID', 'Payment', 'Attachments', 'Agreements'],
+    'the summary lists what the form asked for, with no Insurance row');
+  await f.fill('#sign-title', 'Owner');
+  await f.check('#consent');
+  await f.check('#intent');
+  await f.click('#next');
+  await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
+  assert.equal(await f.locator('[data-part=insurance]').count(), 0, 'the final copy has no Insurance part');
+  await f.click('#next');
+  await f.fill('#passphrase', pass);
+  const sub = await downloaded(f, () => f.click('#build'));
+  assert.equal(sub.bytes.subarray(0, 7).toString(), 'VISUB1\n');
+  await ctx.close();
+  return sub;
+}
+/* Unlocks a vendor's file on Import and stops on the preview, before it is saved. */
+async function unlockImport(p, sub) {
+  lastPage = p;   // the vendor form's page is closed; a failure from here on should print the reviewer's page
+  await p.click('nav button[data-view=import]');
+  await p.setInputFiles('#imp-file', { name: sub.name, mimeType: 'application/octet-stream', buffer: sub.bytes });
+  await p.locator('.banner.info', { hasText: 'Passphrase filled in' }).waitFor();
+  await p.click('#unlock');
+  await p.locator('.banner.ok', { hasText: 'file check codes match' }).waitFor();
+  await p.locator('#own-checks li[data-check=form]', { hasText: 'This is the form you sent, unchanged.' }).waitFor();
+}
+
 try {
   const page = await browser.newPage();
   await page.addInitScript(STRAY);
@@ -81,6 +206,7 @@ try {
   await step('start screen offers folder and demo', async () => {
     await page.goto(appUrl);
     await page.getByRole('button', { name: 'Try the demo' }).waitFor();
+    assert.equal(await page.isVisible('#nav'), false, 'no menu until a records folder is open: its screens need one');
     await page.locator('#demo-note', { hasText: FROM_DISK ? 'in this tab only' : 'in this browser only' }).waitFor();
     assert.equal(await page.textContent('#disclaimer'), 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.');
     assert.equal(await page.locator('#app').evaluate(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === 'null')), false);
@@ -90,6 +216,7 @@ try {
     await page.getByRole('button', { name: 'Try the demo' }).click();
     await page.getByRole('button', { name: 'Create records folder' }).click();
     await page.locator('.banner.bad').filter({ hasText: 'Enter the company name' }).waitFor();
+    assert.equal(await page.isVisible('#nav'), false, 'no menu on the set-up screen either');
     await page.fill('#company', 'Sample Facilities Co');
     await page.fill('#state', 'ca');
     await page.fill('#me-name', 'John Doe');
@@ -116,10 +243,28 @@ try {
     assert.equal(await page.locator('#editor a[href^=http]').count(), 0, 'source links live in Help, not in the table');
     await page.click('[data-group=broker-forwarder]');
     await page.locator('#editor tr[data-line=professional] .chip', { hasText: 'RaxaRisk opinion' }).waitFor();
+    /* An unsaved edit is not dropped without asking. */
+    const target = await page.inputValue('#t-professional-each-claim');
+    await page.fill('#t-professional-each-claim', '3M');
+    await page.locator('#t-professional-each-claim').blur();
+    let asked = '';
+    page.once('dialog', d => { asked = d.message(); return d.dismiss(); });
+    await page.click('#see-sources');
+    assert.match(asked, /unsaved changes/);
+    assert.equal(await page.inputValue('#t-professional-each-claim'), '$3M', 'the edit is still there');
+    page.once('dialog', d => d.accept());
     await page.click('#see-sources');
     await page.locator('#no-endorsement', { hasText: "don't endorse or sponsor Vendor Intake" }).waitFor();
     assert.equal(await page.locator('#sources-table tbody tr').count(), 12);
     await page.locator('#sources-table a[href^="https://inlocc.iu.edu"]').waitFor();
+    /* Each source says which vendor type and tier it backs. DGS backs carrier limits but only a condition for Tier 1. */
+    const dgs = page.locator('#sources-table tbody tr', { has: page.getByRole('rowheader', { name: 'DGS', exact: true }) });
+    assert.match(await dgs.locator('div', { hasText: 'Motor carrier: ' }).innerText(), /Auto liability/);
+    assert.doesNotMatch(await dgs.locator('div', { hasText: 'Tier 1' }).innerText(), /Auto liability/);
+    await page.click('nav button[data-view=requirements]');
+    await page.click('[data-group=broker-forwarder]');
+    assert.equal(await page.inputValue('#t-professional-each-claim'), target, 'the edit was not saved');
+    await page.click('#see-sources');
     await page.getByRole('button', { name: 'Getting started', exact: true }).click();
     await page.click('nav button[data-view=requirements]');
     await page.click('[data-group=service-provider-tier-1]');
@@ -349,6 +494,7 @@ try {
     const stored = await f.evaluate(() => Object.values(localStorage).join(' '));
     assert.equal(stored.includes('3456789'), false, 'tax id never autosaved');
     await f.click('#method-ach');
+    await f.waitForFunction(() => getComputedStyle(document.querySelector('#method-ach').closest('label')).backgroundColor === 'rgb(227, 241, 245)', null, { timeout: 5000 });   // the picked choice is filled
     await f.fill('#bankName', 'Sample Bank');
     await f.fill('#last4', '4417');
     await f.click('#next');
@@ -743,6 +889,20 @@ try {
     await page.locator('[data-vendor=V-0001] .chip', { hasText: 'Agreement changed' }).waitFor();
   });
 
+  await step('a tier set aside after the invite: Import no longer says insurance is compared', async () => {
+    await page.click('nav button[data-view=requirements]');
+    await page.click('[data-group=service-provider-tier-2]');
+    await page.fill('#dec-reason', 'We no longer hire medium-hazard contractors.');
+    await page.click('#not-required');
+    await page.locator('.banner.ok', { hasText: 'Marked not required: Service provider, Tier 2 Medium hazard' }).waitFor();
+    await page.click('nav button[data-view=import]');
+    await page.setInputFiles('#imp-file', { name: submission.name, mimeType: 'application/octet-stream', buffer: submission.bytes });
+    await page.locator('.banner.info', { hasText: 'Passphrase filled in' }).waitFor();
+    await page.click('#unlock');
+    await page.locator('#own-checks li[data-check=form]').waitFor();
+    assert.equal(await page.locator('#own-checks li[data-check=insurance]').count(), 0, 'the tier this form was made from asks for nothing now');
+  });
+
   /* ---------- a second, fresh demo: sample vendors, aging, bank change, locks, hand-moved folders ---------- */
   await step('sample vendors, stale invite chip, bank change callback and second-person approval', async () => {
     const ctx = await browser.newContext({ acceptDownloads: true });
@@ -897,6 +1057,7 @@ try {
     await p.locator('#decision .banner.bad', { hasText: 'Pick Approve with exception or Not approved' }).waitFor();
 
     await p.check('#dec-approve-exception');
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('#dec-approve-exception').closest('label')).backgroundColor === 'rgb(227, 241, 245)', null, { timeout: 5000 });   // the picked decision is filled
     await p.locator('#dec-route li', { hasText: 'Vice President of Operations, final say' }).waitFor();
     await p.locator('#dec-foot', { hasText: 'stays in 2 In Progress until the last approver signs' }).waitFor();
     await p.click('#save-decision');
@@ -998,95 +1159,114 @@ try {
     await ctx.close();
   });
 
+  await step('controls answer the mouse, a press and the keyboard, and picked things look picked', async () => {
+    const { ctx, p } = await freshReviewer('look and feel, reviewer');
+    assert.equal(await p.isVisible('#nav'), true, 'the menu is there once a folder is open');
+    /* A press has to show while the mouse is on the control, so the pressed look must differ from the hover look. */
+    for (const sel of ['nav button[data-view=import]', '[data-group=service-provider-tier-2]']) {
+      const s = await restHoverPressed(p, sel);
+      assert.ok(allDiffer(s), sel + ': rest, hover and pressed each look different: ' + JSON.stringify(s));
+    }
+    /* The current menu item keeps its fill under the mouse, so its label stays readable, and answers with an inner line. */
+    let s = await restHoverPressed(p, 'nav button.on');
+    assert.equal(s.hover, s.rest, 'the current menu item keeps its fill under the mouse: ' + JSON.stringify(s));
+    await p.locator('nav button.on').hover(); await p.waitForTimeout(260);
+    assert.notEqual(await p.locator('nav button.on').evaluate(el => getComputedStyle(el).boxShadow), 'none', 'and shows an inner line there');
+    await p.mouse.move(1, 1);
+    await p.locator('nav button[data-view=import]').focus(); await p.keyboard.press('Shift+Tab');
+    assert.deepEqual(await p.evaluate(() => [!!document.activeElement.closest('.top'), getComputedStyle(document.activeElement).outlineColor]), [true, 'rgb(255, 255, 255)'], 'the keyboard ring is white on the dark top bar');
+    await p.click('[data-group=service-provider-tier-1]');
+    await p.locator('#editor').waitFor();
+    assert.equal(await p.locator('[data-group=service-provider-tier-1]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(227, 241, 245)', 'the open group is filled');
+    s = await restHoverPressed(p, '#accept');
+    assert.ok(allDiffer(s), 'main button: ' + JSON.stringify(s));
+    s = await restHoverPressed(p, '#not-required');
+    assert.ok(allDiffer(s), 'plain button: ' + JSON.stringify(s));
+    /* A box with the keyboard in it has a brand ring, and one in error keeps its red edge. */
+    await p.fill('#m-cgl-each-occurrence', 'abc'); await p.press('#m-cgl-each-occurrence', 'Tab');
+    await p.keyboard.press('Shift+Tab');
+    /* The edge fades to red over a moment, so wait for the colour itself, not for a fixed time. */
+    await p.waitForFunction(() => getComputedStyle(document.querySelector('#m-cgl-each-occurrence')).borderTopColor === 'rgb(164, 38, 44)', null, { timeout: 5000 });
+    const box = await p.locator('#m-cgl-each-occurrence').evaluate(el => { const c = getComputedStyle(el); return { focused: document.activeElement === el, bad: el.classList.contains('bad'), ring: c.outlineColor, width: c.outlineWidth, edge: c.borderTopColor }; });
+    assert.deepEqual(box, { focused: true, bad: true, ring: 'rgb(15, 94, 117)', width: '3px', edge: 'rgb(164, 38, 44)' });
+    await p.keyboard.press('Tab');
+    s = await restHoverPressed(p, '#m-cgl-each-occurrence', 'borderTopColor');
+    assert.deepEqual([s.rest, s.hover], ['rgb(164, 38, 44)', 'rgb(164, 38, 44)'], 'and under the mouse');
+    /* Drop-downs carry one arrow of our own, and fall back to the browser's in a Windows contrast theme. */
+    assert.equal(await p.locator('select[id^="req-"]').first().evaluate(el => getComputedStyle(el).appearance), 'none');
+    await p.emulateMedia({ forcedColors: 'active' });
+    assert.equal(await p.locator('select[id^="req-"]').first().evaluate(el => getComputedStyle(el).appearance), 'auto', 'contrast themes get the browser arrow back');
+    s = await restHoverPressed(p, 'nav button.on');
+    assert.deepEqual([s.hover, s.pressed], [s.rest, s.rest], 'contrast themes: the current menu item keeps its system fill under the mouse and while pressed, so its words stay readable: ' + JSON.stringify(s));
+    await p.emulateMedia({ forcedColors: 'none' });
+    await ctx.close();
+
+    /* The vendor form: the same press rule, an error edge that survives the mouse, and a white ring on the dark bar. */
+    const vctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+    const f = await vctx.newPage(); watch(f, 'look and feel, vendor form');
+    await f.goto(url + 'form.html');
+    await f.locator('#step-title').waitFor();
+    await f.keyboard.press('Tab');
+    assert.deepEqual(await f.evaluate(() => [document.activeElement.className, getComputedStyle(document.activeElement).outlineColor]), ['skip', 'rgb(255, 255, 255)'], 'the skip link has a ring that shows on the dark bar');
+    s = await restHoverPressed(f, '#next');
+    assert.ok(allDiffer(s), 'Next: ' + JSON.stringify(s));
+    await f.click('#next');
+    await f.locator('#legalName').waitFor();
+    await f.click('#next');
+    await f.locator('[role=alert]').first().waitFor();
+    s = await restHoverPressed(f, '#legalName', 'borderTopColor');
+    assert.deepEqual([s.rest, s.hover], ['rgb(164, 38, 44)', 'rgb(164, 38, 44)'], 'a box in error keeps its red edge under the mouse');
+    await vctx.close();
+  });
+
   /* A vendor type whose every tier is marked not required asks for no insurance. The invite says so and
-     the form drops its Insurance step. Every other step here uses a form that does ask for insurance. */
+     the form drops its Insurance step. Every other step above uses a form that does ask for insurance. */
   let bare = null;
   await step('no insurance asked: the invite says so, and the vendor form can still be signed and locked', async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
-    const p = await ctx.newPage(); watch(p, 'no insurance, reviewer');
-    await p.addInitScript(STRAY);
-    await p.goto(appUrl + '?demo');
-    await p.fill('#company', 'Sample Facilities Co');
-    await p.fill('#me-name', 'John Doe');
-    await p.fill('#me-title', 'Risk Manager');
-    await p.click('#create');
-    await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
-    for (const tier of [1, 2, 3]) {
-      await p.click(`[data-group=service-provider-tier-${tier}]`);
-      await p.fill('#dec-reason', 'These vendors only work remotely.');
-      await p.click('#not-required');
-      await p.locator('.banner.ok', { hasText: `Saved as version ${tier}.` }).waitFor();
-    }
-    await p.locator('.banner.ok', { hasText: 'Invites unlocked for service providers' }).waitFor();
-    await p.click('nav button[data-view=settings]');
-    await p.fill('#s-contact-email', 'ap@samplefacilities.example');
-    await p.fill('#s-contact-phone', '(555) 010-0142');
-    await p.click('#save-settings');
-    await p.locator('.banner.ok', { hasText: 'Settings saved' }).waitFor();
+    const { ctx, p } = await freshReviewer('no insurance, reviewer');
+    /* Before the requirements are decided, Invite says nothing about what the form will hold. */
     await p.click('nav button[data-view=invite]');
     await p.locator('#inv-group').waitFor();
-    assert.deepEqual(await p.locator('#inv-group option').allTextContents(), ['No insurance asked for this vendor type']);
-    await p.fill('#inv-name', 'Sample Courier Co');
-    await p.click('#create-form');
-    const pass = (await p.textContent('#passphrase')).trim();
-    const made = await downloaded(p, () => p.click('#download-form'));
-    bareFormHtml = made.bytes.toString('utf8');
-    assert.ok(bareFormHtml.includes('"insurance":null'), 'the form is told to ask for no insurance');
-
-    const vctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
-    const f = await vctx.newPage(); watch(f, 'no insurance, vendor form');
-    await f.addInitScript(STRAY);
-    await f.goto(url + 'form-no-insurance.html');
-    await f.locator('h1', { hasText: 'Welcome, Sample Courier Co' }).waitFor();
-    await f.click('#next');
-    await f.fill('#legalName', 'Sample Courier Co LLC');
-    await f.selectOption('#entityType', 'llc');
-    await f.fill('#physicalAddress', '100 Sample Way, Anytown, CA 90000');
-    await f.check('#remitSame');
-    await f.click('#next');
-    await f.fill('#c-primary-name', 'Sam Example');
-    await f.fill('#c-primary-phone', '(555) 010-0110');
-    await f.fill('#c-primary-email', 'sam@samplecourier.example');
-    for (const r of ['ar', 'safety', 'emergency', 'banking']) await f.selectOption(`#c-${r}-who`, 'same:primary');
-    await f.click('#next');
-    await f.fill('#nameOnReturn', 'Sample Courier Co LLC');
-    await f.selectOption('#classification', 'llc');
-    await f.fill('#tin', '12-3456789');
-    await f.setInputFiles('#w9-file', { name: 'w9 signed.pdf', mimeType: 'application/pdf', buffer: fakePdf });
-    await f.locator('#w9-file-status', { hasText: 'Attached' }).waitFor();
-    await f.click('#next');
-    await f.click('#method-check');
-    await f.click('#next');
-    /* Payment goes straight to Agreements: there is no Insurance step to fill in. */
-    await f.locator('.lbl', { hasText: 'Step 6 of 9: Agreements' }).waitFor();
-    await f.click('#next');
-    await f.locator('h1', { hasText: 'Review and sign' }).waitFor({ timeout: 10000 });
-    assert.deepEqual(await f.locator('.card dl.sum dt').allTextContents(), ['Business', 'Business type', 'Main contact', 'Tax ID', 'Payment', 'Attachments', 'Agreements'],
-      'the summary lists what the form asked for, with no Insurance row');
-    await f.fill('#sign-title', 'Owner');
-    await f.check('#consent');
-    await f.check('#intent');
-    await f.click('#next');
-    await f.locator('#step-title', { hasText: 'Check your final copy' }).waitFor();
-    assert.equal(await f.locator('[data-part=insurance]').count(), 0, 'the final copy has no Insurance part');
-    await f.click('#next');
-    await f.fill('#passphrase', pass);
-    const sub = await downloaded(f, () => f.click('#build'));
+    assert.equal((await p.textContent('#inv-asks')).trim(), '', 'no claim about the form while nothing is decided');
+    assert.equal(await p.getAttribute('#inv-group', 'aria-describedby'), 'inv-asks', 'the line under the list is tied to the list');
+    await p.click('nav button[data-view=requirements]');
+    for (const tier of [1, 2, 3]) await markNotRequired(p, tier, tier);
+    await p.locator('.banner.ok', { hasText: 'Invites unlocked for service providers' }).waitFor();
+    await saveContact(p);
+    const made = await invite(p, 'Sample Courier Co');
+    assert.deepEqual(made.offered, ['No insurance asked for this vendor type']);
+    assert.equal(made.note, 'The vendor form will have no Insurance step.');
+    assert.equal(made.asks, 'This form asks for no insurance.', 'the screen that hands over the form says what it asks for');
+    assert.ok(made.form.includes('"insurance":null'), 'the form is told to ask for no insurance');
+    otherForms.set('/form-no-insurance.html', made.form);
+    const sub = await fillBareForm('form-no-insurance.html', made.pass, 'Sample Courier Co');
     assert.equal(sub.name, 'V-0001 Sample Courier Co LLC submission.visub');
-    assert.equal(sub.bytes.subarray(0, 7).toString(), 'VISUB1\n');
-    await vctx.close();
     bare = { ctx, p, sub };
   });
 
+  await step('no insurance asked: the vendor form offers no insurance glossary and does not send the vendor to ask about insurance', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const f = await ctx.newPage(); watch(f, 'no insurance, vendor help');
+    await f.addInitScript(STRAY);
+    await f.goto(url + 'form-no-insurance.html');
+    await f.locator('h1', { hasText: 'Welcome, Sample Courier Co' }).waitFor();
+    const steps = ['Welcome', 'Your business'];
+    for (let i = 0; i < steps.length; i++) {
+      if (i) await f.click('#next');
+      await f.locator('.lbl', { hasText: ': ' + steps[i] }).waitFor();
+      assert.equal(await f.isHidden('#help-btn'), true, steps[i] + ': no button for the insurance glossary');
+      await f.click('#step-help');
+      await f.locator('#help-title', { hasText: 'Help: ' + steps[i] }).waitFor();
+      assert.equal(await f.locator('#help-all').count(), 0, steps[i] + ': no link to insurance terms');
+      assert.ok(!/insurance|certificate/i.test(await f.locator('#help').innerText()), steps[i] + ': the step help says nothing about insurance');
+      await f.click('#help-close');
+    }
+    await ctx.close();
+  });
+
   await step('no insurance asked: the locked file imports and nothing about insurance is flagged', async () => {
-    const { ctx, p, sub } = bare;
-    lastPage = p;   // the vendor form's page is closed; a failure here should print this page
-    await p.click('nav button[data-view=import]');
-    await p.setInputFiles('#imp-file', { name: sub.name, mimeType: 'application/octet-stream', buffer: sub.bytes });
-    await p.locator('.banner.info', { hasText: 'Passphrase filled in' }).waitFor();
-    await p.click('#unlock');
-    await p.locator('.banner.ok', { hasText: 'file check codes match' }).waitFor();
-    await p.locator('#own-checks li[data-check=form]', { hasText: 'This is the form you sent, unchanged.' }).waitFor();
+    const { p, sub } = bare;
+    await unlockImport(p, sub);
     assert.equal(await p.locator('#own-checks li[data-check=insurance]').count(), 0, 'no insurance comparison is claimed when none was asked for');
     assert.equal(await p.locator('#tamper-flag').count(), 0);
     await p.click('#save-import');
@@ -1096,6 +1276,222 @@ try {
     assert.deepEqual(await p.locator('#gaps li[data-gap]').evaluateAll(l => l.map(x => x.dataset.gap)), ['emergency-phone'],
       'no missing certificate is reported for a vendor who was never asked for one');
     assert.equal(await p.locator('#coi-card').count(), 0, 'no certificate check is offered');
+  });
+
+  await step('"Make a new form" asks which requirements to use when the vendor\'s own are gone, and never picks for the reviewer', async () => {
+    const { ctx, p } = bare;
+    lastPage = p;
+    const invites = () => p.evaluate(async () => {
+      const d = await (await window.__demoRoot()).getDirectoryHandle('invites');
+      let n = 0; for await (const e of d.entries()) n++;   // eslint-disable-line no-unused-vars
+      return n;
+    });
+    const newForms = () => p.evaluate(async () => {
+      const root = await window.__demoRoot();
+      const log = await (await (await root.getDirectoryHandle('1 New')).getDirectoryHandle('V-0002 Sample Roofing Co')).getDirectoryHandle('log');
+      let n = 0;
+      for await (const [, fh] of log.entries()) if (JSON.parse(await (await fh.getFile()).text()).type === 'form-reissued') n++;
+      return n;
+    });
+    const openVendor = async () => {
+      await p.click('nav button[data-view=home]');
+      await p.locator('[data-vendor=V-0002] button').first().click();
+      await p.locator('h1', { hasText: 'V-0002 Sample Roofing Co' }).waitFor();
+    };
+    const second = await invite(p, 'Sample Roofing Co', null, true);
+    assert.equal(second.asks, 'This form asks for no insurance.');
+    assert.equal(second.drawn, 1, 'two presses on Create vendor form made one form');
+    assert.equal(await invites(), 2, 'and one file');
+    /* The company now asks Tier 2 and Tier 3 vendors for insurance. */
+    await p.click('nav button[data-view=requirements]');
+    for (const [tier, version] of [[2, 4], [3, 5]]) {
+      await p.click(`[data-group=service-provider-tier-${tier}]`);
+      await p.click('#accept');
+      await p.locator('.banner.ok', { hasText: `Saved as version ${version}.` }).waitFor();
+    }
+    /* A form is never made from a tier that is not in force. Invite refuses; it does not fall back to another tier. */
+    await p.click('nav button[data-view=invite]');
+    await p.locator('#inv-group').waitFor();
+    await p.evaluate(() => { document.querySelector('#inv-group option:checked').value = 'service-provider-tier-1'; });
+    await p.fill('#inv-name', 'Sample Painting Co');
+    await p.click('#create-form');
+    await p.locator('.banner.bad', { hasText: 'Pick the insurance requirements for this form.' }).waitFor({ timeout: 5000 });
+    assert.equal(await invites(), 2, 'no form was made');
+    await openVendor();
+    await p.getByRole('button', { name: 'Make a new form' }).click();
+    await p.locator('#reissue-ask').waitFor({ timeout: 5000 });
+    await p.locator('#reissue-why', { hasText: "No insurance requirements are on record for this vendor's form. Pick the requirements the new form should use." }).waitFor();
+    assert.deepEqual(await p.locator('#reissue-group option').evaluateAll(o => o.map(x => x.value)), ['', 'service-provider-tier-2', 'service-provider-tier-3'],
+      'every tier in force is offered and none is picked for the reviewer');
+    assert.equal(await p.inputValue('#reissue-group'), '');
+    await p.click('#reissue-make');
+    await p.locator('.banner.bad', { hasText: 'Pick the insurance requirements for the new form.' }).waitFor();
+    assert.equal(await invites(), 2, 'no form is made until the reviewer picks');
+    await p.selectOption('#reissue-group', 'service-provider-tier-3');
+    await p.locator('#reissue-asks', { hasText: 'The vendor sees a sample certificate built from these.' }).waitFor({ timeout: 5000 });
+    assert.equal(await p.locator('#reissue-ask .banner.bad').count(), 0, 'the message goes once a tier is picked');
+    /* Two presses before the first has finished make one form, not two. Each form made draws one passphrase, so count those. */
+    await p.evaluate(() => {
+      window.__drawn = 0;   // the counter put in place when this vendor was invited is still there
+      const b = document.querySelector('#reissue-make'); b.click(); b.click();
+    });
+    await p.locator('h1', { hasText: 'New vendor form for V-0002 Sample Roofing Co' }).waitFor();
+    await p.waitForTimeout(300);   // room for a second, unwanted form to finish, so the count below is final
+    assert.equal(await p.evaluate(() => window.__drawn), 1, 'two presses made one form');
+    assert.equal(await newForms(), 1, 'one new form on record');
+    assert.equal((await p.textContent('#form-asks')).trim(), 'This form asks for insurance, using your requirements for Service provider, Tier 3 High hazard.');
+    const again = (await downloaded(p, () => p.click('#download-form'))).bytes.toString('utf8');
+    assert.ok(again.includes('"groupId":"service-provider-tier-3"'), 'the new form carries the tier the reviewer picked');
+    assert.equal(await invites(), 3);
+    /* The tier now on record is in force, so one more new form needs no question. */
+    await openVendor();
+    await p.getByRole('button', { name: 'Make a new form' }).click();
+    await p.locator('h1', { hasText: 'New vendor form for V-0002 Sample Roofing Co' }).waitFor();
+    assert.equal(await p.locator('#reissue-ask').count(), 0);
+    assert.equal((await p.textContent('#form-asks')).trim(), 'This form asks for insurance, using your requirements for Service provider, Tier 3 High hazard.');
+    /* Tier 3 is set aside again. The vendor's tier is gone, so the reviewer is asked, even with one tier left. */
+    await p.click('nav button[data-view=requirements]');
+    await markNotRequired(p, 3, 6);
+    await openVendor();
+    const before = await invites();
+    await p.getByRole('button', { name: 'Make a new form' }).click();
+    await p.locator('#reissue-why', { hasText: 'was made for Service provider, Tier 3 High hazard, which is no longer in force. The new form will use the requirements below.' }).waitFor({ timeout: 5000 });
+    assert.deepEqual(await p.locator('#reissue-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-2']);
+    assert.equal(await invites(), before, 'still nothing is made until the reviewer says so');
+    /* Cancel goes back to the vendor the reviewer was on. */
+    await p.getByRole('button', { name: 'Cancel' }).click();
+    await p.locator('#reissue-ask').waitFor({ state: 'detached', timeout: 5000 });
+    await p.locator('#vendor-actions').waitFor({ timeout: 5000 });
+    await p.locator('h1', { hasText: 'V-0002 Sample Roofing Co' }).waitFor();
+    assert.equal(await invites(), before);
+    await ctx.close();
+  });
+
+  await step('a tier saved with every coverage set to Not required asks for no insurance: every reviewer screen agrees, and the vendor can be approved', async () => {
+    const { ctx, p } = await freshReviewer('empty tier, reviewer');
+    await p.click('[data-group=service-provider-tier-1]');
+    assert.equal(await p.locator('#asks-none').count(), 0, 'a tier with coverages required carries no such note');
+    const ids = await p.locator('select[id^="req-"]').evaluateAll(s => s.map(x => x.id));
+    assert.ok(ids.length >= 3, 'the tier lists its coverages');
+    for (const id of ids) await p.selectOption('#' + id, 'not-required');
+    await p.locator('#asks-none', { hasText: 'these requirements ask vendors for no insurance' }).waitFor({ timeout: 5000 });
+    assert.equal(await p.textContent('#accept'), 'Save edits');
+    await p.click('#accept');
+    await p.locator('.banner.ok', { hasText: 'Saved as version 1.' }).waitFor();
+    await markNotRequired(p, 2, 2);
+    await markNotRequired(p, 3, 3);
+    await saveContact(p);
+    /* Reviewer help offers a sample certificate only for a tier that asks for something. */
+    await p.click('nav button[data-view=help]');
+    await p.getByRole('button', { name: 'Sample certificate', exact: true }).click();
+    await p.locator('.help-main .banner.warn', { hasText: 'No requirements group asks for insurance.' }).waitFor({ timeout: 5000 });
+    assert.equal(await p.locator('#sample-group').count(), 0, 'no empty sample to preview or download');
+    const made = await invite(p, 'Sample Translator Co');
+    assert.deepEqual(made.offered, ['Service provider, Tier 1 Low hazard']);
+    assert.equal(made.note, 'These requirements ask for no insurance. The vendor form will have no Insurance step.');
+    assert.equal(made.asks, 'This form asks for no insurance.');
+    assert.ok(made.form.includes('"insurance":null'));
+    otherForms.set('/form-empty-tier.html', made.form);
+    const sub = await fillBareForm('form-empty-tier.html', made.pass, 'Sample Translator Co');
+    await unlockImport(p, sub);
+    assert.equal(await p.locator('#own-checks li[data-check=insurance]').count(), 0, 'no insurance comparison is claimed for a tier that asks for nothing');
+    await p.click('#save-import');
+    await p.locator('h1', { hasText: 'V-0001 Sample Translator Co' }).waitFor();
+    await p.locator('#gaps h3', { hasText: "What's missing" }).waitFor();
+    assert.deepEqual(await p.locator('#gaps li[data-gap]').evaluateAll(l => l.map(x => x.dataset.gap)), ['emergency-phone']);
+    assert.equal(await p.locator('#coi-card').count(), 0, 'no certificate check is offered for a tier that asks for nothing');
+    await p.click('#start-review');
+    await p.locator('#review-checklist').waitFor();
+    assert.equal(await p.locator('#review-checklist li[data-item=coi-not-checked]').count(), 0, 'the checklist asks for no certificate check');
+
+    /* The company now asks Tier 2 vendors for insurance. A vendor invited under Tier 1 is still asked for nothing:
+       no check is needed to approve them. The card is there so the reviewer can check them against Tier 2 if their
+       work has changed, and no tier is picked for the reviewer. */
+    await p.click('nav button[data-view=requirements]');
+    await p.click('[data-group=service-provider-tier-2]');
+    await p.click('#accept');
+    await p.locator('.banner.ok', { hasText: 'Saved as version 4.' }).waitFor();
+    await p.click('nav button[data-view=home]');
+    await p.click('[data-tab="2 In Progress"]');
+    await p.locator('[data-vendor=V-0001] button').first().click();
+    await p.locator('#review-checklist').waitFor();
+    await p.locator('#coi-card .chip', { hasText: 'Not needed' }).waitFor({ timeout: 5000 });
+    await p.locator('#coi-why', { hasText: "This vendor's tier asks for no insurance, so no certificate check is needed." }).waitFor();
+    assert.equal(await p.locator('#review-checklist li[data-item=coi-not-checked]').count(), 0, 'and the checklist still asks for none');
+    await p.click('#coi-open');
+    assert.deepEqual(await p.locator('#coi-group option').evaluateAll(o => o.map(x => x.value)), ['', 'service-provider-tier-2'], 'the tier that asks for nothing is not offered');
+    assert.equal(await p.inputValue('#coi-group'), '', 'no tier is picked for the reviewer');
+    await p.click('#go-decision');
+    await p.locator('h1', { hasText: 'Decision for V-0001 Sample Translator Co' }).waitFor();
+    await p.check('#dec-approve');
+    for (const box of await p.$$('#dec-checks input[type=checkbox]')) await box.check();
+    await p.click('#save-decision');
+    await p.locator('.banner.ok', { hasText: 'V-0001 is approved and moved to 4 Complete.' }).waitFor({ timeout: 10000 });
+
+    /* A second vendor under Tier 1 whose work has changed: the reviewer checks them against Tier 2, and that check counts. */
+    const second = await invite(p, 'Sample Painting Co', 'service-provider-tier-1');
+    assert.deepEqual(second.offered, ['Service provider, Tier 1 Low hazard', 'Service provider, Tier 2 Medium hazard']);
+    assert.equal(second.asks, 'This form asks for no insurance.');
+    otherForms.set('/form-empty-tier-2.html', second.form);
+    const sub2 = await fillBareForm('form-empty-tier-2.html', second.pass, 'Sample Painting Co');
+    await unlockImport(p, sub2);
+    await p.click('#save-import');
+    await p.locator('h1', { hasText: 'V-0002 Sample Painting Co' }).waitFor();
+    await p.click('#start-review');
+    await p.locator('#review-checklist').waitFor();
+    assert.equal(await p.locator('#review-checklist li[data-item=coi-not-checked]').count(), 0);
+    await p.click('#coi-open');
+    await p.click('#coi-save');
+    await p.locator('#coi-card .banner.bad', { hasText: 'Pick the tier for this vendor first.' }).waitFor({ timeout: 5000 });
+    await p.selectOption('#coi-group', 'service-provider-tier-2');
+    await p.locator('#coi-insured').waitFor();
+    assert.equal(await p.locator('#coi-card .banner.bad').count(), 0, 'the message goes once a tier is picked');
+    /* Going back to the empty line is harmless. */
+    await p.selectOption('#coi-group', '');
+    await p.locator('#coi-card', { hasText: 'Pick the tier first.' }).waitFor({ timeout: 5000 });
+    assert.deepEqual(errors, [], 'the page threw nothing on the way back to the empty line');
+    await p.selectOption('#coi-group', 'service-provider-tier-2');
+    await p.fill('#coi-insured', 'Sample Painting Co LLC');
+    await p.click('#coi-save');
+    await p.locator('.banner', { hasText: 'COI check saved' }).waitFor();
+    await p.locator('#review-checklist li[data-kind=fail]').first().waitFor({ timeout: 5000 });
+    /* The card and the checklist agree: this check is counted. */
+    await p.locator('#coi-card .chip').first().waitFor();
+    assert.equal(await p.locator('#coi-card .chip', { hasText: 'Not needed' }).count(), 0);
+    assert.equal(await p.locator('#coi-why').count(), 0, 'a check against a tier that asks is counted, and the card does not say otherwise');
+    await p.click('#go-decision');
+    await p.check('#dec-approve');
+    await p.click('#save-decision');
+    await p.locator('#decision .banner.bad', { hasText: 'Pick Approve with exception or Not approved' }).waitFor({ timeout: 5000 });
+
+    /* A vendor invited under Tier 2 is held to Tier 2. */
+    const other = await invite(p, 'Sample Roofing Co', 'service-provider-tier-2');
+    assert.equal(other.note, 'The vendor sees a sample certificate built from these.');
+    assert.equal(other.asks, 'This form asks for insurance, using your requirements for Service provider, Tier 2 Medium hazard.');
+    await p.click('nav button[data-view=home]');
+    await p.click('[data-tab="1 New"]');
+    await p.locator('[data-vendor=V-0003] button').first().click();
+    await p.locator('h1', { hasText: 'V-0003 Sample Roofing Co' }).waitFor();
+    await p.locator('#coi-card .chip', { hasText: 'Not checked' }).waitFor();
+    await p.click('#coi-open');
+    assert.deepEqual(await p.locator('#coi-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-2']);
+    await p.locator('#coi-group-from', { hasText: "This is the tier on the vendor's invite." }).waitFor();
+    await p.click('nav button[data-view=help]');
+    await p.getByRole('button', { name: 'Sample certificate', exact: true }).click();
+    assert.deepEqual(await p.locator('#sample-group option').evaluateAll(o => o.map(x => x.value)), ['service-provider-tier-2'], 'only the tier that asks has a sample');
+
+    /* Tier 2 is later set aside while Tier 3 asks. The check made against Tier 2 is still shown, and no longer counted. */
+    await p.click('nav button[data-view=requirements]');
+    await p.click('[data-group=service-provider-tier-3]');
+    await p.click('#accept');
+    await p.locator('.banner.ok', { hasText: 'Saved as version 5.' }).waitFor();
+    await markNotRequired(p, 2, 6);
+    await p.click('nav button[data-view=home]');
+    await p.click('[data-tab="2 In Progress"]');
+    await p.locator('[data-vendor=V-0002] button').first().click();
+    await p.locator('#review-checklist').waitFor();
+    await p.locator('#coi-why', { hasText: "This check is not counted at review: this vendor's tier asks for no insurance." }).waitFor({ timeout: 5000 });
+    assert.equal(await p.locator('#review-checklist li[data-item^="coi"]').count(), 0, 'nothing from that check is on the checklist');
     await ctx.close();
   });
 

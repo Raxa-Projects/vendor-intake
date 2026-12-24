@@ -1,5 +1,7 @@
 /* Vendor form help: "What this means" and the sample certificate.
    Opens in a dialog over any step, so the vendor never loses their place.
+   "What this means" explains insurance words, so a form that asks for no insurance leaves it out
+   and keeps only the short help under each step.
    The sample is built at Invite from the requirements the company accepted (config.insurance).
    It is guidance for the vendor's agent. Nothing here reads or checks a real certificate. */
 (function () {
@@ -45,8 +47,7 @@
     return [head('What this means'),
       h('p', {}, 'Plain-English notes on the insurance words in this form. Your insurance agent can set most of this up, often the same day.'),
       C.vendorTerms(co).map(t => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.term), h('p', { style: 'margin:0' }, t.text))),
-      spec ? h('button', { class: 'btn pri', type: 'button', id: 'help-sample', onclick: () => show('sample') }, 'See a sample certificate')
-        : h('p', { class: 'mute' }, co + ' did not include insurance requirements in this form. Ask them what they need.'),
+      h('button', { class: 'btn pri', type: 'button', id: 'help-sample', onclick: () => show('sample') }, 'See a sample certificate'),
       h('p', { class: 'small mute', style: 'margin-top:14px' }, 'General information, not legal or insurance advice. Your agent and your policy decide what applies to you.')];
   }
   function sample() {
@@ -62,7 +63,7 @@
   function stepView(step) {
     return [head('Help: ' + (STEP_NAME[step] || 'this step')),
       C.stepHelp(step, co).map(t => h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, t.term), h('p', { style: 'margin:0' }, t.text))),
-      h('button', { class: 'btn', type: 'button', id: 'help-all', onclick: () => show('terms') }, 'See all insurance terms')];
+      spec ? h('button', { class: 'btn', type: 'button', id: 'help-all', onclick: () => show('terms') }, 'See all insurance terms') : null];
   }
   /* A ? button under each step's heading opens that step's notes. */
   function addStepButton() {
@@ -81,7 +82,7 @@
     if (t) t.focus();
   }
 
-  btn.hidden = false;
+  btn.hidden = !spec;
   btn.addEventListener('click', () => { show('terms'); dlg.showModal(); dlg.querySelector('#help-title').focus(); });
   let opener = btn;
   document.addEventListener('click', e => { const b = e.target.closest('#help-btn, #step-help'); if (b) opener = b; }, true);

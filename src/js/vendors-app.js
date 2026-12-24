@@ -257,7 +257,7 @@ window.VIScreens = function (api) {
       group.disabled = live.length < 2;
     };
     const invGuide = h('div');
-    const fillGuide = () => invGuide.replaceChildren(tierGuide(group, groupsFor(type.value), 'inv-tier'));
+    const fillGuide = () => invGuide.replaceChildren(asksNote(group, groupsFor(type.value), 'inv-asks', R.inviteGate(state.req, type.value).open), tierGuide(group, groupsFor(type.value), 'inv-tier'));
     type.addEventListener('change', fillGroups);
     type.addEventListener('change', fillGuide);
     fillGroups();
@@ -277,7 +277,7 @@ window.VIScreens = function (api) {
       box,
       h('div', { class: 'grid2' },
         h('div', { class: 'field' }, h('label', { for: 'inv-type' }, 'Vendor type'), type),
-        h('div', { class: 'field' }, h('label', { for: 'inv-group' }, 'Insurance requirements (the vendor sees a sample certificate built from these)'), group, invGuide),
+        h('div', { class: 'field' }, h('label', { for: 'inv-group' }, 'Insurance requirements'), group, invGuide),
         h('div', { class: 'field' }, h('label', { for: 'inv-name' }, 'Vendor name'), name),
         h('div', { class: 'field' }, h('label', { for: 'inv-email' }, 'Vendor email (for your records only; nothing is sent)'), email)),
       h('p', { class: 'small mute' }, state.agreements.agreements.length + ' agreement(s) go in the form. ', h('button', { class: 'linkish', onclick: () => show('agreements') }, 'Manage agreements')),
@@ -293,12 +293,26 @@ window.VIScreens = function (api) {
 
   /* Decided requirement groups for a vendor type. Groups marked not required ask for no insurance. */
   function groupsFor(vendorType) { return ((state.req && state.req.groups) || []).filter(g => g.vendorType === vendorType && C.live(g)); }
-  function pickGroup(vendorType, wanted) {
-    const live = groupsFor(vendorType);
-    return live.find(g => g.id === wanted) || live[0] || null;
+  /* What the picked requirements mean for the vendor's form. A tier in force with every coverage set to Not required
+     asks for nothing and stays on the list, so this line under the list says so. It is never cut off the way a long
+     entry in a closed list is. While the requirements for the vendor type are undecided it says nothing. */
+  function asksNote(select, groups, id, decided) {
+    const note = h('p', { class: 'small mute', id, style: 'margin:6px 0' });
+    select.setAttribute('aria-describedby', id);
+    const update = () => {
+      const g = groups.find(x => x.id === select.value);
+      note.textContent = !decided ? ''
+        : !groups.length ? 'The vendor form will have no Insurance step.'
+        : !g ? ''
+        : C.asks(g) ? 'The vendor sees a sample certificate built from these.'
+        : 'These requirements ask for no insurance. The vendor form will have no Insurance step.';
+    };
+    select.addEventListener('change', update);
+    update();
+    return note;
   }
 
-  async function formConfig(id, vendorName, vendorType, formId, groupId) {
+  async function formConfig(id, vendorName, vendorType, formId, group) {
     const agreements = [];
     for (const a of state.agreements.agreements) {
       const data = await S.readAgreementFile(state.root, a);
@@ -309,42 +323,90 @@ window.VIScreens = function (api) {
     const c = state.settings.company;
     return { schemaVersion: '1.0', kind: 'vendor-intake/form-config', formId, formVersion: FORM_VERSION, createdAt: nowIso(),
       vendorId: id, vendorName, vendorType, company: { name: c.name, contactEmail: c.contactEmail || '', contactPhone: c.contactPhone || '' }, agreements,
-      insurance: C.sampleSpec(pickGroup(vendorType, groupId), c, { vendorName }) };
+      insurance: C.sampleSpec(group, c, { vendorName }) };
   }
   function configJson(config) { return JSON.stringify(config).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029'); }
   function formHtml(json) { return FORM.html.replace(FORM.marker, () => json); }
   function newFormId(id) { const r = crypto.getRandomValues(new Uint8Array(4)); return id + '-' + Array.from(r, b => b.toString(16).padStart(2, '0')).join(''); }
 
+  /* The form is built from the requirements group the reviewer named. A group is never picked for them:
+     when the vendor type has groups in force, one of them has to be named. */
   async function writeForm(id, vendorName, vendorType, groupId) {
+    const live = groupsFor(vendorType);
+    const group = live.find(g => g.id === groupId) || null;
+    if (live.length && !group) throw new Error('Pick the insurance requirements for this form.');
     const formId = newFormId(id);
     const passphrase = SEAL.newPassphrase();
-    const group = pickGroup(vendorType, groupId);
-    const json = configJson(await formConfig(id, vendorName, vendorType, formId, group ? group.id : null));
+    const json = configJson(await formConfig(id, vendorName, vendorType, formId, group));
     const html = formHtml(json);
     const configSha256 = await Z.sha256Hex(Z.bytes(json));
     const invites = await state.root.getDirectoryHandle('invites', { create: true });
     const file = await S.freeName(invites, V.safeName(id + ' ' + vendorName, 70) + ' vendor form.html');
     await S.writeBytes(invites, file, new TextEncoder().encode(html));
-    return { formId, passphrase, html, file, requirementsGroup: group ? group.id : null, configSha256 };
+    return { formId, passphrase, html, file, requirementsGroup: group ? group.id : null, configSha256, asks: C.asks(group) ? group.label : null };
   }
 
-  async function createInvite(type, vendorName, vendorEmail, groupId) {
-    const names = state.list.vendors.map(v => v.dirName);
-    for await (const [n] of (await state.root.getDirectoryHandle('invites', { create: true })).entries()) names.push(n);
-    const id = V.nextId(names);
-    const f = await writeForm(id, vendorName, type, groupId);
-    await S.createVendor(state.root, { type: 'invited', at: nowIso(), vendorId: id, vendorName, vendorType: type, vendorEmail, by: by(),
-      formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version,
-      requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
-    inviteDone(id, vendorName, f);
+  /* One form at a time, for a first invite and for a new form alike: a second press while the first is still being
+     written does nothing, so a double click cannot leave two records for one file. */
+  let makingForm = false;
+  async function oneFormAtATime(make) {
+    if (makingForm) return;
+    makingForm = true;
+    try { await make(); } finally { makingForm = false; }
   }
 
-  async function reissue(v) {
-    const f = await writeForm(v.id, v.summary.name, v.summary.type, v.summary.requirementsGroup);
-    await S.writeEvent(v.handle, { type: 'form-reissued', at: nowIso(), vendorId: v.id, by: by(), formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase,
-      agreementsVersion: state.agreements.version, requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
-    await S.rebuildSummary(v.handle);
-    inviteDone(v.id, v.summary.name, f, true);
+  function createInvite(type, vendorName, vendorEmail, groupId) {
+    return oneFormAtATime(async () => {
+      const names = state.list.vendors.map(v => v.dirName);
+      for await (const [n] of (await state.root.getDirectoryHandle('invites', { create: true })).entries()) names.push(n);
+      const id = V.nextId(names);
+      const f = await writeForm(id, vendorName, type, groupId);
+      await S.createVendor(state.root, { type: 'invited', at: nowIso(), vendorId: id, vendorName, vendorType: type, vendorEmail, by: by(),
+        formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase, requirementsVersion: state.req.version || 0, agreementsVersion: state.agreements.version,
+        requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
+      inviteDone(id, vendorName, f);
+    });
+  }
+
+  /* A new form keeps the requirements the vendor's form already has, while those are in force. When they are not
+     (the tier was set aside, or none is on record), the reviewer names one of the tiers in force. A tier is never
+     picked for the reviewer. When no tier of the vendor type is in force, the new form asks for no insurance. */
+  async function reissue(v, fromVendor) {
+    const live = groupsFor(v.summary.type);
+    const wanted = v.summary.requirementsGroup;
+    if (!live.length || live.some(g => g.id === wanted)) return makeNewForm(v, live.length ? wanted : null);
+    reissueAsk(v, live, wanted, fromVendor);
+  }
+  function reissueAsk(v, live, wanted, fromVendor) {
+    const old = wanted ? ((state.req && state.req.groups) || []).find(g => g.id === wanted) : null;
+    const why = !wanted ? 'No insurance requirements are on record for this vendor\'s form.'
+      : old ? 'This vendor\'s form was made for ' + old.label + ', which is no longer in force.'
+      : 'The requirements this vendor\'s form was made from are no longer in force.';
+    const pick = h('select', { id: 'reissue-group' }, live.length > 1 ? h('option', { value: '' }, 'Pick the tier for this vendor') : null,
+      live.map(g => h('option', { value: g.id }, g.label)));
+    const box = h('div');
+    pick.addEventListener('change', () => box.replaceChildren());
+    render(flash(), h('div', { class: 'card', id: 'reissue-ask', style: 'max-width:720px' },
+      h('h1', {}, 'Make a new form for ' + v.id + ' ' + v.summary.name),
+      h('div', { class: 'banner warn', id: 'reissue-why' }, why + (live.length > 1 ? ' Pick the requirements the new form should use.' : ' The new form will use the requirements below.')),
+      box,
+      h('div', { class: 'field' }, h('label', { for: 'reissue-group' }, 'Insurance requirements for the new form'), pick, asksNote(pick, live, 'reissue-asks', true), tierGuide(pick, live, 'reissue-tier')),
+      /* Cancel goes back to where the reviewer was: the vendor they had open, or the list. */
+      h('div', { class: 'row' }, fromVendor ? h('button', { class: 'btn', onclick: () => openVendor(v.id) }, 'Cancel') : backLink('Cancel'),
+        h('button', { class: 'btn pri', id: 'reissue-make', onclick: async () => {
+          if (!pick.value) return err(box, 'Pick the insurance requirements for the new form.');
+          try { await makeNewForm(v, pick.value); }
+          catch (e) { err(box, e.message); }
+        } }, 'Make the new form'))));
+  }
+  function makeNewForm(v, groupId) {
+    return oneFormAtATime(async () => {
+      const f = await writeForm(v.id, v.summary.name, v.summary.type, groupId);
+      await S.writeEvent(v.handle, { type: 'form-reissued', at: nowIso(), vendorId: v.id, by: by(), formId: f.formId, formFile: 'invites/' + f.file, passphrase: f.passphrase,
+        agreementsVersion: state.agreements.version, requirementsGroup: f.requirementsGroup, configSha256: f.configSha256 });
+      await S.rebuildSummary(v.handle);
+      inviteDone(v.id, v.summary.name, f, true);
+    });
   }
 
   function inviteDone(id, vendorName, f, again) {
@@ -357,6 +419,7 @@ window.VIScreens = function (api) {
     render(h('div', { class: 'card', style: 'max-width:760px' },
       h('h1', {}, (again ? 'New vendor form for ' : 'Vendor form ready: ') + id + ' ' + vendorName),
       h('div', { class: 'banner ok', role: 'status' }, 'Saved in invites/' + f.file + '. The vendor is in 1 New.'),
+      h('p', { id: 'form-asks' }, f.asks ? 'This form asks for insurance, using your requirements for ' + f.asks + '.' : 'This form asks for no insurance.'),
       h('h3', {}, 'Passphrase for this vendor'),
       h('p', { class: 'code', id: 'passphrase' }, f.passphrase),
       h('p', { class: 'small mute' }, 'Give it to the vendor by phone when they call, never by email. It is kept in this vendor\'s folder, so anyone with access to the records folder can see it.'),
@@ -460,7 +523,8 @@ window.VIScreens = function (api) {
       h('div', { class: 'banner ok', role: 'status' }, 'Unlocked. All ' + o.matched + ' file check codes match. Check code ', h('b', { id: 'imp-code' }, o.checkCode), '.'),
       h('div', { class: 'card', id: 'own-checks' }, h('h3', {}, 'Checked against your own records, not the vendor\'s file'),
         h('ul', { class: 'checks' }, o.checks.map(c => h('li', { class: c.ok ? 'ok' : 'bad', 'data-check': c.id }, h('span', { 'aria-hidden': 'true' }, c.ok ? '\u2713 ' : '\u2717 '), c.text)),
-          sent && sent.requirementsGroup ? h('li', { class: 'ok', 'data-check': 'insurance' }, h('span', { 'aria-hidden': 'true' }, '\u2713 '),
+          /* Said only while the tier this form was made from asks for insurance. */
+          sent && C.asks(group) ? h('li', { class: 'ok', 'data-check': 'insurance' }, h('span', { 'aria-hidden': 'true' }, '\u2713 '),
             'Insurance is compared to your own requirements' + (group ? ' (' + group.label + ')' : '') + ', never to anything in their file.') : null)),
       o.checks.some(c => !c.ok) ? h('div', { class: 'banner bad', id: 'tamper-flag' }, h('b', {}, 'Something in this file doesn\'t match your records. '),
         'You can still save it. It shows on What\'s missing until you sort it out.') : null,
@@ -556,7 +620,7 @@ window.VIScreens = function (api) {
       catch (e) { state.msg = ['bad', e.message]; }
       openVendor(v.id);
     } }, s.status === 'needs-info' ? 'Review again' : 'Start review'));
-    if (!readOnly && s.status === 'invited') actions.push(h('button', { class: 'btn', onclick: () => reissue(v) }, 'Make a new form'));
+    if (!readOnly && s.status === 'invited') actions.push(h('button', { class: 'btn', onclick: () => reissue(v, true) }, 'Make a new form'));
     actions.push(h('button', { class: 'btn desk-only', id: 'save-file', onclick: () => saveVendorFile(v) }, 'Save Vendor File.html'));
     actions.push(h('button', { class: 'btn desk-only', onclick: () => window.print() }, 'Print'));
 
@@ -640,7 +704,8 @@ window.VIScreens = function (api) {
     const imp = v.events.filter(e => e.type === 'submission-imported').pop();
     const gaps = V.findGaps({ summary: s, submission: sub, agreements: state.agreements.agreements, now: new Date(), checks: imp && imp.formChecks });
     const coi = v.events.filter(e => e.type === 'coi-checked').pop() || null;
-    const insuranceAsked = state.req.groups.some(g => g.vendorType === s.type && g.status !== 'not-required');
+    /* The same question the certificate card asks, so the two cannot disagree. */
+    const insuranceAsked = C.coiNeeded(state.req.groups, s.type, s.requirementsGroup, coi && coi.groupId);
     return { coi, list: V.reviewChecklist({ summary: s, coi, insuranceAsked, gaps }) };
   }
   function itemList(items) {
@@ -857,22 +922,29 @@ window.VIScreens = function (api) {
 
   function coiCard(v, readOnly) {
     const s = v.summary, l = s.latest || {};
-    const groups = state.req.groups.filter(g => g.vendorType === s.type && g.status !== 'not-required');
+    /* Offered against the tiers that ask for some coverage. */
+    const groups = C.coiGroups(state.req.groups, s.type);
     if (!groups.length) return null;
     const last = v.events.filter(e => e.type === 'coi-checked').pop();
+    /* A vendor invited under a tier that asks for nothing needs no check. The card stays, so the reviewer can still
+       check them against another tier when their work has changed; that check then counts. */
+    const needed = C.coiNeeded(state.req.groups, s.type, s.requirementsGroup, last && last.groupId);
     const body = h('div');
     const head = h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, 'Insurance (COI)'),
-      last ? resultChip(last.result.overall) : chip('Not checked'));
+      last ? resultChip(last.result.overall) : chip(needed ? 'Not checked' : 'Not needed'));
     const parts = [head];
     if (last) parts.push(h('p', { class: 'small mute' }, 'Checked ' + fmtDate(last.at) + ' by ' + last.by.name + ' against ' + (last.groupLabel || last.groupId) +
       ', requirements version ' + last.requirementsVersion + '. Named insured: ' + last.coi.insuredName + '.'), coiResults(last.result, last.nameMatch));
-    else parts.push(h('p', { class: 'small mute' }, 'Enter what the certificate shows. Each line is checked against the requirements for this vendor type, and the named insured against the W-9.'));
-    if (!readOnly) parts.push(h('button', { class: 'btn' + (last ? '' : ' pri'), id: 'coi-open', onclick: () => coiForm(v, groups, last, body) }, last ? 'Check a new COI' : 'Check a COI'));
+    if (!needed) parts.push(h('p', { class: 'small mute', id: 'coi-why' }, last
+      ? 'This check is not counted at review: this vendor\'s tier asks for no insurance.'
+      : 'This vendor\'s tier asks for no insurance, so no certificate check is needed. Check one only if their work now fits a tier that asks for insurance.'));
+    else if (!last) parts.push(h('p', { class: 'small mute' }, 'Enter what the certificate shows. Each line is checked against the requirements for this vendor type, and the named insured against the W-9.'));
+    if (!readOnly) parts.push(h('button', { class: 'btn' + (last || !needed ? '' : ' pri'), id: 'coi-open', onclick: () => coiForm(v, groups, last, body, needed) }, last ? 'Check a new COI' : 'Check a COI'));
     parts.push(body);
     return h('div', { class: 'card', id: 'coi-card' }, parts);
   }
 
-  function coiForm(v, groups, last, box) {
+  function coiForm(v, groups, last, box, needed) {
     const s = v.summary, l = s.latest || {};
     const prev = last ? last.coi : null;
     const insured = h('input', { type: 'text', id: 'coi-insured', value: prev ? prev.insuredName : '', placeholder: 'Exactly as printed under INSURED' });
@@ -880,7 +952,8 @@ window.VIScreens = function (api) {
     /* Start on the tier last checked, else the tier this vendor was invited under. Never guess a tier. */
     const invited = groups.find(g => g.id === s.requirementsGroup);
     const startId = last && groups.some(g => g.id === last.groupId) ? last.groupId : invited ? invited.id : '';
-    const pick = h('select', { id: 'coi-group' }, groups.length > 1 ? h('option', { value: '' }, 'Pick the tier for this vendor') : null,
+    /* A lone tier is picked already only when this vendor is held to it. One who needs no check has to pick it. */
+    const pick = h('select', { id: 'coi-group' }, groups.length > 1 || !needed ? h('option', { value: '' }, 'Pick the tier for this vendor') : null,
       groups.map(g => h('option', { value: g.id, selected: g.id === startId || null }, g.label)));
     const fromInvite = h('p', { class: 'small mute', id: 'coi-group-from' });
     const sampleNote = h('div');
@@ -888,6 +961,7 @@ window.VIScreens = function (api) {
     let inputs = null;
 
     function buildLines() {
+      msg.replaceChildren();   // a message about the last pick does not outlive it
       const g = groups.find(x => x.id === pick.value);
       fromInvite.textContent = g && invited && g.id === invited.id ? 'This is the tier on the vendor\'s invite. Change it if their work has changed.' : '';
       sampleNote.replaceChildren(g && g.status === 'sample' ? h('p', { class: 'small warnnote' }, 'These are the shipped sample requirements. Nobody has accepted or edited them yet, so check them under Insurance requirements.') : '');
@@ -965,7 +1039,7 @@ window.VIScreens = function (api) {
     }
 
     function update() {
-      if (!inputs) return null;
+      if (!inputs || !pick.value) return null;   // the list tells us of a change before the lines for the new pick are drawn
       const { g, coi } = read();
       const result = R.evaluateCoi(g, coi);
       const nm = V.nameMatch(coi.insuredName, l.legalName, l.dba);

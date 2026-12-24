@@ -21,6 +21,73 @@ test('no sample until the group is accepted or edited, and none when no insuranc
   assert.equal(C.sampleSpec(g, co, opts), null);
 });
 
+test('a tier asks for insurance only when it is in force and at least one coverage is required', () => {
+  assert.equal(C.asks(group('service-provider-tier-2')), true);
+  assert.equal(C.asks(group('service-provider-tier-2', 'edited')), true);
+  assert.equal(C.asks(group('service-provider-tier-2', 'sample')), false, 'nobody has decided it yet');
+  assert.equal(C.asks(group('service-provider-tier-2', 'not-required')), false);
+  assert.equal(C.asks(null), false);
+  const off = group('service-provider-tier-2', 'edited');
+  for (const l of off.lines) l.requirement = 'not-required';
+  assert.equal(C.asks(off), false, 'in force, but every coverage is set to Not required');
+  /* The sample certificate and "asks" must never disagree: a form has an Insurance step exactly when the tier asks. */
+  for (const g of [group('service-provider-tier-1'), group('service-provider-tier-3', 'edited'), group('motor-carrier'), off, group('service-provider-tier-1', 'sample'), group('service-provider-tier-1', 'not-required')])
+    assert.equal(C.sampleSpec(g, co, opts) !== null, C.asks(g), g.id + ' ' + g.status);
+});
+
+test('whether any coverage is required does not depend on who has decided the tier', () => {
+  assert.equal(C.anyRequired(group('service-provider-tier-2', 'sample')), true, 'a tier nobody has decided yet still lists coverages to check');
+  assert.equal(C.anyRequired(group('service-provider-tier-2')), true);
+  const off = group('service-provider-tier-2', 'sample');
+  for (const l of off.lines) l.requirement = 'not-required';
+  assert.equal(C.anyRequired(off), false);
+  assert.equal(C.anyRequired(null), false);
+  assert.equal(C.anyRequired({ id: 'x' }), false, 'a group with no lines at all');
+});
+
+/* Sets of requirements for the two tests below. */
+const decided = () => { const d = fresh(); for (const g of d.groups) g.status = 'accepted'; return d.groups; };
+const emptyTier1 = (status = 'edited') => { const g = decided(); for (const l of g[0].lines) l.requirement = 'not-required'; g[0].status = status; return g; };
+const T1 = 'service-provider-tier-1', T2 = 'service-provider-tier-2', T3 = 'service-provider-tier-3';
+
+test('a certificate can be checked against any tier of the vendor type that is not set aside and asks for a coverage', () => {
+  const ids = groups => C.coiGroups(groups, 'service-provider').map(g => g.id);
+  assert.equal(decided()[0].id, T1);
+  assert.deepEqual(ids(decided()), [T1, T2, T3], 'the ordinary case');
+  assert.deepEqual(C.coiGroups(decided(), 'motor-carrier').map(g => g.id), ['motor-carrier'], 'other vendor types stay out');
+  assert.deepEqual(ids(emptyTier1()), [T2, T3], 'a tier with every coverage off is not offered');
+  const gone = decided(); gone[2].status = 'not-required';
+  assert.deepEqual(ids(gone), [T1, T2], 'nor is a tier that was set aside');
+  const none = decided(); for (const g of none) if (g.vendorType === 'service-provider') g.status = 'not-required';
+  assert.deepEqual(ids(none), []);
+  assert.deepEqual(ids(fresh().groups), [T1, T2, T3], 'tiers nobody has decided yet can be checked against (the made-up sample vendors)');
+  assert.deepEqual(ids(null), []);
+});
+
+test('a vendor needs a certificate check unless they were invited under a tier that asks for nothing', () => {
+  const needed = (groups, own, checked) => C.coiNeeded(groups, 'service-provider', own, checked);
+  assert.equal(needed(decided(), T2, null), true, 'the ordinary case');
+  /* Tier 1 in force with every coverage off, Tiers 2 and 3 asking. */
+  assert.equal(needed(emptyTier1(), T1, null), false, 'invited under the tier that asks for nothing');
+  assert.equal(needed(emptyTier1(), T2, null), true, 'invited under a tier that asks');
+  assert.equal(needed(emptyTier1(), null, null), true, 'no tier on record: held to the tiers that ask, as before');
+  /* The reviewer can still check such a vendor against a tier that asks, when their work has changed. That check counts. */
+  assert.equal(needed(emptyTier1(), T1, T2), true, 'checked against a tier that asks');
+  assert.equal(needed(emptyTier1(), T1, T1), false, 'an old check against the tier that now asks for nothing does not bring the need back');
+  /* "In force" matters: the vendor's tier has every coverage off but was then set aside, so the tiers still asking apply. */
+  assert.equal(needed(emptyTier1('not-required'), T1, null), true);
+  const gone = decided(); gone[2].status = 'not-required';
+  assert.equal(needed(gone, T3, null), true, 'own tier set aside while others ask');
+  /* Nothing asks at all. */
+  const none = decided(); for (const g of none) if (g.vendorType === 'service-provider') g.status = 'not-required';
+  assert.equal(needed(none, null, null), false);
+  assert.equal(needed(none, T1, T2), false, 'not even with an old check on file');
+  const only = emptyTier1(); only[1].status = 'not-required'; only[2].status = 'not-required';
+  assert.equal(needed(only, T1, null), false);
+  assert.equal(needed(only, null, null), false);
+  assert.equal(needed(fresh().groups, null, null), true, 'the made-up sample vendors, nothing decided');
+});
+
 test('tier 2 sample names the company as additional insured with the target limits', () => {
   const s = C.sampleSpec(group('service-provider-tier-2'), co, opts);
   assert.equal(s.holder, 'Sample Manufacturing Co');
@@ -96,6 +163,12 @@ test('the vendor summary keeps the requirements group from the invite and any ne
   assert.equal(V.summarize([inv, again]).requirementsGroup, 'service-provider-tier-2');
   const old = Object.assign({}, inv); delete old.requirementsGroup;
   assert.equal(V.summarize([old]).requirementsGroup, null);
+  /* The record follows the form the vendor now has. A new form that asks for no insurance clears the tier. */
+  const none = { type: 'form-reissued', at: '2026-12-08T10:00:00.000Z', vendorId: 'V-0007', by: who, formId: 'c', passphrase: 'ABCD-EFGH-JKLP', requirementsGroup: null };
+  assert.equal(V.summarize([inv, again, none]).requirementsGroup, null, 'the latest form asks for nothing');
+  /* A new-form record from before the tier was written down says nothing, so the earlier tier stands. */
+  const silent = { type: 'form-reissued', at: '2026-12-09T10:00:00.000Z', vendorId: 'V-0007', by: who, formId: 'd', passphrase: 'ABCD-EFGH-JKLQ' };
+  assert.equal(V.summarize([inv, again, silent]).requirementsGroup, 'service-provider-tier-2');
 });
 
 test('every vendor form step has short help with the company name filled in', () => {

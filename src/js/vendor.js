@@ -82,7 +82,9 @@
       /* New information while a decision waits on an approver: the decision was made without it, so it no longer counts. */
       if ((e.type === 'submission-imported' || e.type === 'coi-checked') && s.decision && s.decision.waiting)
         s.decision = Object.assign({}, s.decision, { waiting: null, withdrawn: { at: e.at, why: e.type === 'coi-checked' ? 'the COI was checked again' : 'a new submission came in' } });
-      if (e.type === 'form-reissued') { s.lastInviteAt = e.at; if (e.requirementsGroup) s.requirementsGroup = e.requirementsGroup; }
+      /* The record follows the form the vendor now has: a new form that asks for no insurance clears the tier.
+         A new-form record from before the tier was written down says nothing, so the earlier tier stands. */
+      if (e.type === 'form-reissued') { s.lastInviteAt = e.at; if ('requirementsGroup' in e) s.requirementsGroup = e.requirementsGroup || null; }
       if (e.type === 'submission-imported') {
         s.submissions.push({ at: e.at, file: e.file, checkCode: e.checkCode, received: e.received || null });
         s.latest = e.summary || null;
@@ -131,7 +133,7 @@
 
   /* The review checklist: what the COI check and the What's missing rules found, sorted into
      what needs an exception, what needs a business decision and what the reviewer has to look at.
-     coi: the last coi-checked event, or null. insuranceAsked: the vendor type asks for insurance. */
+     coi: the last coi-checked event, or null. insuranceAsked: this vendor needs a certificate check (see coiNeeded in coi.js). */
   function reviewChecklist(input) {
     const s = input.summary, coi = input.coi || null, items = [];
     const add = (id, text, kind) => items.push({ id, text, kind });

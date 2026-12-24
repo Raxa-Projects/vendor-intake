@@ -23,6 +23,8 @@ version file
     └── conditions[]  additional insured, P&NC, waiver, notice days, AM Best {target, minimum}, ...
 ```
 
+`basis` was added after v0.3.0 and `schemaVersion` stays `1.0`. The current schema accepts files saved before it. The v0.3.0 schema doesn't allow unknown fields, so it rejects a file that has `basis`. The app doesn't check files against the schema; if you do that with your own tool, update your copy of the schema first. Going back to an older app doesn't remove `basis` from files already saved.
+
 ## Target and minimum accepted
 
 | Vendor's limit | Result |
@@ -83,7 +85,7 @@ A `coi-checked` event keeps what the reviewer entered from the certificate (name
 
 ## The sample certificate in a vendor form
 
-At Invite the reviewer picks the insurance requirements group that fits the work. The form config gets an `insurance` block built from that group by `sampleSpec()` in `src/js/coi.js`: coverage rows with the target limits, lines that apply only in some cases (with the reason), the description of operations wording (additional insured, primary and noncontributory, waiver of subrogation), the endorsements to attach, and what is usually accepted or sent back. Policy numbers, insurers and the agent are made up. The block is null when the vendor type asks for no insurance. The `invited` and `form-reissued` events record the group as `requirementsGroup`.
+At Invite the reviewer picks the insurance requirements group that fits the work. The form config gets an `insurance` block built from that group by `sampleSpec()` in `src/js/coi.js`: coverage rows with the target limits, lines that apply only in some cases (with the reason), the description of operations wording (additional insured, primary and noncontributory, waiver of subrogation), the endorsements to attach, and what is usually accepted or sent back. Policy numbers, insurers and the agent are made up. The block is null when the form asks for no insurance: no group of the vendor type is in force, or the picked group has every coverage set to Not required. The `invited` and `form-reissued` events record the group as `requirementsGroup`. A group in force with every coverage off is still named there, and `asks()` in `src/js/coi.js` says whether a group asks for anything. "Make a new form" keeps the group on the vendor's record while it is in force. When it is not, the reviewer picks one of the groups in force; when none is in force the new form asks for no insurance and the group on the record becomes null. At review, `coiGroups()` in the same file lists the groups a certificate can be checked against, and `coiNeeded()` says whether a vendor needs a check before a plain approval: a vendor invited under a group that asks for nothing does not, unless the reviewer checked them against a group that does. The certificate card and the review checklist both use it.
 
 It is guidance for the vendor's agent. Nothing reads, looks up or checks a real certificate.
 

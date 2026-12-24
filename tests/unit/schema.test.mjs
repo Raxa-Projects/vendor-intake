@@ -16,6 +16,12 @@ test('shipped sample matches the requirements schema', () => {
   assert.ok(reqSchema(sample), errs(reqSchema));
 });
 
+test('a requirements file saved before basis was added still passes', () => {
+  const doc = structuredClone(sample);
+  for (const x of doc.groups.flatMap(g => [...g.lines, ...g.conditions])) delete x.basis;
+  assert.ok(reqSchema(doc), errs(reqSchema));
+});
+
 test('accepted group without decidedBy is rejected', () => {
   const doc = structuredClone(sample);
   doc.groups[0].status = 'accepted';

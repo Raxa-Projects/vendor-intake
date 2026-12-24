@@ -58,18 +58,19 @@ window.VIHelp = function (api) {
   /* Every source behind the samples, in one place. Links open the owner's own page. */
   function sourcesTopic() {
     const doc = state.req && state.req.sources ? state.req : state.sampleReq || {};
-    const usedFor = code => [...new Set((doc.groups || []).flatMap(g => [...(g.lines || []), ...(g.conditions || [])])
-      .filter(x => (x.sources || []).some(s => s.code === code)).map(x => x.label))].join(', ');
+    /* Kept per vendor type and tier: a source can back a coverage in one group and not in another. */
+    const usedFor = code => (doc.groups || []).map(g => ({ group: g.label, items: [...(g.lines || []), ...(g.conditions || [])]
+      .filter(x => (x.sources || []).some(s => s.code === code)).map(x => x.label).join(', ') })).filter(u => u.items);
     const rows = Object.entries(doc.sources || {}).map(([code, s]) => ({ code, s, used: usedFor(code) }));
     return [
       p('The sample limits were checked against these public pages. Each link opens the owner\'s own page.'),
       h('div', { class: 'banner info', id: 'no-endorsement' }, "These organizations don't endorse or sponsor Vendor Intake."),
       h('table', { id: 'sources-table' },
         h('thead', {}, h('tr', {}, ['Short name', 'Source', 'Used for', 'Checked'].map(t => h('th', { scope: 'col' }, t)))),
-        h('tbody', {}, matches(rows, r => [r.code, r.s.title, r.used].join(' ')).map(r =>
+        h('tbody', {}, matches(rows, r => [r.code, r.s.title, ...r.used.map(u => u.group + ' ' + u.items)].join(' ')).map(r =>
           h('tr', {}, h('th', { scope: 'row' }, r.code),
             h('td', {}, h('a', { href: r.s.url, target: '_blank', rel: 'noopener noreferrer' }, r.s.title)),
-            h('td', {}, r.used || 'Background'), h('td', {}, r.s.checkedOn || ''))))),
+            h('td', {}, r.used.length ? r.used.map(u => h('div', {}, h('b', {}, u.group + ': '), u.items)) : 'Background'), h('td', {}, r.s.checkedOn || ''))))),
       p('Anything marked RaxaRisk opinion has no government or university source behind it. It is one risk manager\'s view, not a fact or a standard. Set your own number.'),
       p('Sources change. Check the current page, and confirm your limits with your insurance broker and attorney.')];
   }
@@ -83,11 +84,12 @@ window.VIHelp = function (api) {
           h('tr', {}, h('th', { scope: 'row' }, t.term), h('td', {}, t.what), h('td', {}, t.asked), h('td', {}, t.watch)))))];
   }
 
-  function liveGroups() { return ((state.req && state.req.groups) || []).filter(C.live); }
+  /* Only a group that asks for insurance has a sample certificate. */
+  function sampleGroups() { return ((state.req && state.req.groups) || []).filter(C.asks); }
   function sampleTopic() {
-    const groups = liveGroups();
+    const groups = sampleGroups();
     const intro = p('Built from the requirements you accepted: your company as additional insured, your limits and the endorsements to attach. Vendors see it in their form and can download it for their agent. It is an original layout, not an ACORD form, filled with made-up vendor data. It only shows what you ask for; it never reads or checks a real certificate.');
-    if (!groups.length) return [intro, h('div', { class: 'banner warn' }, 'Accept or edit a requirements group on the Insurance requirements screen first. The sample is built from it.')];
+    if (!groups.length) return [intro, h('div', { class: 'banner warn' }, 'No requirements group asks for insurance. On the Insurance requirements screen, accept a group, or set at least one coverage to Always or If applicable. The sample is built from it.')];
     const pick = h('select', { id: 'sample-group' }, groups.map(g => h('option', { value: g.id }, g.label)));
     if (state.helpGroup && groups.some(g => g.id === state.helpGroup)) pick.value = state.helpGroup;
     const box = h('div', { id: 'sample-preview' });
