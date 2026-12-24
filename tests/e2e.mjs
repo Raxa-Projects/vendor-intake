@@ -257,6 +257,12 @@ try {
     await page.locator('#no-endorsement', { hasText: "don't endorse or sponsor Vendor Intake" }).waitFor();
     assert.equal(await page.locator('#sources-table tbody tr').count(), 12);
     await page.locator('#sources-table a[href^="https://inlocc.iu.edu"]').waitFor();
+    await page.fill('#help-search', 'sources');
+    await page.getByRole('heading', { name: 'Sources', exact: true }).waitFor();
+    assert.equal(await page.locator('#sources-table tbody tr').count(), 12, 'searching for the page by name keeps its rows');
+    await page.fill('#help-search', 'indiana');
+    assert.equal(await page.locator('#sources-table tbody tr').count(), 1);
+    await page.fill('#help-search', '');
     /* Each source says which vendor type and tier it backs. DGS backs carrier limits but only a condition for Tier 1. */
     const dgs = page.locator('#sources-table tbody tr', { has: page.getByRole('rowheader', { name: 'DGS', exact: true }) });
     assert.match(await dgs.locator('div', { hasText: 'Motor carrier: ' }).innerText(), /Auto liability/);

@@ -62,12 +62,14 @@ window.VIHelp = function (api) {
     const usedFor = code => (doc.groups || []).map(g => ({ group: g.label, items: [...(g.lines || []), ...(g.conditions || [])]
       .filter(x => (x.sources || []).some(s => s.code === code)).map(x => x.label).join(', ') })).filter(u => u.items);
     const rows = Object.entries(doc.sources || {}).map(([code, s]) => ({ code, s, used: usedFor(code) }));
+    /* A search that fits the page but no single row, like "sources", keeps every row. */
+    const found = matches(rows, r => [r.code, r.s.title, ...r.used.map(u => u.group + ' ' + u.items)].join(' '));
     return [
       p('The sample limits were checked against these public pages. Each link opens the owner\'s own page.'),
       h('div', { class: 'banner info', id: 'no-endorsement' }, "These organizations don't endorse or sponsor Vendor Intake."),
       h('table', { id: 'sources-table' },
         h('thead', {}, h('tr', {}, ['Short name', 'Source', 'Used for', 'Checked'].map(t => h('th', { scope: 'col' }, t)))),
-        h('tbody', {}, matches(rows, r => [r.code, r.s.title, ...r.used.map(u => u.group + ' ' + u.items)].join(' ')).map(r =>
+        h('tbody', {}, (found.length ? found : rows).map(r =>
           h('tr', {}, h('th', { scope: 'row' }, r.code),
             h('td', {}, h('a', { href: r.s.url, target: '_blank', rel: 'noopener noreferrer' }, r.s.title)),
             h('td', {}, r.used.length ? r.used.map(u => h('div', {}, h('b', {}, u.group + ': '), u.items)) : 'Background'), h('td', {}, r.s.checkedOn || ''))))),
