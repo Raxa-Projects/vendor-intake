@@ -68,16 +68,34 @@
     const canPick = typeof window.showDirectoryPicker === 'function';
     render(h('div', { class: 'card', style: 'max-width:640px;margin:40px auto' },
       h('div', { class: 'banner info', id: 'disclaimer' }, DISCLAIMER),
-      h('h1', {}, 'Open your records folder'),
-      h('p', { class: 'mute' }, 'Vendor Intake keeps every record in a folder on your computer or shared drive. Nothing is sent anywhere. Several people can open the same folder.'),
+      h('h1', {}, 'Where should your vendor records be saved?'),
+      h('p', {}, 'Pick a folder on your computer or shared drive. That is your records folder. Everything you save goes inside it, in subfolders the app makes for you.'),
+      folderPicture(),
+      h('p', {}, h('b', {}, 'First time? '), 'Make a new, empty folder and pick it. ', h('b', {}, 'Been here before? '), 'Pick the same folder again.'),
+      h('p', { class: 'mute' }, 'Nothing is sent anywhere. On a shared drive, your team can open the same folder.'),
       INSECURE ? h('div', { class: 'banner bad', id: 'insecure' }, NEEDS_SECURE) : error ? h('div', { class: 'banner bad' }, error) : null,
       INSECURE || canPick ? null : h('div', { class: 'banner warn' }, 'This browser cannot open folders. Use Chrome or Edge on a computer, or try the demo.'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn pri', id: 'pick', disabled: INSECURE || !canPick, onclick: pickFolder }, 'Choose records folder'),
+        h('button', { class: 'btn pri', id: 'pick', disabled: INSECURE || !canPick, onclick: pickFolder }, 'Choose a folder'),
         h('button', { class: 'btn', id: 'demo', disabled: INSECURE, onclick: startDemo }, 'Try the demo')),
       INSECURE ? null : h('p', { class: 'small mute', id: 'demo-note', style: 'margin-top:12px' }, TAB_ONLY
         ? 'Demo keeps made-up records in this tab only. Closing or reloading this tab clears them.'
-        : 'Demo keeps made-up records in this browser only. Clearing site data erases them.')));
+        : 'Demo keeps made-up records in this browser only. Clearing site data erases them.'),
+      h('p', { class: 'small', style: 'margin:0' }, guideLink('See the how-to guide with pictures'), ' (opens GitHub)')));
+  }
+
+  /* The step-by-step guide lives in the repo, not in this file, so its pictures don't add to the app's size. */
+  const GUIDE_URL = 'https://github.com/Raxa-Projects/vendor-intake/blob/main/docs/how-to.md';
+  function guideLink(text) { return h('a', { class: 'guide-link', href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' }, text); }
+
+  /* What the records folder looks like once it is set up. The names match STATUS_FOLDERS in store.js. */
+  const FOLDER_NOTES = { '1 New': 'form sent, or just came back', '2 In Progress': 'you are reviewing it', '3 Failed': 'not approved', '4 Complete': 'approved' };
+  function folderPicture() {
+    const icon = () => h('span', { 'aria-hidden': 'true' }, '\u{1F4C1} ');
+    return h('div', { class: 'folder-picture', id: 'folder-picture' },
+      h('div', {}, icon(), h('b', {}, 'Vendor Records'), h('span', { class: 'mute' }, ' (the folder you pick)')),
+      h('ul', {}, S.STATUS_FOLDERS.map(name => h('li', {}, icon(), name, h('span', { class: 'mute' }, ': ' + FOLDER_NOTES[name])))),
+      h('div', { class: 'small mute sub' }, 'Plus a few folders the app needs. Leave those alone.'));
   }
 
   async function pickFolder() {
@@ -150,9 +168,12 @@
       track: h('input', { type: 'checkbox', id: 'track-all' })
     };
     const err = h('div');
+    const demo = state.mode === 'demo';
     render(h('div', { class: 'card', style: 'max-width:720px;margin:20px auto' },
-      h('h1', {}, 'Set up this records folder'),
-      h('p', { class: 'mute' }, 'This creates settings.json and the folders Vendor Intake uses. You can change all of it later in Settings.'),
+      h('h1', {}, demo ? 'Set up the demo' : 'Tell us about your company'),
+      h('p', { class: 'mute', id: 'setup-note' }, demo
+        ? 'The demo uses a pretend folder, so no folders are made on your computer. You can change these answers later in Settings.'
+        : 'When you finish, the app makes its subfolders inside "' + state.root.name + '" and saves your answers there. You can change them later in Settings.'),
       state.mode === 'demo' && state.memoryDemo ? h('div', { class: 'banner info', id: 'memory-demo' },
         (FROM_FILE ? 'You opened Vendor Intake from a file on your computer' : 'This browser gave the page no storage of its own') + ', so this demo lives in this tab only. Closing or reloading this tab clears it.') : null,
       err,
@@ -196,7 +217,7 @@
           await reloadRequirements();
           state.msg = ['ok', 'Records folder is ready. Next: decide your insurance requirements so you can invite vendors.'];
           show('requirements');
-        } }, 'Create records folder'))));
+        } }, demo ? 'Start the demo' : 'Save and make my folders'))));
   }
 
   /* ---------- navigation ---------- */
@@ -507,7 +528,7 @@
   window.addEventListener('beforeunload', e => { if (dirty() || (state.mode === 'demo' && state.memoryDemo && state.settings)) { e.preventDefault(); e.returnValue = ''; } });
 
   const screens = window.VIScreens({ state, h, chip, render, me, setMe, fmtDate, show, flash, TYPE_LABEL });
-  const help = window.VIHelp({ state, h, render, show });
+  const help = window.VIHelp({ state, h, render, show, guideLink });
 
   /* ?demo opens the demo directly (used by tests). */
   if (new URLSearchParams(location.search).has('demo')) startDemo(); else startScreen();

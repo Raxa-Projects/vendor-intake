@@ -16,8 +16,10 @@ window.VIHelp = function (api) {
       h('div', { class: 'banner info' }, 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.'),
       p('Vendor Intake runs on this computer. Nothing goes online. Your records live in one folder you pick, often a shared drive your team already backs up.'),
       p('The usual order: set your company name, contact email and phone in Settings. Decide the insurance requirements for each vendor type. Add your agreements. Then invite vendors.'),
-      p('Each vendor fills in a form on any device and sends back one locked file. You import it, review it and move the vendor to Complete.')] },
+      p('Each vendor fills in a form on any device and sends back one locked file. You import it, review it and move the vendor to Complete.'),
+      p('Want pictures? ', api.guideLink('Open the how-to guide'), ' (opens GitHub).')] },
     { id: 'folder', title: 'The records folder', body: () => [
+      p('The records folder is the folder you picked on your computer or shared drive. Everything you save goes inside it. To open it again next time, pick the same folder.'),
       p('The folder has four status folders: 1 New, 2 In Progress, 3 Failed and 4 Complete. Each vendor has one folder that moves between them as its status changes.'),
       p('Inside a vendor folder, log/ holds dated events that are never changed. vendor.json is rebuilt from the log, so a hand edit there is overwritten.'),
       p('If someone moves a vendor folder by hand, the Vendors screen points it out and offers to put it back.')] },

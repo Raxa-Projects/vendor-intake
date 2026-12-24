@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
+    "how-to-pictures": "node tools/how-to-pictures.mjs",
     "test": "node build.mjs && node --test tests/unit/*.test.mjs && node tests/e2e.mjs && node tests/e2e.mjs --from-disk",
     "test:unit": "node --test tests/unit/*.test.mjs"
   },

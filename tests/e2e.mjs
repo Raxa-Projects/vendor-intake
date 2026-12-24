@@ -84,11 +84,40 @@ try {
     await page.locator('#demo-note', { hasText: FROM_DISK ? 'in this tab only' : 'in this browser only' }).waitFor();
     assert.equal(await page.textContent('#disclaimer'), 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.');
     assert.equal(await page.locator('#app').evaluate(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim() === 'null')), false);
+    await page.getByText('That is your records folder. Everything you save goes inside it').waitFor();
+    assert.deepEqual(await page.locator('#folder-picture li').allInnerTexts().then(a => a.map(t => t.replace(/^\W+/, ''))),
+      ['1 New: form sent, or just came back', '2 In Progress: you are reviewing it', '3 Failed: not approved', '4 Complete: approved']);
+    /* The guide the app links to is a file in this repo, and every picture it shows is there. */
+    const guide = await page.getAttribute('.guide-link', 'href');
+    assert.ok(guide.endsWith('/blob/main/docs/how-to.md'), guide);
+    const md = readFileSync(new URL('../docs/how-to.md', import.meta.url), 'utf8');
+    const pictures = [...md.matchAll(/\]\((how-to\/[^)]+)\)/g)].map(m => m[1]);
+    assert.equal(pictures.length, 9);
+    for (const f of pictures) assert.ok(readFileSync(new URL('../docs/' + f, import.meta.url)).length > 0, f);
   });
 
-  await step('first-time setup validates and creates the records folder', async () => {
+  await step('picking a real folder names it on the setup screen and makes the subfolders inside it', async () => {
+    const p = await (await browser.newContext()).newPage(); watch(p, 'real folder');
+    /* Stands in for the computer's own folder window, which a test can't click. */
+    await p.addInitScript(() => { window.showDirectoryPicker = async () => { const m = window.VIMemFolder.create('My Vendors'); m.requestPermission = async () => 'granted'; return m; }; });
+    await p.goto(appUrl);
+    await p.getByRole('button', { name: 'Choose a folder' }).click();
+    await p.getByRole('heading', { name: 'Tell us about your company' }).waitFor();
+    await p.locator('#setup-note', { hasText: 'makes its subfolders inside "My Vendors"' }).waitFor();
+    await p.fill('#company', 'Sample Facilities Co');
+    await p.fill('#me-name', 'John Doe');
+    await p.fill('#me-title', 'Risk Manager');
+    await p.getByRole('button', { name: 'Save and make my folders' }).click();
+    await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
+    const names = await p.evaluate(async () => { const n = []; for await (const [k] of window.__mem.entries()) n.push(k); return n; });
+    for (const n of ['1 New', '2 In Progress', '3 Failed', '4 Complete', 'settings.json']) assert.ok(names.includes(n), n);
+    await p.context().close();
+  });
+
+  await step('first-time setup validates and starts the demo', async () => {
     await page.getByRole('button', { name: 'Try the demo' }).click();
-    await page.getByRole('button', { name: 'Create records folder' }).click();
+    await page.locator('#setup-note', { hasText: 'pretend folder' }).waitFor();
+    await page.getByRole('button', { name: 'Start the demo' }).click();
     await page.locator('.banner.bad').filter({ hasText: 'Enter the company name' }).waitFor();
     await page.fill('#company', 'Sample Facilities Co');
     await page.fill('#state', 'ca');
@@ -96,7 +125,7 @@ try {
     await page.fill('#me-title', 'Risk Manager');
     assert.equal(await page.isChecked('#fmcsa'), false, 'FMCSA lookups off by default');
     assert.equal(await page.isChecked('#track-all'), false, 'Track all policies off by default');
-    await page.getByRole('button', { name: 'Create records folder' }).click();
+    await page.getByRole('button', { name: 'Start the demo' }).click();
     await page.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
     const tree = await page.evaluate(async () => {
       const root = await window.__demoRoot();
@@ -1103,13 +1132,13 @@ try {
     await p.goto(diskUrl);
     await p.locator('#demo-note', { hasText: 'in this tab only' }).waitFor();
     await p.getByRole('button', { name: 'Try the demo' }).click();
-    await p.getByRole('heading', { name: 'Set up this records folder' }).waitFor({ timeout: 5000 });
+    await p.getByRole('heading', { name: 'Set up the demo' }).waitFor({ timeout: 5000 });
     await p.locator('#folder', { hasText: 'this tab only' }).waitFor();
     await p.locator('#memory-demo', { hasText: 'Closing or reloading this tab clears it' }).waitFor();
     await p.fill('#company', 'Sample Facilities Co');
     await p.fill('#me-name', 'John Doe');
     await p.fill('#me-title', 'Risk Manager');
-    await p.getByRole('button', { name: 'Create records folder' }).click();
+    await p.getByRole('button', { name: 'Start the demo' }).click();
     await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
     /* The records are real enough to work with: sample vendors, a review that moves a folder, the register. */
     await p.click('nav button[data-view=home]');
@@ -1130,7 +1159,7 @@ try {
     const leave = await asked;
     assert.equal(leave.type(), 'beforeunload');
     await leave.accept();
-    await p.getByRole('heading', { name: 'Open your records folder' }).waitFor();
+    await p.getByRole('heading', { name: 'Where should your vendor records be saved?' }).waitFor();
     await ctx.close();
   });
 
@@ -1151,11 +1180,11 @@ try {
     });
     await p.goto(diskUrl);
     await p.getByRole('button', { name: 'Try the demo' }).click();
-    await p.getByRole('heading', { name: 'Set up this records folder' }).waitFor({ timeout: 5000 });
+    await p.getByRole('heading', { name: 'Set up the demo' }).waitFor({ timeout: 5000 });
     await p.fill('#company', 'Sample Facilities Co');
     await p.fill('#me-name', 'John Doe');
     await p.fill('#me-title', 'Risk Manager');
-    await p.getByRole('button', { name: 'Create records folder' }).click();
+    await p.getByRole('button', { name: 'Start the demo' }).click();
     await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
     await p.click('nav button[data-view=settings]');
     assert.equal(await p.inputValue('#s-me-name'), 'John Doe');
@@ -1179,7 +1208,7 @@ try {
     await p.fill('#company', 'Sample Facilities Co');
     await p.fill('#me-name', 'John Doe');
     await p.fill('#me-title', 'Risk Manager');
-    await p.getByRole('button', { name: 'Create records folder' }).click();
+    await p.getByRole('button', { name: 'Start the demo' }).click();
     await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
     await p.click('nav button[data-view=settings]');
     await p.fill('#s-me-name', 'Jane Roe');
@@ -1199,7 +1228,7 @@ try {
     await p.getByRole('button', { name: 'Try the demo' }).click();
     await p.locator('.banner.bad', { hasText: 'Could not start the demo: this browser could not open its storage for this page, so nothing was changed.' }).waitFor({ timeout: 5000 });
     await p.locator('.banner.bad', { hasText: '(Browser message: The quota has been exceeded.)' }).waitFor();
-    await p.getByRole('heading', { name: 'Open your records folder' }).waitFor();
+    await p.getByRole('heading', { name: 'Where should your vendor records be saved?' }).waitFor();
     assert.equal((await p.textContent('#folder')).trim(), '', 'the header does not say a demo is open');
     await ctx.close();
   });
@@ -1210,7 +1239,7 @@ try {
     });
     await p.goto(url);
     await p.getByRole('button', { name: 'Try the demo' }).click();
-    await p.getByRole('heading', { name: 'Set up this records folder' }).waitFor({ timeout: 5000 });
+    await p.getByRole('heading', { name: 'Set up the demo' }).waitFor({ timeout: 5000 });
     const banner = (await p.textContent('#memory-demo')).trim();
     assert.match(banner, /this demo lives in this tab only\. Closing or reloading this tab clears it\.$/);
     assert.ok(!/from a file/.test(banner), banner);
@@ -1228,7 +1257,7 @@ try {
       assert.equal(await p.evaluate(() => window.isSecureContext), false);
       for (const address of ['', '?demo']) {
         await p.goto(`http://intranet.test:${server.address().port}/` + address);
-        await p.getByRole('heading', { name: 'Open your records folder' }).waitFor();
+        await p.getByRole('heading', { name: 'Where should your vendor records be saved?' }).waitFor();
         await p.locator('#insecure', { hasText: 'Open the downloaded file from your computer, or serve it over https.' }).waitFor({ timeout: 5000 });
         assert.equal(await p.isDisabled('#demo'), true);
         assert.equal(await p.isDisabled('#pick'), true);
