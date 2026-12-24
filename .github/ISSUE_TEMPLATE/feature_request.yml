@@ -1,0 +1,36 @@
+name: Idea or feature
+description: Something the tool should do for a company onboarding vendors.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The tool stays small on purpose: one file, no server, no accounts. Ideas that keep it that way are the easiest to take.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Tell us about the situation, not just the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who are you?
+      options:
+        - Business owner or office manager
+        - Risk, insurance, or AP person
+        - Developer
+        - Other
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Want to help build it?
+      options:
+        - label: I'd like to work on this

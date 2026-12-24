@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- README banner. Rendered to assets/banner.png by tools/screenshots.mjs. Same folder design as Incident Intake. The vendor on the tab is made up. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --folder: #0f5e75; --folder-deep: #0b4a5d; --paper: #ffffff; --ink: #1c2733; --pale: #cfe6ee; --label: #fff4d6; }
+  html, body { margin: 0; background: transparent; }
+  .wrap { width: 1280px; height: 440px; position: relative; overflow: hidden; }
+  .tab { position: absolute; left: 0; top: 0; height: 58px; padding: 0 30px 0 26px; display: flex; align-items: center;
+    background: var(--folder); border-radius: 14px 14px 0 0; }
+  .tab::after { content: ""; position: absolute; right: -40px; top: 0; width: 60px; height: 58px; background: var(--folder);
+    clip-path: polygon(0 0, 33% 0, 100% 100%, 0 100%); }
+  .tab span { font: 400 19px/1 "Courier 10 Pitch", "Courier New", monospace; color: var(--ink); background: var(--label);
+    padding: 8px 14px 7px; border-radius: 3px; letter-spacing: .01em; position: relative; z-index: 1; }
+  .folder { position: absolute; left: 0; right: 0; top: 56px; bottom: 0; background: var(--folder); border-radius: 0 18px 18px 18px; overflow: hidden; }
+  .folder::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--folder-deep); opacity: .55; }
+  .text { position: absolute; left: 56px; top: 78px; width: 560px; color: #fff; }
+  h1 { font: 700 88px/0.98 "Bitstream Charter", "Charter", Georgia, serif; margin: 0 0 26px; letter-spacing: -0.015em; }
+  p { font: 400 23px/1.45 Inter, system-ui, sans-serif; margin: 0; color: var(--pale); max-width: 30em; }
+  .sheet { position: absolute; right: 44px; top: 34px; width: 560px; height: 520px; background: var(--paper); border-radius: 6px 6px 0 0;
+    transform: rotate(-2.2deg); transform-origin: 50% 0; box-shadow: 0 18px 40px rgba(4, 30, 39, .45); overflow: hidden; }
+  .sheet img { width: 100%; display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="tab"><span>V-0005 · Sample Electric Co</span></div>
+  <div class="folder">
+    <div class="text">
+      <h1>Vendor Intake</h1>
+      <p>Free vendor onboarding for companies without a vendor system. One file. No server, no account.</p>
+    </div>
+    <div class="sheet"><img src="../assets/features/decision.png" alt=""></div>
+  </div>
+</div>
+</body>
+</html>

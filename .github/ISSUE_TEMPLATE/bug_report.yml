@@ -1,0 +1,56 @@
+name: Bug report
+description: Something didn't work, looked wrong, or was confusing.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Please use made-up data only. Never paste a real vendor's name, tax ID, bank details or certificate.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it?
+      description: The steps you took. "Clicked Try the demo, Add sample vendors, opened V-0005, ..." is perfect.
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Chrome
+        - Edge
+        - Safari or Firefox (vendor form)
+        - A phone (vendor form)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Setup or Settings
+        - Insurance requirements
+        - Agreements
+        - Invite
+        - Vendor form
+        - Import
+        - What's missing or bank changes
+        - COI check
+        - Review checklist or decision
+        - Vendor Register.xlsx
+        - Help
+        - Something else
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots of the demo are welcome.

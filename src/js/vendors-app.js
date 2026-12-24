@@ -48,7 +48,7 @@ window.VIScreens = function (api) {
             ? 'Your company set this tier aside: ' + (g.notRequiredReason || 'no reason given') + ' Ask your risk person before you invite this vendor.'
             : 'Not set up yet. Ask your risk person before you invite this vendor.')); })),
       h('ul', { class: 'small' }, C.TIER_RULES.map(r => h('li', {}, r))),
-      anySample ? h('p', { class: 'small mute' }, 'Sample wording. Edit it in your insurance requirements file to fit your operations. General information, not legal or insurance advice.') : null);
+      anySample ? h('p', { class: 'small mute' }, 'The sample tiers were written from the author\'s own risk management experience and have not been reviewed by an attorney. General information, not legal or insurance advice. You can change them in your insurance requirements file; check with your attorney before you rely on them.') : null);
     const update = () => {
       const g = tiered.find(x => x.id === select.value), f = fits(g);
       note.replaceChildren(f ? h('p', { class: 'small' }, h('b', {}, 'Who fits: '), f.summary, f.examples && f.examples.length ? ' For example: ' + f.examples.join(', ') + '.' : '') : '');

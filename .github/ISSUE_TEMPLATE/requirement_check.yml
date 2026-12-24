@@ -1,0 +1,32 @@
+name: Requirement check
+description: A sample limit, tier, source or help note that looks wrong, outdated, or unclear.
+labels: ["requirements"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Risk, insurance and AP folks: this is where your eyes help most. Please point to a public source if you can. Don't share a client's or employer's own requirements.
+  - type: input
+    id: where
+    attributes:
+      label: Where in the tool?
+      placeholder: "Insurance requirements, Service provider Tier 2, general aggregate"
+    validations:
+      required: true
+  - type: textarea
+    id: says
+    attributes:
+      label: What does it say now?
+    validations:
+      required: true
+  - type: textarea
+    id: should
+    attributes:
+      label: What should it say, and why?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Public source
+      placeholder: "A link to a public schedule, statute or carrier guide"
