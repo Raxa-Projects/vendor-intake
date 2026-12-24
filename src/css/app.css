@@ -125,3 +125,7 @@ ul.checks li.bad{color:var(--bad);font-weight:600}
 .tier-guide .tier.off{border-left-color:var(--warn)}
 .tier-guide .tier-name{font-weight:700}
 .tier-guide ul{margin:4px 0 0 18px;padding:0}
+.folder-picture{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:0 0 14px;line-height:1.75}
+.folder-picture ul{list-style:none;margin:0;padding:0 0 0 24px}
+.folder-picture .sub{padding-left:24px}
+.guide-link{color:var(--brand)}

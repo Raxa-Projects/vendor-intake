@@ -10,7 +10,9 @@ Status: early version (v0.3.0). The foundation and the review are in: records fo
 
 1. Download [vendor-intake.html](https://github.com/Raxa-Projects/vendor-intake/releases/latest/download/vendor-intake.html) from the latest release.
 2. Open it in Chrome or Edge on a computer.
-3. Click Choose records folder, or Try the demo (made-up records; opened from a file on your computer, they last until you close or reload the tab). In the demo, Add sample vendors adds five made-up vendors, one of them a high-hazard vendor short on liability limits whose exception goes to a sample Vice President of Operations.
+3. Click Choose a folder and pick a new, empty folder for your records, or click Try the demo (made-up records; opened from a file on your computer, they last until you close or reload the tab). In the demo, Add sample vendors adds five made-up vendors, one of them a high-hazard vendor short on liability limits whose exception goes to a sample Vice President of Operations.
+
+New here? The [how-to guide](docs/how-to.md) walks through it in 9 steps with pictures.
 
 To see the vendor side, open `dist/vendor-form-sample.html` in any browser, phone included. It uses made-up company settings.
 
