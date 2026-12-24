@@ -172,8 +172,8 @@
     render(h('div', { class: 'card', style: 'max-width:720px;margin:20px auto' },
       h('h1', {}, demo ? 'Set up the demo' : 'Tell us about your company'),
       h('p', { class: 'mute', id: 'setup-note' }, demo
-        ? 'The demo uses a pretend folder, so no folders are made on your computer. You can change these answers later in Settings.'
-        : 'When you finish, the app makes its subfolders inside "' + state.root.name + '" and saves your answers there. You can change them later in Settings.'),
+        ? 'The demo uses a pretend folder, so no folders are made on your computer. Your company name and home state can\'t be changed later in Settings, so check them first. You can change the rest there.'
+        : 'When you finish, the app makes its subfolders inside "' + state.root.name + '" and saves your answers there. Your company name and home state can\'t be changed later in Settings, so check them first. You can change the rest there.'),
       state.mode === 'demo' && state.memoryDemo ? h('div', { class: 'banner info', id: 'memory-demo' },
         (FROM_FILE ? 'You opened Vendor Intake from a file on your computer' : 'This browser gave the page no storage of its own') + ', so this demo lives in this tab only. Closing or reloading this tab clears it.') : null,
       err,

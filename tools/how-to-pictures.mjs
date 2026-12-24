@@ -3,9 +3,10 @@
 import { createRequire } from 'module';
 import { readFileSync, mkdirSync } from 'fs';
 import { createServer } from 'http';
+import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const out = new URL('../docs/how-to/', import.meta.url).pathname;
+const out = fileURLToPath(new URL('../docs/how-to/', import.meta.url));
 mkdirSync(out, { recursive: true });
 const html = readFileSync(new URL('../dist/vendor-intake.html', import.meta.url));
 const samplePdf = Buffer.from('%PDF-1.4\n% made-up document for screenshots\n%%EOF\n');
@@ -140,7 +141,8 @@ try {
   console.log('import done');
   await p.fill('#coi-insured', 'Sample Cleaning Co LLC');
   for (const e of await p.$$('#coi-card select[id^=coi-applies-]')) await e.selectOption('no');
-  for (const [sel, v] of [['coi-carrier-', 'Sample Mutual'], ['coi-exp-', '2027-12-01']])
+  const nextYear = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);   // always in the future
+  for (const [sel, v] of [['coi-carrier-', 'Sample Mutual'], ['coi-exp-', nextYear]])
     for (const e of await p.$$(`#coi-card [id^=${sel}]`)) if (await e.isVisible()) await e.fill(v);
   for (const [sel, v] of [['coi-rating-', 'A'], ['coi-size-', 'VIII']])
     for (const e of await p.$$(`#coi-card [id^=${sel}]`)) if (await e.isVisible()) await e.selectOption(v);

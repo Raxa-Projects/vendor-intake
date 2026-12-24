@@ -15,7 +15,7 @@ window.VIHelp = function (api) {
     { id: 'start', title: 'Getting started', body: () => [
       h('div', { class: 'banner info' }, 'Vendor Intake walks you through a typical vendor review. Set it up to fit your business. Every business has its own risk appetite, so the final call is always yours.'),
       p('Vendor Intake runs on this computer. Nothing goes online. Your records live in one folder you pick, often a shared drive your team already backs up.'),
-      p('The usual order: set your company name, contact email and phone in Settings. Decide the insurance requirements for each vendor type. Add your agreements. Then invite vendors.'),
+      p('The usual order: enter your company name, contact email and phone when you set up. Decide the insurance requirements for each vendor type. Add your agreements. Then invite vendors.'),
       p('Each vendor fills in a form on any device and sends back one locked file. You import it, review it and move the vendor to Complete.'),
       p('Want pictures? ', api.guideLink('Open the how-to guide'), ' (opens GitHub).')] },
     { id: 'folder', title: 'The records folder', body: () => [
