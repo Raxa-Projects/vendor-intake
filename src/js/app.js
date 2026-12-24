@@ -274,14 +274,8 @@
         groupEditor(g)));
   }
 
-  function sourceLinks(refs) {
-    return h('span', { class: 'src' }, (refs || []).map(r => {
-      const s = state.req.sources[r.code];
-      return s ? h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', title: s.title + (r.note ? ' (' + r.note + ')' : '') }, r.code) : r.code;
-    }));
-  }
-
-  function scoreBadge(score) {
+  function scoreBadge(score, basis) {
+    if (basis === 'author-opinion') return h('span', { class: 'score', title: "No government or university source gives this. It's RaxaRisk's opinion; set your own." }, chip('RaxaRisk opinion', ''));
     if (!score) return h('span', { class: 'score mute' }, 'Company sets');
     const cls = { strong: 'ok', good: 'ok', fair: 'warn', weak: 'bad', 'dont-ship': 'bad' }[score.band || R.band(score.total)];
     return h('span', { class: 'score', title: `Authority ${score.authority}/4, currency ${score.currency}/2, consensus ${score.consensus}/2, fit ${score.fit}/2${score.capped ? ', capped at 6 (industry sources only)' : ''}. Checked ${score.checkedOn}.` },
@@ -327,8 +321,8 @@
         h('td', { colspan: '2' }, l.label, l.appliesWhen ? h('span', { class: 'small mute' }, ' (when ' + WHEN_LABEL[l.appliesWhen] + ')') : null,
           l.statutory ? h('span', { class: 'small mute' }, ' Statutory benefits plus:') : null),
         h('td', {}, reqSel),
-        h('td', {}, sourceLinks(l.sources)),
-        h('td', {}, scoreBadge(l.score))));
+        h('td', {}),
+        h('td', {}, scoreBadge(l.score, l.basis))));
       l.limits.forEach(lim => {
         rows.push(h('tr', { 'data-limit': `${l.id}.${lim.key}` },
           h('td', { style: 'padding-left:22px' }, lim.label),
@@ -351,7 +345,7 @@
       if (c.noticeDays) extra = ` (${c.noticeDays} days)`;
       if (c.amBest) extra = ` (target ${c.amBest.target.rating} ${c.amBest.target.size}, minimum ${c.amBest.minimum.rating} ${c.amBest.minimum.size})`;
       return h('label', { class: 'check' }, cb, h('span', {}, c.label + extra, c.appliesTo ? h('span', { class: 'small mute' }, ' on ' + c.appliesTo.join(', ').toUpperCase()) : null,
-        ' ', sourceLinks(c.sources), ' ', c.score ? scoreBadge(c.score) : null));
+        ' ', c.score || c.basis ? scoreBadge(c.score, c.basis) : null));
     });
 
     const p = me();
@@ -411,7 +405,9 @@
       h('p', { class: 'small mute' }, 'Target is what you ask every vendor for. Minimum accepted is the lowest you take. Between the two, the approver signs a business decision. Under the minimum fails. Type amounts like 1M, 500k or 250,000.'),
       h('p', { class: 'small mute' }, 'Main coverage for renewal dates: ', g.mainCoverages.join(', ').toUpperCase(),
         g.mainCoveragesIfDrives ? ', plus AUTO when the vendor drives as a main part of the work' : ''),
-      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Coverage'), h('th', {}, 'Sample and sources'), h('th', {}, 'Target'), h('th', {}, 'Minimum accepted'), h('th', {}, 'Score'))),
+      h('p', { class: 'small mute' }, 'Short names like IU and UT are the public sources behind a sample. ',
+        h('button', { class: 'linkish', id: 'see-sources', onclick: () => guardLeave(() => { state.helpTopic = 'sources'; state.helpQuery = ''; show('help'); }) }, 'See the sources')),
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Coverage'), h('th', {}, 'Sample'), h('th', {}, 'Target'), h('th', {}, 'Minimum accepted'), h('th', {}, 'Score'))),
         h('tbody', {}, rows)),
       noneBox,
       h('h3', { style: 'margin-top:14px' }, 'Endorsements and conditions'),

@@ -387,7 +387,11 @@
         },
         "score": {
           "$ref": "#/$defs/score",
-          "description": "Omitted when no public or market source gives a value (the company sets it)."
+          "description": "Omitted when no public source gives a value (the company sets it)."
+        },
+        "basis": {
+          "const": "author-opinion",
+          "description": "Set when no government or university source backs the sample. The app labels it RaxaRisk opinion and shows no score."
         },
         "note": {
           "type": "string"
@@ -480,6 +484,10 @@
           "items": {
             "$ref": "#/$defs/sourceRef"
           }
+        },
+        "basis": {
+          "const": "author-opinion",
+          "description": "Set when no government or university source backs the sample. The app labels it RaxaRisk opinion and shows no score."
         },
         "score": {
           "$ref": "#/$defs/score"

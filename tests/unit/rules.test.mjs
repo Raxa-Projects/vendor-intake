@@ -83,6 +83,14 @@ test('every stored sample score matches its parts and the rubric', () => {
   }
 });
 
+test('shipped samples cite public sources only, and the rest are marked as opinion with no score', () => {
+  assert.ok(Object.values(sample.sources).every(s => !s.industryOnly && s.authority >= 2));
+  const opinion = sample.groups.flatMap(g => [...g.lines, ...g.conditions]).filter(x => x.basis === 'author-opinion');
+  assert.equal(opinion.length, 7);
+  assert.ok(opinion.every(x => !x.score && x.sources.length === 0));
+  assert.ok(!/TQL|Amwins|AJG|Gallagher|FreightWaves|\bDAT\b|market practice/i.test(JSON.stringify(sample)));
+});
+
 test('shipped sample passes the extra checks and every group starts as a sample', () => {
   assert.deepEqual(R.checkVersion(sample), []);
   assert.ok(sample.groups.every(g => g.status === 'sample'));

@@ -17,10 +17,13 @@ version file
     ├── lines[]
     │   ├── id, label, requirement (always | if-applicable | not-required), appliesWhen
     │   ├── umbrellaCountsToward, underlyingMustList   (umbrella only)
+    │   ├── basis          'author-opinion' when no government or university source backs the sample; no score then
     │   ├── sources[], score {authority, currency, consensus, fit, total, band, checkedOn}
     │   └── limits[]  {key, label, target, minimum, sample {value, text}}
     └── conditions[]  additional insured, P&NC, waiver, notice days, AM Best {target, minimum}, ...
 ```
+
+`basis` was added after v0.3.0 and `schemaVersion` stays `1.0`. The current schema accepts files saved before it. The v0.3.0 schema doesn't allow unknown fields, so it rejects a file that has `basis`. The app doesn't check files against the schema; if you do that with your own tool, update your copy of the schema first. Going back to an older app doesn't remove `basis` from files already saved.
 
 ## Target and minimum accepted
 

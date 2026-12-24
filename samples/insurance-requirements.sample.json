@@ -4,8 +4,8 @@
   "version": 0,
   "previousVersion": null,
   "savedAt": "2026-12-11T00:00:00Z",
-  "changeNote": "Shipped samples from the v0.5 design brief, section 8b. Sources checked Dec 8 and Dec 9, 2026.",
-  "notice": "These samples come from public government and university schedules. They are not insurance or legal advice. Confirm with your insurance broker and attorney.",
+  "changeNote": "Shipped samples from the v0.5 design brief, section 8b. Sources checked Dec 8 and Dec 9, 2026. Private company sources removed Dec 23, 2026; those values are marked as RaxaRisk's opinion.",
+  "notice": "These samples come from public government and university schedules and federal rules. Anything marked RaxaRisk opinion has no government or university source behind it. They are not insurance or legal advice. Confirm with your insurance broker and attorney.",
   "sources": {
     "SAN": {
       "title": "City of Sanford FL insurance requirements matrix",
@@ -82,41 +82,6 @@
       "url": "https://www.law.cornell.edu/cfr/text/49/387.307",
       "authority": 4,
       "checkedOn": "2026-12-09"
-    },
-    "AJG": {
-      "title": "Gallagher, managing third-party liability risk in transportation",
-      "url": "https://www.ajg.com/news-and-insights/managing-third-party-liability-risk-transportation-whitepaper/",
-      "authority": 1,
-      "checkedOn": "2026-12-09",
-      "industryOnly": true
-    },
-    "DAT": {
-      "title": "DAT, dos and don'ts of freight broker insurance",
-      "url": "https://www.dat.com/blog/dos-and-donts-of-freight-broker-insurance-coverage",
-      "authority": 1,
-      "checkedOn": "2026-12-09",
-      "industryOnly": true
-    },
-    "AMWINS": {
-      "title": "Amwins, truck brokers contingent liability",
-      "url": "https://www.amwins.com/products/truck-brokers-contingent-liability",
-      "authority": 1,
-      "checkedOn": "2026-12-09",
-      "industryOnly": true
-    },
-    "TQL": {
-      "title": "TQL carrier vetting requirements",
-      "url": "https://www.tql.com/carrier-vetting",
-      "authority": 1,
-      "checkedOn": "2026-12-09",
-      "industryOnly": true
-    },
-    "FW": {
-      "title": "FreightWaves, avoiding cargo coverage gotchas for brokers",
-      "url": "https://www.freightwaves.com/news/how-brokers-can-avoid-cargo-coverage-gotcha-situations",
-      "authority": 1,
-      "checkedOn": "2026-12-09",
-      "industryOnly": true
     }
   },
   "groups": [
@@ -1817,26 +1782,12 @@
               "minimum": 100000,
               "sample": {
                 "value": 100000,
-                "text": "$100k, market practice (TQL). Public schedules use replacement value (DGS, Oregon DAS)"
+                "text": "$100k, RaxaRisk's opinion. Public schedules use replacement value (DGS, Oregon DAS)"
               }
             }
           ],
-          "sources": [
-            {
-              "code": "TQL"
-            }
-          ],
-          "score": {
-            "authority": 1,
-            "currency": 2,
-            "consensus": 0,
-            "fit": 2,
-            "total": 5,
-            "band": "fair",
-            "checkedOn": "2026-12-09",
-            "why": "One industry source; public schedules use replacement value",
-            "capped": false
-          }
+          "sources": [],
+          "basis": "author-opinion"
         },
         {
           "id": "pollution",
@@ -2036,7 +1987,7 @@
               "minimum": 1000000,
               "sample": {
                 "value": 1000000,
-                "text": "E&O $1M, market practice (Amwins)"
+                "text": "E&O $1M, RaxaRisk's opinion"
               }
             },
             {
@@ -2046,26 +1997,12 @@
               "minimum": 1000000,
               "sample": {
                 "value": 1000000,
-                "text": "E&O $1M, market practice (Amwins)"
+                "text": "E&O $1M, RaxaRisk's opinion"
               }
             }
           ],
-          "sources": [
-            {
-              "code": "AMWINS"
-            }
-          ],
-          "score": {
-            "authority": 1,
-            "currency": 2,
-            "consensus": 0,
-            "fit": 2,
-            "total": 5,
-            "band": "fair",
-            "checkedOn": "2026-12-09",
-            "why": "E&O $1M, market practice (Amwins)",
-            "capped": false
-          }
+          "sources": [],
+          "basis": "author-opinion"
         },
         {
           "id": "contingent-auto",
@@ -2079,29 +2016,12 @@
               "minimum": 1000000,
               "sample": {
                 "value": 1000000,
-                "text": "Contingent auto $1M, market practice (AJG, DAT)"
+                "text": "Contingent auto $1M, RaxaRisk's opinion"
               }
             }
           ],
-          "sources": [
-            {
-              "code": "AJG"
-            },
-            {
-              "code": "DAT"
-            }
-          ],
-          "score": {
-            "authority": 1,
-            "currency": 2,
-            "consensus": 1,
-            "fit": 2,
-            "total": 6,
-            "band": "fair",
-            "checkedOn": "2026-12-09",
-            "why": "Contingent auto $1M, market practice (AJG, DAT)",
-            "capped": false
-          }
+          "sources": [],
+          "basis": "author-opinion"
         },
         {
           "id": "contingent-cargo",
@@ -2115,29 +2035,12 @@
               "minimum": 100000,
               "sample": {
                 "value": 100000,
-                "text": "Contingent cargo $100k, market practice (FreightWaves, DAT)"
+                "text": "Contingent cargo $100k, RaxaRisk's opinion"
               }
             }
           ],
-          "sources": [
-            {
-              "code": "FW"
-            },
-            {
-              "code": "DAT"
-            }
-          ],
-          "score": {
-            "authority": 1,
-            "currency": 2,
-            "consensus": 1,
-            "fit": 2,
-            "total": 6,
-            "band": "fair",
-            "checkedOn": "2026-12-09",
-            "why": "Two industry sources",
-            "capped": false
-          }
+          "sources": [],
+          "basis": "author-opinion"
         },
         {
           "id": "cgl",
@@ -2151,7 +2054,7 @@
               "minimum": 1000000,
               "sample": {
                 "value": 1000000,
-                "text": "$1M / $2M, market practice"
+                "text": "$1M / $2M, RaxaRisk's opinion"
               }
             },
             {
@@ -2161,7 +2064,7 @@
               "minimum": 2000000,
               "sample": {
                 "value": 2000000,
-                "text": "$1M / $2M, market practice"
+                "text": "$1M / $2M, RaxaRisk's opinion"
               }
             },
             {
@@ -2171,26 +2074,12 @@
               "minimum": 2000000,
               "sample": {
                 "value": 2000000,
-                "text": "$1M / $2M, market practice"
+                "text": "$1M / $2M, RaxaRisk's opinion"
               }
             }
           ],
-          "sources": [
-            {
-              "code": "DAT"
-            }
-          ],
-          "score": {
-            "authority": 1,
-            "currency": 2,
-            "consensus": 0,
-            "fit": 2,
-            "total": 5,
-            "band": "fair",
-            "checkedOn": "2026-12-09",
-            "why": "1 public schedules agree",
-            "capped": false
-          }
+          "sources": [],
+          "basis": "author-opinion"
         },
         {
           "id": "broker-bond",
@@ -2288,27 +2177,13 @@
       "conditions": [
         {
           "id": "additional-insured-ongoing",
-          "label": "Additional insured (GL), market practice",
+          "label": "Additional insured (GL)",
           "required": true,
           "appliesTo": [
             "cgl"
           ],
-          "sources": [
-            {
-              "code": "DAT"
-            }
-          ],
-          "score": {
-            "authority": 1,
-            "currency": 2,
-            "consensus": 0,
-            "fit": 2,
-            "total": 5,
-            "band": "fair",
-            "checkedOn": "2026-12-09",
-            "why": "1 sources",
-            "capped": false
-          }
+          "sources": [],
+          "basis": "author-opinion"
         },
         {
           "id": "additional-insured-completed",
@@ -2322,22 +2197,8 @@
           "appliesTo": [
             "cgl"
           ],
-          "sources": [
-            {
-              "code": "DAT"
-            }
-          ],
-          "score": {
-            "authority": 1,
-            "currency": 2,
-            "consensus": 0,
-            "fit": 2,
-            "total": 5,
-            "band": "fair",
-            "checkedOn": "2026-12-09",
-            "why": "1 sources",
-            "capped": false
-          }
+          "sources": [],
+          "basis": "author-opinion"
         },
         {
           "id": "waiver-of-subrogation",

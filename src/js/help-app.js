@@ -28,6 +28,7 @@ window.VIHelp = function (api) {
     { id: 'tiers', title: 'Which tier?', body: tiersTopic },
     { id: 'terms', title: 'Insurance terms', body: termsTable },
     { id: 'sample', title: 'Sample certificate', body: sampleTopic },
+    { id: 'sources', title: 'Sources', body: sourcesTopic },
     { id: 'limits', title: 'Target and minimum limits', body: () => [
       p('Each limit on the Insurance requirements screen has a target and a minimum. The target is what you ask for. The minimum is the lowest you accept.'),
       p('Between the two is a business decision someone signs off on. Under the minimum is a fail. The sample certificate always shows the target.'),
@@ -52,6 +53,28 @@ window.VIHelp = function (api) {
           h('tr', {}, h('th', { scope: 'row' }, r.g.label), h('td', {}, r.summary || ''), h('td', {}, (r.examples || []).join(', ')))))),
       h('ul', {}, C.TIER_RULES.map(t => h('li', {}, t))),
       h('div', { class: 'banner info' }, 'Sample wording until you change it. Edit it in your insurance requirements file to fit your operations. General information, not legal or insurance advice.')];
+  }
+
+  /* Every source behind the samples, in one place. Links open the owner's own page. */
+  function sourcesTopic() {
+    const doc = state.req && state.req.sources ? state.req : state.sampleReq || {};
+    /* Kept per vendor type and tier: a source can back a coverage in one group and not in another. */
+    const usedFor = code => (doc.groups || []).map(g => ({ group: g.label, items: [...(g.lines || []), ...(g.conditions || [])]
+      .filter(x => (x.sources || []).some(s => s.code === code)).map(x => x.label).join(', ') })).filter(u => u.items);
+    const rows = Object.entries(doc.sources || {}).map(([code, s]) => ({ code, s, used: usedFor(code) }));
+    /* A search that fits the page but no single row, like "sources", keeps every row. */
+    const found = matches(rows, r => [r.code, r.s.title, ...r.used.map(u => u.group + ' ' + u.items)].join(' '));
+    return [
+      p('The sample limits were checked against these public pages. Each link opens the owner\'s own page.'),
+      h('div', { class: 'banner info', id: 'no-endorsement' }, "These organizations don't endorse or sponsor Vendor Intake."),
+      h('table', { id: 'sources-table' },
+        h('thead', {}, h('tr', {}, ['Short name', 'Source', 'Used for', 'Checked'].map(t => h('th', { scope: 'col' }, t)))),
+        h('tbody', {}, (found.length ? found : rows).map(r =>
+          h('tr', {}, h('th', { scope: 'row' }, r.code),
+            h('td', {}, h('a', { href: r.s.url, target: '_blank', rel: 'noopener noreferrer' }, r.s.title)),
+            h('td', {}, r.used.length ? r.used.map(u => h('div', {}, h('b', {}, u.group + ': '), u.items)) : 'Background'), h('td', {}, r.s.checkedOn || ''))))),
+      p('Anything marked RaxaRisk opinion has no government or university source behind it. It is one risk manager\'s view, not a fact or a standard. Set your own number.'),
+      p('Sources change. Check the current page, and confirm your limits with your insurance broker and attorney.')];
   }
 
   function termsTable() {
@@ -87,7 +110,7 @@ window.VIHelp = function (api) {
         } }, 'Download sample'),
         h('button', { class: 'linkish', onclick: () => show('requirements') }, 'Change the requirements')),
       h('div', { style: 'max-width:760px' }, box),
-      h('p', { class: 'small mute', style: 'margin-top:10px' }, 'Where this comes from: the public government and university schedules listed on the Insurance requirements screen, plus common broker practice. Each line there shows its sources and score.')];
+      h('p', { class: 'small mute', style: 'margin-top:10px' }, 'Where this comes from: the public sources on the Sources page in Help, plus samples marked RaxaRisk opinion.')];
   }
 
   /* ---------- search ---------- */

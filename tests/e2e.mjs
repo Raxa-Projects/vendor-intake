@@ -240,7 +240,40 @@ try {
     await page.getByText('They are not insurance or legal advice').waitFor();
     assert.equal(await page.locator('#app').evaluate(el => el.innerText.trim().startsWith('null')), false, 'no stray null text');
     assert.equal(await page.inputValue('#t-cgl-each-occurrence'), '$1M');
-    assert.ok(await page.locator('#editor .src a', { hasText: 'IU' }).count() > 0);
+    assert.equal(await page.locator('#editor a[href^=http]').count(), 0, 'source links live in Help, not in the table');
+    await page.click('[data-group=broker-forwarder]');
+    await page.locator('#editor tr[data-line=professional] .chip', { hasText: 'RaxaRisk opinion' }).waitFor();
+    /* An unsaved edit is not dropped without asking. */
+    const target = await page.inputValue('#t-professional-each-claim');
+    await page.fill('#t-professional-each-claim', '3M');
+    await page.locator('#t-professional-each-claim').blur();
+    let asked = '';
+    page.once('dialog', d => { asked = d.message(); return d.dismiss(); });
+    await page.click('#see-sources');
+    assert.match(asked, /unsaved changes/);
+    assert.equal(await page.inputValue('#t-professional-each-claim'), '$3M', 'the edit is still there');
+    page.once('dialog', d => d.accept());
+    await page.click('#see-sources');
+    await page.locator('#no-endorsement', { hasText: "don't endorse or sponsor Vendor Intake" }).waitFor();
+    assert.equal(await page.locator('#sources-table tbody tr').count(), 12);
+    await page.locator('#sources-table a[href^="https://inlocc.iu.edu"]').waitFor();
+    await page.fill('#help-search', 'sources');
+    await page.getByRole('heading', { name: 'Sources', exact: true }).waitFor();
+    assert.equal(await page.locator('#sources-table tbody tr').count(), 12, 'searching for the page by name keeps its rows');
+    await page.fill('#help-search', 'indiana');
+    assert.equal(await page.locator('#sources-table tbody tr').count(), 1);
+    await page.fill('#help-search', '');
+    /* Each source says which vendor type and tier it backs. DGS backs carrier limits but only a condition for Tier 1. */
+    const dgs = page.locator('#sources-table tbody tr', { has: page.getByRole('rowheader', { name: 'DGS', exact: true }) });
+    assert.match(await dgs.locator('div', { hasText: 'Motor carrier: ' }).innerText(), /Auto liability/);
+    assert.doesNotMatch(await dgs.locator('div', { hasText: 'Tier 1' }).innerText(), /Auto liability/);
+    await page.click('nav button[data-view=requirements]');
+    await page.click('[data-group=broker-forwarder]');
+    assert.equal(await page.inputValue('#t-professional-each-claim'), target, 'the edit was not saved');
+    await page.click('#see-sources');
+    await page.getByRole('button', { name: 'Getting started', exact: true }).click();
+    await page.click('nav button[data-view=requirements]');
+    await page.click('[data-group=service-provider-tier-1]');
     await page.locator('#editor .score', { hasText: '7/10 Good' }).first().waitFor();
   });
 
