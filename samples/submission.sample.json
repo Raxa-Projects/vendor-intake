@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "kind": "vendor-intake/submission",
   "formId": "V-0001-a1b2c3d4",
-  "formVersion": "Vendor Intake 0.3.0",
+  "formVersion": "Vendor Intake 0.3.1",
   "vendorId": "V-0001",
   "vendorType": "service-provider",
   "companyName": "Sample Manufacturing Co",

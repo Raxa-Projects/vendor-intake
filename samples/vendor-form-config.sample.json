@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "kind": "vendor-intake/form-config",
   "formId": "SAMPLE-0001",
-  "formVersion": "0.3.0",
+  "formVersion": "0.3.1",
   "createdAt": "2026-12-15T00:00:00Z",
   "vendorId": "V-0001",
   "vendorName": "Sample HVAC Co",

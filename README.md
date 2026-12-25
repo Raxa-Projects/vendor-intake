@@ -2,7 +2,7 @@
 
 Free, MIT-licensed vendor onboarding and screening for companies that can't afford a paid prequalification service. One HTML file. No server, no account. Records stay in a folder on your own computer or shared drive.
 
-Status: early version (v0.3.0). The foundation and the review are in: records folder, settings, insurance requirements editor, agreements, Invite, the vendor form with its insurance step, Import, the COI check, the review checklist, decisions with exception sign-off and additional approvers, the vendor file and the vendor register. Not built yet: renewal tracking, FMCSA lookups and the carrier and broker checks. See the [release notes](docs/release-notes/v0.3.0.md).
+Status: early version (v0.3.1). The foundation and the review are in: records folder, settings, insurance requirements editor, agreements, Invite, the vendor form with its insurance step, Import, the COI check, the review checklist, decisions with exception sign-off and additional approvers, the vendor file and the vendor register. Not built yet: renewal tracking, FMCSA lookups and the carrier and broker checks. See the [release notes](docs/release-notes/v0.3.1.md).
 
 ![Insurance requirements editor](docs/screenshot-requirements.png)
 
