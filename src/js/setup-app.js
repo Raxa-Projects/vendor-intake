@@ -24,7 +24,7 @@ window.VISetupScreen = function (api) {
 
     const radios = U.WORK_TYPES.map(w => {
       const r = h('input', { type: 'radio', name: 'work', id: 'work-' + w.id, value: w.id, checked: w.id === workId });
-      r.addEventListener('change', () => { workId = w.id; drawRisk(); drawLimits(); });
+      r.addEventListener('change', () => { workId = w.id; msg.replaceChildren(); drawRisk(); drawLimits(); });
       return h('label', { class: 'check work-pick', for: 'work-' + w.id }, r, w.label);
     });
 
@@ -87,7 +87,7 @@ window.VISetupScreen = function (api) {
           h('p', { class: 'small mute' }, 'This moves every limit below one step. Fine-tune each one after.'),
           tolInput,
           h('div', { class: 'row', style: 'justify-content:space-between' }, U.TOLERANCE.map(t => h('span', { class: 'small' }, t.label)))),
-        cards.length ? cards : h('p', { class: 'mute' }, 'None of your vendor types has a line these sliders cover.'),
+        ...(cards.length ? cards : [h('p', { class: 'mute' }, 'None of your vendor types has a line these sliders cover.')]),
         h('div', { class: 'banner warn', id: 'setup-source' },
           'Where the umbrella marks come from: $1M as a floor and $5M for high-risk work like trucking are the opinion of the person who made Vendor Intake, from his own work in risk management. They are not a sourced number or a standard. The umbrella stops at $1M here; a vendor with less goes to your exception approver.'));
     }
