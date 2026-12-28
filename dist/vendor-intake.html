@@ -133,6 +133,16 @@ ul.checks li.bad{color:var(--bad);font-weight:600}
 .tier-guide .tier.off{border-left-color:var(--warn)}
 .tier-guide .tier-name{font-weight:700}
 .tier-guide ul{margin:4px 0 0 18px;padding:0}
+.work-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:8px 0 12px}
+.work-picks .check{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:48px;background:#fff;margin:0}
+.work-picks .check:has(input:checked){border-color:var(--brand);box-shadow:0 0 0 1px var(--brand);background:var(--brand2);font-weight:600}
+.setup-row{display:grid;grid-template-columns:220px 1fr 90px;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.setup-row input[type=range],#tolerance{width:100%;accent-color:var(--brand);min-height:32px}
+.setup-val{font-size:18px;font-weight:700;text-align:right}
+.setup-marks{display:flex;justify-content:space-between;gap:4px;font-size:12px;color:var(--mute)}
+.setup-marks .floor{color:var(--warn);font-weight:700}
+.setup-marks .suggested{color:var(--bad);font-weight:700}
+@media (max-width:640px){.setup-row{grid-template-columns:1fr}.setup-val{text-align:left}}
 /* ---------- How controls respond: hover, pressed, focused, picked. One set of rules for every screen. ----------
    Order matters. Pressed rules come after hover rules, so a press shows while the mouse is on the control.
    Hover rules sit inside (hover:hover) so a tap on a phone never leaves a control looking hovered.
@@ -2202,6 +2212,322 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;color:var(--
 
 </script>
 <script>
+/* Vendor Intake setup: the kind of work a company does, the risk level that comes from it,
+   and suggested limits for a few headline lines. Pure functions, no DOM, no files.
+   Runs in the browser (window.VISetup) and in Node tests (require).
+
+   Nothing here is a rule. The risk levels and the umbrella marks are the opinion of the person
+   who made Vendor Intake, not a sourced number. The company sets its own limits, and every
+   suggestion still goes through the Insurance requirements editor, where someone saves it. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VISetup = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const M = 1000000, K = 1000;
+
+  /* Type of work, and the risk level it points to. Trucking is high in the author's view because
+     trucking crashes are a common source of very large jury awards. The other four are starting
+     points for the company to change. */
+  const WORK_TYPES = [
+    { id: 'trucking', label: 'Trucking and shipping', risk: 'high',
+      why: 'Your vendors haul freight on public roads for you. In our view, trucking crashes are a common source of very large jury awards, so the suggested limits start higher.' },
+    { id: 'construction', label: 'Construction', risk: 'high',
+      why: 'Your vendors work on job sites with heavy equipment, heights and other trades around them, so the suggested limits start higher.' },
+    { id: 'manufacturing', label: 'Manufacturing', risk: 'medium',
+      why: 'Your vendors work around machines, stock and your own crew.' },
+    { id: 'property', label: 'Property management', risk: 'medium',
+      why: 'Your vendors work in buildings where tenants and the public come and go.' },
+    { id: 'offices', label: 'Offices and retail', risk: 'low',
+      why: 'Most of your vendors deliver goods or work in offices and stores.' }
+  ];
+  const RISK_LABEL = { low: 'Low', medium: 'Medium', high: 'High' };
+
+  /* How much risk the company will take on. Careful moves every slider one step up, Take more risk one step down. */
+  const TOLERANCE = [
+    { id: 'careful', label: 'Careful: higher limits', shift: 1 },
+    { id: 'balanced', label: 'Balanced', shift: 0 },
+    { id: 'more', label: 'Take more risk: lower limits', shift: -1 }
+  ];
+
+  /* The steps each slider can stop on. The umbrella stops at $1M: anything lower goes to the exception approver. */
+  const UMBRELLA_FLOOR = 1 * M;
+  const LADDERS = {
+    umbrella: [1 * M, 2 * M, 3 * M, 4 * M, 5 * M, 10 * M],
+    liability: [500 * K, 1 * M, 2 * M, 3 * M, 5 * M],
+    cargo: [50 * K, 100 * K, 150 * K, 250 * K, 500 * K]
+  };
+  /* Suggested umbrella by risk level: the author's opinion. $1M as a floor for everyone, $5M for high-risk work. */
+  const UMBRELLA_SUGGESTED = { low: 1 * M, medium: 2 * M, high: 5 * M };
+  const AUTHOR_NOTE = 'Umbrella: $1M floor and $5M for high-risk work like trucking are the opinion of the person who made Vendor Intake, not a sourced number. Set your own.';
+
+  /* The headline lines the setup page offers a slider for, when a group has them. */
+  const SLIDERS = [
+    { line: 'umbrella', key: 'each-occurrence', ladder: 'umbrella', label: 'Umbrella or excess', sub: 'Each occurrence' },
+    { line: 'cgl', key: 'each-occurrence', ladder: 'liability', label: 'General liability', sub: 'Each occurrence' },
+    { line: 'auto', key: 'combined-single-limit', ladder: 'liability', label: 'Auto liability', sub: 'Combined single limit' },
+    { line: 'contingent-auto', key: 'combined-single-limit', ladder: 'liability', label: 'Contingent auto', sub: 'Combined single limit' },
+    { line: 'cargo', key: 'cargo-per-load', ladder: 'cargo', label: 'Cargo', sub: 'Per load' },
+    { line: 'contingent-cargo', key: 'cargo-per-load', ladder: 'cargo', label: 'Contingent cargo', sub: 'Per load' }
+  ];
+
+  function workType(id) { return WORK_TYPES.find(w => w.id === id) || null; }
+  function toleranceIndex(id) { const i = TOLERANCE.findIndex(t => t.id === id); return i < 0 ? 1 : i; }
+
+  /* Index of the ladder step nearest to a value. A value under the first step snaps to it. */
+  function snap(ladder, value) {
+    if (value == null || Number.isNaN(Number(value))) return null;
+    let best = 0;
+    for (let i = 1; i < ladder.length; i++) if (Math.abs(ladder[i] - value) < Math.abs(ladder[best] - value)) best = i;
+    return best;
+  }
+  function clampIndex(ladder, i) { return Math.max(0, Math.min(ladder.length - 1, i)); }
+
+  /* The sliders for one requirement group: which lines, where each starts, and the umbrella marks.
+     Umbrella starts at the company's own umbrella target if it set one, else at the suggestion for the risk level.
+     Other lines start at the group's current target. */
+  function slidersFor(group, risk) {
+    const out = [];
+    for (const sl of SLIDERS) {
+      const line = (group.lines || []).find(l => l.id === sl.line);
+      if (!line) continue;
+      const lim = (line.limits || []).find(x => x.key === sl.key);
+      if (!lim) continue;
+      const ladder = LADDERS[sl.ladder];
+      let base;
+      if (sl.line === 'umbrella') {
+        const own = line.requirement !== 'not-required' && lim.target != null ? lim.target : null;
+        base = snap(ladder, own != null ? Math.max(own, UMBRELLA_FLOOR) : UMBRELLA_SUGGESTED[risk || 'low']);
+      } else {
+        if (line.requirement === 'not-required' || lim.target == null) continue;
+        base = snap(ladder, lim.target);
+      }
+      out.push(Object.assign({}, sl, { ladderValues: ladder, base, current: lim.target == null ? null : lim.target,
+        floor: sl.line === 'umbrella' ? UMBRELLA_FLOOR : null,
+        suggested: sl.line === 'umbrella' ? UMBRELLA_SUGGESTED.high : null }));
+    }
+    return out;
+  }
+
+  /* Where a slider sits after the tolerance step: one step up for Careful, one down for Take more risk. */
+  function startIndex(slider, tolerance) {
+    return clampIndex(slider.ladderValues, slider.base + TOLERANCE[toleranceIndex(tolerance)].shift);
+  }
+
+  /* What saving these sliders would change in one group. values: { 'line.key': amount }.
+     Only lines whose amount differs from the group, plus an umbrella that isn't asked for yet, make a change. */
+  function changesFor(group, sliders, values) {
+    const changes = [];
+    for (const sl of sliders) {
+      const v = values[sl.line + '.' + sl.key];
+      if (v == null) continue;
+      const line = group.lines.find(l => l.id === sl.line);
+      const lim = line.limits.find(x => x.key === sl.key);
+      if (sl.line === 'umbrella') {
+        const v2 = Math.max(v, UMBRELLA_FLOOR);
+        if (line.requirement === 'always' && lim.target === v2 && lim.minimum === UMBRELLA_FLOOR) continue;
+        changes.push({ line: sl.line, key: sl.key, target: v2, minimum: UMBRELLA_FLOOR, requirement: 'always' });
+      } else {
+        if (lim.target === v) continue;
+        /* The minimum follows the target when the two were the same; it never ends up above the target. */
+        const minimum = lim.minimum == null || lim.minimum === lim.target || lim.minimum > v ? v : lim.minimum;
+        changes.push({ line: sl.line, key: sl.key, target: v, minimum });
+      }
+    }
+    return changes;
+  }
+
+  /* A copy of the group with the changes made. An umbrella turned on here is marked as the author's opinion. */
+  function applyChanges(group, changes) {
+    const g = JSON.parse(JSON.stringify(group));
+    for (const c of changes || []) {
+      const line = g.lines.find(l => l.id === c.line);
+      if (!line) continue;
+      const lim = line.limits.find(x => x.key === c.key);
+      if (!lim) continue;
+      lim.target = c.target;
+      lim.minimum = c.minimum;
+      if (c.requirement) {
+        line.requirement = c.requirement;
+        if (line.id === 'umbrella') {
+          if (!line.score) line.basis = 'author-opinion';
+          if (!String(line.note || '').includes(AUTHOR_NOTE)) line.note = (line.note ? line.note + ' ' : '') + AUTHOR_NOTE;
+        }
+      }
+    }
+    return g;
+  }
+
+  function money(v) {
+    if (v == null) return '';
+    if (v >= M) return '$' + (v / M) + 'M';
+    if (v >= K) return '$' + (v / K) + 'k';
+    return '$' + v;
+  }
+
+  return { WORK_TYPES, RISK_LABEL, TOLERANCE, LADDERS, UMBRELLA_FLOOR, UMBRELLA_SUGGESTED, AUTHOR_NOTE, SLIDERS,
+    workType, toleranceIndex, snap, slidersFor, startIndex, changesFor, applyChanges, money };
+});
+
+</script>
+<script>
+/* Vendor Intake setup screen (design canvas board S1-Setup).
+   The company picks the kind of work it does, sees the risk level that points to, and sets a few
+   headline limits with sliders. Nothing is saved to the requirements here: the sliders fill in the
+   Insurance requirements editor, where someone looks each group over and presses Save edits.
+   The kind of work is saved in settings.json. */
+window.VISetupScreen = function (api) {
+  'use strict';
+  const { state, h, chip, render, show, flash, me, S, TYPE_LABEL } = api;
+  const U = window.VISetup;
+  const RISK_CHIP = { low: 'ok', medium: 'warn', high: 'bad' };
+
+  function groupsInUse() {
+    return state.req.groups.filter(g => state.settings.vendorTypes.includes(g.vendorType) && g.status !== 'not-required');
+  }
+
+  function screen() {
+    const saved = state.settings.work || {};
+    let workId = saved.type || '';
+    let tol = U.toleranceIndex(saved.tolerance);
+    const riskBox = h('div', { id: 'risk-box' });
+    const limitsBox = h('div', { id: 'setup-limits' });
+    const msg = h('div');
+    const values = {};   // groupId -> { 'line.key': amount }
+
+    const radios = U.WORK_TYPES.map(w => {
+      const r = h('input', { type: 'radio', name: 'work', id: 'work-' + w.id, value: w.id, checked: w.id === workId });
+      r.addEventListener('change', () => { workId = w.id; drawRisk(); drawLimits(); });
+      return h('label', { class: 'check work-pick', for: 'work-' + w.id }, r, w.label);
+    });
+
+    const tolInput = h('input', { type: 'range', id: 'tolerance', min: '0', max: String(U.TOLERANCE.length - 1), step: '1', value: String(tol),
+      'aria-label': 'How much risk you will take on', 'aria-valuetext': U.TOLERANCE[tol].label });
+    tolInput.addEventListener('input', () => {
+      tol = Number(tolInput.value);
+      tolInput.setAttribute('aria-valuetext', U.TOLERANCE[tol].label);
+      drawLimits();
+    });
+
+    function drawRisk() {
+      const w = U.workType(workId);
+      if (!w) return riskBox.replaceChildren(h('p', { class: 'small mute' }, 'Pick one to see your risk level and suggested limits.'));
+      riskBox.replaceChildren(h('div', { class: 'banner ' + (w.risk === 'high' ? 'bad' : w.risk === 'medium' ? 'warn' : 'ok'), id: 'risk-level' },
+        chip('Risk level: ' + U.RISK_LABEL[w.risk], RISK_CHIP[w.risk]), ' ', w.why));
+    }
+
+    function sliderRow(g, sl) {
+      const id = 'sl-' + g.id + '-' + sl.line;
+      const ladder = sl.ladderValues;
+      const start = U.startIndex(sl, U.TOLERANCE[tol].id);
+      const vals = values[g.id] || (values[g.id] = {});
+      vals[sl.line + '.' + sl.key] = ladder[start];
+      const out = h('output', { class: 'setup-val', id: 'val-' + g.id + '-' + sl.line, for: id }, U.money(ladder[start]));
+      const range = h('input', { type: 'range', id, min: '0', max: String(ladder.length - 1), step: '1', value: String(start),
+        'aria-label': g.label + ', ' + sl.label, 'aria-valuetext': U.money(ladder[start]) });
+      range.addEventListener('input', () => {
+        const v = ladder[Number(range.value)];
+        vals[sl.line + '.' + sl.key] = v;
+        out.textContent = U.money(v);
+        range.setAttribute('aria-valuetext', U.money(v));
+      });
+      const marks = sl.line === 'umbrella'
+        ? h('div', { class: 'setup-marks' }, ladder.map(v => h('span', { class: v === sl.floor ? 'floor' : v === sl.suggested ? 'suggested' : '' },
+            U.money(v) + (v === sl.floor ? ' floor' : v === sl.suggested ? ' high risk' : ''))))
+        : h('div', { class: 'setup-marks' }, h('span', {}, U.money(ladder[0])), h('span', {}, U.money(ladder[ladder.length - 1])));
+      const now = sl.line === 'umbrella' && g.lines.find(l => l.id === 'umbrella').requirement === 'not-required'
+        ? 'Not asked for yet' : 'Now ' + (sl.current == null ? 'not set' : U.money(sl.current));
+      return h('div', { class: 'setup-row', 'data-slider': g.id + '.' + sl.line },
+        h('div', {}, h('b', {}, sl.label), h('div', { class: 'small mute' }, sl.sub + '. ' + now + '.')),
+        h('div', {}, range, marks),
+        out);
+    }
+
+    function drawLimits() {
+      const w = U.workType(workId);
+      for (const k of Object.keys(values)) delete values[k];
+      if (!w) return limitsBox.replaceChildren();
+      const cards = [];
+      for (const g of groupsInUse()) {
+        const sliders = U.slidersFor(g, w.risk);
+        if (!sliders.length) continue;
+        cards.push(h('div', { class: 'card', id: 'setup-group-' + g.id },
+          h('h3', {}, g.label), sliders.map(sl => sliderRow(g, sl))));
+      }
+      limitsBox.replaceChildren(
+        h('div', { class: 'card' },
+          h('h2', {}, 'How much risk will you take on?'),
+          h('p', { class: 'small mute' }, 'This moves every limit below one step. Fine-tune each one after.'),
+          tolInput,
+          h('div', { class: 'row', style: 'justify-content:space-between' }, U.TOLERANCE.map(t => h('span', { class: 'small' }, t.label)))),
+        cards.length ? cards : h('p', { class: 'mute' }, 'None of your vendor types has a line these sliders cover.'),
+        h('div', { class: 'banner warn', id: 'setup-source' },
+          'Where the umbrella marks come from: $1M as a floor and $5M for high-risk work like trucking are the opinion of the person who made Vendor Intake, from his own work in risk management. They are not a sourced number or a standard. The umbrella stops at $1M here; a vendor with less goes to your exception approver.'));
+    }
+
+    const apply = h('button', { class: 'btn pri', id: 'setup-apply', onclick: async () => {
+      const w = U.workType(workId);
+      if (!w) return msg.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, 'Pick the kind of work your company does first.'));
+      const drafts = {}, order = [];
+      for (const g of groupsInUse()) {
+        const sliders = U.slidersFor(g, w.risk);
+        const changes = U.changesFor(g, sliders, values[g.id] || {});
+        if (changes.length) { drafts[g.id] = changes; order.push(g.id); }
+      }
+      const p = me();
+      const work = { type: w.id, tolerance: U.TOLERANCE[tol].id, setAt: new Date().toISOString() };
+      if (p.name && p.title) work.setBy = { name: p.name, title: p.title };
+      state.settings = await S.writeSettings(state.root, Object.assign({}, state.settings, { work }));
+      state.setupDrafts = drafts;
+      state.setupOrder = order;
+      if (!order.length) {
+        state.msg = ['ok', 'Saved your kind of work. Your limits already match these sliders, so nothing needs saving.'];
+      } else {
+        state.groupId = order[0];
+        const labels = order.map(id => state.req.groups.find(g => g.id === id).label);
+        state.msg = ['ok', 'Filled in from Setup for ' + labels.join(', ') + '. Look over each one and press Save edits. Nothing counts until you save.'];
+      }
+      state.work = null;
+      show('requirements');
+    } }, 'Use these limits and review them');
+
+    render(flash(),
+      h('div', { class: 'card', id: 'setup' },
+        h('p', { class: 'small mute', style: 'margin:0' }, 'Setup, step 1 of 2'),
+        h('div', { class: 'row', style: 'justify-content:space-between;align-items:baseline' },
+          h('h1', {}, 'Set your vendor requirements'), h('span', { class: 'small mute' }, 'You can change all of this later.')),
+        h('h2', {}, 'What kind of work does your company do?'),
+        h('div', { class: 'work-picks', role: 'radiogroup', 'aria-label': 'Kind of work' }, radios),
+        riskBox),
+      limitsBox,
+      h('div', { class: 'card' },
+        h('h3', {}, 'On every review checklist'),
+        h('p', { class: 'small' }, 'Read the scope of work or rate sheet. Does the work fit the tier and limits?')),
+      msg,
+      h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' },
+        h('p', { class: 'small mute', style: 'max-width:640px;margin:0' }, 'These are recommendations, not rules. You set your own limits, and each group still needs your Save under Insurance requirements. General information, not legal or insurance advice.'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', id: 'setup-skip', onclick: () => show('requirements') }, 'Skip for now'),
+          apply)));
+    drawRisk();
+    drawLimits();
+  }
+
+  /* One line per change, for the editor's "from Setup" note. */
+  function describeChanges(group, changes) {
+    return (changes || []).map(c => {
+      const sl = U.SLIDERS.find(s => s.line === c.line && s.key === c.key);
+      const name = sl ? sl.label : c.line;
+      return name + ': ' + U.money(c.target) + (c.minimum !== c.target ? ' target, ' + U.money(c.minimum) + ' minimum accepted' : '') + (c.requirement === 'always' ? ', now asked for' : '');
+    });
+  }
+
+  return { screen, describeChanges, TYPE_LABEL };
+};
+
+</script>
+<script>
 /* Vendor Intake reviewer app, build step 2 slice 2: vendor screens.
    Home (four folders), Invite, Import, vendor file, agreements, register, demo vendors.
    app.js calls window.VIScreens(api) once and routes to the screens returned here.
@@ -3846,6 +4172,7 @@ window.VIHelp = function (api) {
     else if (view === 'import') run(screens.import());
     else if (view === 'agreements') run(screens.agreements());
     else if (view === 'requirements') requirementsScreen();
+    else if (view === 'work-setup') workSetup.screen();
     else if (view === 'help') help.screen();
     else settingsScreen();
   }
@@ -3858,6 +4185,16 @@ window.VIHelp = function (api) {
   async function reloadRequirements() {
     state.req = await S.loadCurrentRequirements(state.root, SAMPLE);
     state.versions = await S.listVersions(state.root);
+  }
+
+  /* ---------- setup: kind of work, risk level, slider limits (board S1-Setup) ---------- */
+  const workSetup = window.VISetupScreen({ state, h, chip, render, show, flash, me, S, TYPE_LABEL });
+  function setupLine() {
+    const w = state.settings.work && window.VISetup.workType(state.settings.work.type);
+    if (!w) return h('div', { class: 'banner info', id: 'setup-invite' }, 'New here? Start from the kind of work your company does, and get suggested limits to look over. ',
+      h('button', { class: 'btn', id: 'open-setup', onclick: () => guardLeave(() => show('work-setup')) }, 'Start from your kind of work'));
+    return h('p', { class: 'small mute', id: 'setup-summary' }, 'Kind of work: ' + w.label + ', risk level ' + window.VISetup.RISK_LABEL[w.risk].toLowerCase() + '. ',
+      h('button', { class: 'linkish', id: 'open-setup', onclick: () => guardLeave(() => show('work-setup')) }, 'Change it in Setup'));
   }
 
   /* ---------- requirements editor (mockup B1) ---------- */
@@ -3875,17 +4212,22 @@ window.VIHelp = function (api) {
     if (g.status === 'sample') for (const l of state.work.lines) if (l.score && !R.prefillAllowed(l.score))
       for (const lim of l.limits) { lim.target = null; lim.minimum = null; }
     state.base = clone(state.work);
+    /* Limits filled in from Setup wait here until someone saves them. */
+    const draft = state.setupDrafts && state.setupDrafts[g.id];
+    if (draft) state.work = window.VISetup.applyChanges(state.work, draft);
 
     const list = h('div', { class: 'groups' }, groups.map(x => {
       const [t, c] = STATUS_CHIP[x.status];
       return h('button', { class: x.id === g.id ? 'on' : '', 'data-group': x.id,
-        onclick: () => guardLeave(() => { state.groupId = x.id; requirementsScreen(); }) }, h('span', {}, x.label), chip(t, c));
+        onclick: () => guardLeave(() => { state.groupId = x.id; requirementsScreen(); }) }, h('span', {}, x.label), chip(t, c),
+        state.setupDrafts && state.setupDrafts[x.id] ? chip('From Setup', 'warn') : null);
     }));
 
     const ver = state.req.version;
     render(
       flash(),
       h('h1', {}, 'Insurance requirements'),
+      setupLine(),
       h('div', { class: 'banner info' }, state.req.notice),
       h('p', { class: 'small mute' }, ver ? `Version ${ver}, saved ${fmtDate(state.req.savedAt)} by ${state.req.savedBy.name}, ${state.req.savedBy.title}.` : 'Shipped samples. Nothing saved yet.'),
       h('div', { class: 'split' },
@@ -4001,7 +4343,8 @@ window.VIHelp = function (api) {
       if (status === 'not-required') updated.notRequiredReason = reason.value.trim(); else delete updated.notRequiredReason;
       const groups = state.req.groups.map(x => x.id === updated.id ? updated : x);
       const label = { accepted: 'Accepted', edited: 'Edited', 'not-required': 'Marked not required' }[updated.status];
-      const doc = R.nextVersion(state.req, groups, who, note.value.trim() || `${label}: ${updated.label}`, at);
+      const fromSetup = !!(state.setupDrafts && state.setupDrafts[updated.id]) && status !== 'not-required';
+      const doc = R.nextVersion(state.req, groups, who, note.value.trim() || `${label}${fromSetup ? ' from Setup' : ''}: ${updated.label}`, at);
       try {
         await S.saveRequirementsVersion(state.root, doc);
       } catch (e) {
@@ -4011,15 +4354,24 @@ window.VIHelp = function (api) {
       await reloadRequirements();
       state.work = null;
       const gate = R.inviteGate(state.req, updated.vendorType);
-      state.msg = ['ok', `${label}: ${updated.label}. Saved as version ${doc.version}.` + (gate.open ? ` Invites unlocked for ${TYPE_LABEL[updated.vendorType].toLowerCase()}.` : '')];
+      let next = '';
+      if (state.setupDrafts) {
+        delete state.setupDrafts[updated.id];
+        const left = (state.setupOrder || []).filter(id => state.setupDrafts[id]);
+        if (left.length) { state.groupId = left[0]; next = ' Next from Setup: ' + state.req.groups.find(x => x.id === left[0]).label + '.'; }
+      }
+      state.msg = ['ok', `${label}: ${updated.label}. Saved as version ${doc.version}.` + (gate.open ? ` Invites unlocked for ${TYPE_LABEL[updated.vendorType].toLowerCase()}.` : '') + next];
       requirementsScreen();
     }
     acceptBtn.addEventListener('click', () => decide('accept'));
     notReqBtn.addEventListener('click', () => decide('not-required'));
 
     const [st, sc] = STATUS_CHIP[g.status];
+    const draft = state.setupDrafts && state.setupDrafts[g.id];
     const editor = h('div', { class: 'card', id: 'editor' },
       h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', {}, g.label), chip(st, sc)),
+      draft ? h('div', { class: 'banner warn', id: 'from-setup' }, h('b', {}, 'Filled in from Setup. '),
+        workSetup.describeChanges(g, draft).join('; ') + '. Look it over, then press Save edits. Nothing counts until you save.') : null,
       g.decidedBy ? h('p', { class: 'small mute' }, `${st} by ${g.decidedBy.name}, ${g.decidedBy.title}, ${fmtDate(g.decidedBy.at)}.` + (g.notRequiredReason ? ' Reason: ' + g.notRequiredReason : '')) : null,
       h('p', { class: 'small mute' }, 'Target is what you ask every vendor for. Minimum accepted is the lowest you take. Between the two, the approver signs a business decision. Under the minimum fails. Type amounts like 1M, 500k or 250,000.'),
       h('p', { class: 'small mute' }, 'Main coverage for renewal dates: ', g.mainCoverages.join(', ').toUpperCase(),
@@ -4101,6 +4453,8 @@ window.VIHelp = function (api) {
       types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
       h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (not built yet; saves your choice)'),
       h('label', { class: 'check' }, track, 'Track all policies for renewals (not built yet; saves your choice)'),
+      h('h3', {}, 'Kind of work'),
+      setupLine(),
       h('h3', {}, 'Additional approvers'),
       h('p', { class: 'small mute' }, 'Who exceptions and business decisions go to after the reviewer signs, in order. The last one has the final say. Leave it empty and one approver signs alone. Set this to fit your company. The app\'s checks are recommendations, not rules you have to follow.'),
       apRows, addAp,
