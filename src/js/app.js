@@ -32,6 +32,23 @@
   function chip(text, cls) { return h('span', { class: 'chip ' + (cls || '') }, text); }
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function render(...nodes) { app.replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)); window.scrollTo(0, 0); }
+  /* Phones show each table row as a card (see the phone rules in app.css). Each cell is given its column name,
+     so the card can say which value is which. A cell that spans columns, or is marked cell-title, stays unlabeled. */
+  function labelCells(root) {
+    for (const t of root.querySelectorAll('table')) {
+      const heads = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim());
+      if (!heads.length) continue;
+      for (const tr of t.querySelectorAll('tbody tr')) {
+        let col = 0;
+        for (const td of tr.children) {
+          const span = Number(td.getAttribute('colspan')) || 1;
+          if (span === 1 && td.tagName === 'TD' && heads[col] && !td.hasAttribute('data-label') && !td.classList.contains('cell-title')) td.setAttribute('data-label', heads[col]);
+          col += span;
+        }
+      }
+    }
+  }
+  new MutationObserver(() => labelCells(app)).observe(app, { childList: true, subtree: true });
   /* Each person types their name once per computer. No accounts (brief 9b). */
   /* A browser set to block site data refuses localStorage outright. What could not be saved is kept for this tab. */
   const unsaved = {};
@@ -318,21 +335,21 @@
         refreshFooter();
       });
       rows.push(h('tr', { class: 'line', 'data-line': l.id },
-        h('td', { colspan: '2' }, l.label, l.appliesWhen ? h('span', { class: 'small mute' }, ' (when ' + WHEN_LABEL[l.appliesWhen] + ')') : null,
+        h('td', { colspan: '2', class: 'cell-title' }, l.label, l.appliesWhen ? h('span', { class: 'small mute' }, ' (when ' + WHEN_LABEL[l.appliesWhen] + ')') : null,
           l.statutory ? h('span', { class: 'small mute' }, ' Statutory benefits plus:') : null),
-        h('td', {}, reqSel),
+        h('td', { 'data-label': 'Asked for' }, reqSel),
         h('td', {}),
         h('td', {}, scoreBadge(l.score, l.basis))));
       l.limits.forEach(lim => {
         rows.push(h('tr', { 'data-limit': `${l.id}.${lim.key}` },
-          h('td', { style: 'padding-left:22px' }, lim.label),
+          h('td', { class: 'cell-title sub' }, lim.label),
           h('td', { class: 'small mute' }, lim.sample.text),
           h('td', { class: 'num' }, moneyInput(lim, 'target', `t-${l.id}-${lim.key}`)),
           h('td', { class: 'num' }, moneyInput(lim, 'minimum', `m-${l.id}-${lim.key}`)),
           h('td', {})));
       });
       if (l.id === 'umbrella') {
-        rows.push(h('tr', {}, h('td', { colspan: '5', class: 'small mute', style: 'padding-left:22px' },
+        rows.push(h('tr', {}, h('td', { colspan: '5', class: 'small mute sub' },
           'Counts toward ', (l.umbrellaCountsToward || []).join(', ').toUpperCase() || 'nothing',
           '. Underlying schedule must list ', (l.underlyingMustList || []).join(', ').toUpperCase() || 'nothing', '. ', l.note || '')));
       }
@@ -407,7 +424,7 @@
         g.mainCoveragesIfDrives ? ', plus AUTO when the vendor drives as a main part of the work' : ''),
       h('p', { class: 'small mute' }, 'Short names like IU and UT are the public sources behind a sample. ',
         h('button', { class: 'linkish', id: 'see-sources', onclick: () => guardLeave(() => { state.helpTopic = 'sources'; state.helpQuery = ''; show('help'); }) }, 'See the sources')),
-      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Coverage'), h('th', {}, 'Sample'), h('th', {}, 'Target'), h('th', {}, 'Minimum accepted'), h('th', {}, 'Score'))),
+      h('table', { class: 'req-table' }, h('thead', {}, h('tr', {}, h('th', {}, 'Coverage'), h('th', {}, 'Sample'), h('th', {}, 'Target'), h('th', {}, 'Minimum accepted'), h('th', {}, 'Score'))),
         h('tbody', {}, rows)),
       noneBox,
       h('h3', { style: 'margin-top:14px' }, 'Endorsements and conditions'),

@@ -3,7 +3,7 @@
 //      node build.mjs && node tests/e2e.mjs --from-disk   the app opened from the file on disk, the way the README tells people to.
 //                                                         The browser gives such a page no private storage, so the demo runs in memory.
 import { createServer } from 'node:http';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
@@ -1101,6 +1101,26 @@ try {
     await p.locator('.banner.ok', { hasText: 'Signed. V-0005 is approved with exception and moved to 4 Complete.' }).waitFor();
     await p.locator('#decision-card #route li', { hasText: 'approved by John Doe' }).waitFor();
     await p.locator('#decision-card', { hasText: 'The exception ends ' + ends }).waitFor();
+
+    /* One-page record for the broker, carrier or adjuster: Print or save as PDF puts it up and opens the print dialog. */
+    await p.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+    await p.click('#print-record');
+    assert.equal(await p.evaluate(() => window.__printed), 1, 'the print dialog opens');
+    const rec = p.locator('#decision-record');
+    for (const text of ['Sample Manufacturing Co', 'Vendor decision record', 'V-0005', 'Approve with exception', 'Only licensed electrician the site can get this month.',
+      'New COI with $4M aggregate within 60 days.', ends, 'What did not meet the requirements', 'General aggregate', 'Certificate of insurance', 'approved by John Doe', 'It suggests. You decide.'])
+      assert.ok((await rec.textContent()).includes(text), 'the record shows ' + text);
+    assert.equal(await rec.isVisible(), false, 'the record is hidden on screen');
+    await p.emulateMedia({ media: 'print' });
+    assert.equal(await rec.isVisible(), true, 'the record is what prints');
+    assert.equal(await p.locator('main#app').isVisible(), false, 'nothing else prints with it');
+    const pdf = await p.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true });
+    const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+    assert.equal(pages, 1, 'the record fits on one page, got ' + pages);
+    if (!FROM_DISK) { mkdirSync('test-results/phone', { recursive: true }); writeFileSync('test-results/phone/decision-record.pdf', pdf); await p.screenshot({ path: 'test-results/phone/decision-record.png', fullPage: true }); }
+    await p.emulateMedia({ media: 'screen' });
+    await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await rec.count(), 0, 'closing the print dialog takes the record down');
     await p.locator('td', { hasText: 'Approved by Vice President of Operations (approver 1).' }).waitFor();
     await p.click('text=Back to vendors');
     await p.click('[data-tab="4 Complete"]');
@@ -1273,7 +1293,7 @@ try {
     await check('requirements-motor-carrier');
     await go('home');
     await p.click('#seed');
-    await p.locator('[data-vendor=V-0001]').first().waitFor();
+    await p.locator('[data-vendor=V-0001]').first().waitFor({ state: 'attached' });
     await check('home');
     for (const v of ['invite', 'import', 'agreements', 'help', 'settings']) { await go(v); await check(v); }
     await go('home');

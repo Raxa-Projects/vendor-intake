@@ -51,7 +51,9 @@ td.num{white-space:nowrap}
 .foot{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
 .foot .field{margin:0;min-width:180px}
 .hist li{margin:4px 0}
-@media (max-width:820px){.split{grid-template-columns:1fr}}
+@media (max-width:820px){.split{grid-template-columns:minmax(0,1fr)}}
+.split>*{min-width:0}
+td.sub{padding-left:22px}
 td select{min-width:136px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap}
 .tabs button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 12px;font-weight:600;font-size:13px;cursor:pointer;min-height:34px}
@@ -115,7 +117,25 @@ ul.checks li.bad{color:var(--bad);font-weight:600}
   .need-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
   .need-sub{display:block;color:var(--mute);margin-top:4px}
   .need-gap{color:var(--warn);font-weight:600;margin-top:6px}
-  table{display:block;overflow-x:auto}
+  /* Every table becomes a stack of cards: one card per row, each value under its column name, nothing scrolls sideways. */
+  main table{display:block;font-size:15px}
+  main table thead{display:none}
+  main table tbody,main table tr{display:block}
+  main table tr{border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px 10px;margin:0 0 10px}
+  main table th,main table td{display:block;border:0;padding:4px 0;background:none;overflow-wrap:anywhere}
+  main table tbody th{font-size:16px;text-transform:none;letter-spacing:0;color:var(--ink);font-weight:700}
+  main table td:empty{display:none}
+  main table td[data-label]{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr);gap:2px 10px;align-items:baseline}
+  main table td[data-label]::before{content:attr(data-label);font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
+  main table td.num{white-space:normal}
+  main table td.cell-title{font-weight:700;padding-left:0}
+  main table td select,main table td input.money{width:100%;min-width:0}
+  main table .score{white-space:normal}
+  /* Insurance requirements: each coverage is a card, and each limit under it is its own card, set in from the coverage. */
+  main table.req-table tr.line{margin-top:18px;border-color:var(--brand);background:var(--brand2)}
+  main table.req-table tr.line td{background:none}
+  main table.req-table tr[data-limit]{margin-left:12px}
+  main table.req-table td.sub{padding-left:0}
 }
 .tier-guide details{margin:6px 0 0}
 .tier-guide summary{cursor:pointer;color:var(--brand);font-weight:600;min-height:32px}
@@ -234,3 +254,26 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;color:var(--
 }
 @media print{.card,.btn,.btn.pri,.tabs button.on,.need-card{box-shadow:none}select{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}input[type=file]::file-selector-button{transition:none}.btn:active:not(:disabled){transform:none}}
+/* One-page decision record (Print or save as PDF on a decided vendor). Hidden on screen; while it is up it is the only thing printed. */
+.record{display:none}
+@media print{
+  @page{size:letter;margin:.5in}
+  body.printing-record>*:not(#decision-record){display:none!important}
+  body.printing-record #decision-record{display:block;font:10pt/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#000;background:#fff}
+  .record header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:6px}
+  .record header b{font-size:14pt}
+  .record .rec-printed{font-size:9pt}
+  .record h2{font-size:10pt;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid #888;padding-bottom:2px}
+  .record section{break-inside:avoid}
+  .record table{width:100%;border-collapse:collapse;font-size:9.5pt}
+  .record th,.record td{border:0;border-bottom:1px solid #ddd;padding:3px 6px;text-align:left;vertical-align:top;background:none;color:#000;text-transform:none;letter-spacing:0;font-size:inherit;white-space:normal}
+  .record .rec-facts th{width:28%;font-weight:600}
+  .record .rec-coi thead th{font-weight:700;border-bottom:1px solid #000}
+  .record .rec-coi td:first-child{width:30%}
+  .record .rec-coi td:nth-child(2){width:14%}
+  .record .rec-decision{font-size:13pt;font-weight:700;margin:2px 0 4px}
+  .record p{margin:2px 0}
+  .record ul,.record ol{margin:2px 0 0 18px;padding:0}
+  .record .rec-checked{columns:2;column-gap:24px}
+  .record footer{margin-top:10px;border-top:1px solid #888;padding-top:4px;font-size:8pt}
+}
