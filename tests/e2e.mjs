@@ -442,6 +442,27 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
     const f = await ctx.newPage(); watch(f, 'vendor form');
     await f.addInitScript(STRAY);
+    /* Every step has to fit the phone: before each Next, nothing sits past the right edge and the page doesn't scroll sideways. */
+    const edgeProblems = [];
+    const fClick = f.click.bind(f);
+    f.click = async (sel, o) => {
+      if (sel === '#next') {
+        const found = await f.evaluate(() => {
+          const vw = document.documentElement.clientWidth, out = [];
+          const where = ((document.querySelector('main h2') || document.querySelector('h1') || {}).textContent || '').trim();
+          if (document.documentElement.scrollWidth > vw + 1) out.push(where + ': page scrolls sideways');
+          for (const e of document.querySelectorAll('body *')) {
+            const r = e.getBoundingClientRect();
+            if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') continue;
+            const own = [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ').slice(0, 60);
+            if (r.right > vw + 1 && (own || ['input', 'textarea', 'select', 'button'].includes(e.tagName.toLowerCase()))) out.push(where + ': past the edge "' + (own || e.id) + '"');
+          }
+          return out;
+        });
+        edgeProblems.push(...found);
+      }
+      return fClick(sel, o);
+    };
     await f.goto(url + 'form.html');
     await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
     await f.locator('p', { hasText: 'Take your time; you can stop and pick up where you left off.' }).waitFor();
@@ -578,6 +599,7 @@ try {
     vendorCode = (await f.textContent('#check-code')).trim();
     assert.equal(await f.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('vi.form.')).length), 0, 'saved progress cleared after download');
 
+    assert.deepEqual([...new Set(edgeProblems)], [], 'every vendor form step fits a 390 pixel phone');
     /* Accessibility basics (review fix 8, WCAG 2.2 AA target): labels, target size, no sideways scroll. */
     await f.goto(url + 'form.html');
     for (let i = 0; i < 3; i++) {
