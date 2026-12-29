@@ -816,7 +816,7 @@ window.VIScreens = function (api) {
       coi ? sec('Certificate of insurance', h('p', {}, 'Named insured: ' + coi.coi.insuredName + '. Checked ' + fmtDate(coi.at) + ' by ' + who(coi.by) + '.' +
           (coi.nameMatch && !coi.nameMatch.ok ? ' ' + coi.nameMatch.text : '')),
         coiRows.length ? h('table', { class: 'rec-coi' }, h('thead', {}, h('tr', {}, h('th', {}, 'Requirement'), h('th', {}, 'Result'), h('th', {}, 'Why'))), h('tbody', {}, coiRows)) : null) : null,
-      (e.checked || []).length ? sec('Checked by the reviewer', h('ul', { class: 'rec-checked' }, e.checked.map(c => h('li', {}, c.text)))) : null,
+      (e.checked || []).length ? sec('Checked by the reviewer', h('p', {}, e.checked.map(c => c.text).join(' '))) : null,
       d.route.length ? sec('Approvals', h('ol', {}, d.route.map((r, i) => {
         const sg = d.signed[i];
         return h('li', {}, r.title + (r.name ? ' (' + r.name + ')' : '') + ': ' + (sg ? (sg.approve ? 'approved by ' : 'not approved by ') + sg.by.name + ', ' + fmtDate(sg.at) + (sg.note ? '. ' + sg.note : '')

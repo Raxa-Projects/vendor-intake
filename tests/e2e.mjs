@@ -1136,6 +1136,7 @@ try {
     await p.emulateMedia({ media: 'print' });
     assert.equal(await rec.isVisible(), true, 'the record is what prints');
     assert.equal(await p.locator('main#app').isVisible(), false, 'nothing else prints with it');
+    console.log('  record heights (px at 96 per inch, a Letter page holds about 960):', await rec.evaluate(r => [Math.round(r.getBoundingClientRect().height), ...[...r.children].map(c => (c.querySelector('h2') || c).textContent.slice(0, 24) + ' ' + Math.round(c.getBoundingClientRect().height))].join(' | ')));
     const pdf = await p.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true });
     const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
     assert.equal(pages, 1, 'the record fits on one page, got ' + pages);
