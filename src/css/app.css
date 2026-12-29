@@ -64,9 +64,11 @@ td select{min-width:136px}
 .linkish:hover{text-decoration:underline}
 .small-btn{padding:3px 8px;font-size:11px}
 .code{font:700 22px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.05em;margin:4px 0 8px}
-dl.sum{display:grid;grid-template-columns:160px 1fr;gap:4px 12px;margin:8px 0 0}
+dl.sum{display:grid;grid-template-columns:minmax(0,160px) minmax(0,1fr);gap:4px 12px;margin:8px 0 0}
 dl.sum dt{color:var(--mute)}
-dl.sum dd{margin:0}
+dl.sum dd{margin:0;overflow-wrap:anywhere}
+/* On a phone each detail is its name over its value. */
+@media (max-width:640px){dl.sum{grid-template-columns:minmax(0,1fr);gap:0}dl.sum dt{font-size:13px;margin-top:10px}dl.sum dt:first-child{margin-top:0}}
 textarea{border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%;font:inherit}
 .help{display:grid;grid-template-columns:220px 1fr;gap:12px;align-items:start}
 .help-nav ul{list-style:none;margin:0;padding:0}.help-nav li{margin:2px 0}
