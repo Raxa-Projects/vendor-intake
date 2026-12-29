@@ -29,6 +29,21 @@ test('the umbrella slider stops at $1M and suggests $5M for high-risk work', () 
   assert.equal(low.ladderValues[U.startIndex(low, 'more')], 1 * M);
 });
 
+test('$5M is for motor carriers only; other groups start at $2M in high-risk work', () => {
+  const um = g => U.slidersFor(group(g), 'high').find(s => s.line === 'umbrella');
+  const mc = um('motor-carrier');
+  assert.equal(mc.ladderValues[mc.base], 5 * M);
+  assert.equal(mc.suggested, 5 * M);
+  for (const id of ['service-provider-tier-1', 'service-provider-tier-2', 'service-provider-tier-3']) {
+    const sp = um(id);
+    assert.equal(sp.ladderValues[sp.base], 2 * M, id);
+    assert.equal(sp.suggested, 2 * M, id + ' mark');
+  }
+  assert.equal(U.umbrellaSuggestion(group('service-provider-tier-1'), 'medium'), 2 * M);
+  assert.equal(U.umbrellaSuggestion(group('service-provider-tier-1'), 'low'), 1 * M);
+  assert.equal(U.umbrellaSuggestion(group('motor-carrier'), 'medium'), 2 * M);
+});
+
 test('other sliders start at the group\'s own targets and skip lines not asked for', () => {
   const mc = group('motor-carrier');
   const s = U.slidersFor(mc, 'high');

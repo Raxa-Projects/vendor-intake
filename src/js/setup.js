@@ -46,7 +46,7 @@
   };
   /* Suggested umbrella by risk level: the author's opinion. $1M as a floor for everyone, $5M for high-risk work. */
   const UMBRELLA_SUGGESTED = { low: 1 * M, medium: 2 * M, high: 5 * M };
-  const AUTHOR_NOTE = 'Umbrella: $1M floor and $5M for high-risk work like trucking are the opinion of the person who made Vendor Intake, not a sourced number. Set your own.';
+  const AUTHOR_NOTE = 'Umbrella: the $1M floor, and $5M for motor carriers in high-risk work like trucking, are the opinion of the person who made Vendor Intake, not a sourced number. Set your own.';
 
   /* The headline lines the setup page offers a slider for, when a group has them. */
   const SLIDERS = [
@@ -73,6 +73,13 @@
   /* The sliders for one requirement group: which lines, where each starts, and the umbrella marks.
      Umbrella starts at the company's own umbrella target if it set one, else at the suggestion for the risk level.
      Other lines start at the group's current target. */
+  /* $5M is for motor carriers only. In high-risk work every other group starts at the medium suggestion, $2M. */
+  function isMotorCarrier(group) { return group.vendorType === 'motor-carrier' || group.id === 'motor-carrier'; }
+  function umbrellaSuggestion(group, risk) {
+    const r = UMBRELLA_SUGGESTED[risk] ? risk : 'low';
+    return r === 'high' && !isMotorCarrier(group) ? UMBRELLA_SUGGESTED.medium : UMBRELLA_SUGGESTED[r];
+  }
+
   function slidersFor(group, risk) {
     const out = [];
     for (const sl of SLIDERS) {
@@ -84,14 +91,14 @@
       let base;
       if (sl.line === 'umbrella') {
         const own = line.requirement !== 'not-required' && lim.target != null ? lim.target : null;
-        base = snap(ladder, own != null ? Math.max(own, UMBRELLA_FLOOR) : UMBRELLA_SUGGESTED[risk || 'low']);
+        base = snap(ladder, own != null ? Math.max(own, UMBRELLA_FLOOR) : umbrellaSuggestion(group, risk));
       } else {
         if (line.requirement === 'not-required' || lim.target == null) continue;
         base = snap(ladder, lim.target);
       }
       out.push(Object.assign({}, sl, { ladderValues: ladder, base, current: lim.target == null ? null : lim.target,
         floor: sl.line === 'umbrella' ? UMBRELLA_FLOOR : null,
-        suggested: sl.line === 'umbrella' ? UMBRELLA_SUGGESTED.high : null }));
+        suggested: sl.line === 'umbrella' ? umbrellaSuggestion(group, 'high') : null }));
     }
     return out;
   }
@@ -152,6 +159,6 @@
     return '$' + v;
   }
 
-  return { WORK_TYPES, RISK_LABEL, TOLERANCE, LADDERS, UMBRELLA_FLOOR, UMBRELLA_SUGGESTED, AUTHOR_NOTE, SLIDERS,
+  return { WORK_TYPES, RISK_LABEL, TOLERANCE, LADDERS, UMBRELLA_FLOOR, UMBRELLA_SUGGESTED, AUTHOR_NOTE, SLIDERS, umbrellaSuggestion,
     workType, toleranceIndex, snap, slidersFor, startIndex, changesFor, applyChanges, money };
 });

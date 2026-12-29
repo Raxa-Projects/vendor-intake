@@ -1055,6 +1055,7 @@ try {
     await p.locator('#risk-level', { hasText: 'Risk level: High' }).waitFor();
     await p.locator('#setup-source', { hasText: 'not a sourced number' }).waitFor();
     assert.equal(await p.textContent('#val-motor-carrier-umbrella'), '$5M', '$5M suggested for trucking');
+    assert.equal(await p.textContent('#val-service-provider-tier-1-umbrella'), '$2M', '$5M is for motor carriers only');
     /* The umbrella slider stops at $1M. */
     await p.fill('#sl-motor-carrier-umbrella', '0');
     assert.equal(await p.textContent('#val-motor-carrier-umbrella'), '$1M');
@@ -1070,9 +1071,9 @@ try {
 
     /* The sliders fill in the requirements editor. The groups stay samples until someone saves. */
     await p.locator('.banner.ok', { hasText: 'Filled in from Setup for' }).waitFor();
-    await p.locator('#from-setup', { hasText: 'Umbrella or excess: $5M target, $1M minimum accepted, now asked for' }).waitFor();
+    await p.locator('#from-setup', { hasText: 'Umbrella or excess: $2M target, $1M minimum accepted, now asked for' }).waitFor();
     assert.equal(await p.locator('.groups .chip', { hasText: 'From Setup' }).count(), 4, 'every group with an umbrella line');
-    assert.equal(await p.inputValue('#t-umbrella-each-occurrence'), '$5M');
+    assert.equal(await p.inputValue('#t-umbrella-each-occurrence'), '$2M');
     assert.equal(await p.inputValue('#m-umbrella-each-occurrence'), '$1M');
     assert.equal(await p.inputValue('#req-umbrella'), 'always');
     await p.locator('[data-group=service-provider-tier-1] .chip', { hasText: 'Sample' }).waitFor();

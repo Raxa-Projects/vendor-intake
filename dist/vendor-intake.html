@@ -139,10 +139,11 @@ ul.checks li.bad{color:var(--bad);font-weight:600}
 .setup-row{display:grid;grid-template-columns:220px 1fr 90px;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
 .setup-row input[type=range],#tolerance{width:100%;accent-color:var(--brand);min-height:32px}
 .setup-val{font-size:18px;font-weight:700;text-align:right}
-.setup-marks{display:flex;justify-content:space-between;gap:4px;font-size:12px;color:var(--mute)}
+.setup-marks{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;font-size:12px;color:var(--mute)}
 .setup-marks .floor{color:var(--warn);font-weight:700}
 .setup-marks .suggested{color:var(--bad);font-weight:700}
-@media (max-width:640px){.setup-row{grid-template-columns:1fr}.setup-val{text-align:left}}
+@media (max-width:640px){.setup-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.setup-row>:nth-child(2){grid-column:1/-1;grid-row:2}
+.setup-marks span:not(.floor):not(.suggested):not(:first-child):not(:last-child){display:none}}
 /* ---------- How controls respond: hover, pressed, focused, picked. One set of rules for every screen. ----------
    Order matters. Pressed rules come after hover rules, so a press shows while the mouse is on the control.
    Hover rules sit inside (hover:hover) so a tap on a phone never leaves a control looking hovered.
@@ -2260,7 +2261,7 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;color:var(--
   };
   /* Suggested umbrella by risk level: the author's opinion. $1M as a floor for everyone, $5M for high-risk work. */
   const UMBRELLA_SUGGESTED = { low: 1 * M, medium: 2 * M, high: 5 * M };
-  const AUTHOR_NOTE = 'Umbrella: $1M floor and $5M for high-risk work like trucking are the opinion of the person who made Vendor Intake, not a sourced number. Set your own.';
+  const AUTHOR_NOTE = 'Umbrella: the $1M floor, and $5M for motor carriers in high-risk work like trucking, are the opinion of the person who made Vendor Intake, not a sourced number. Set your own.';
 
   /* The headline lines the setup page offers a slider for, when a group has them. */
   const SLIDERS = [
@@ -2287,6 +2288,13 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;color:var(--
   /* The sliders for one requirement group: which lines, where each starts, and the umbrella marks.
      Umbrella starts at the company's own umbrella target if it set one, else at the suggestion for the risk level.
      Other lines start at the group's current target. */
+  /* $5M is for motor carriers only. In high-risk work every other group starts at the medium suggestion, $2M. */
+  function isMotorCarrier(group) { return group.vendorType === 'motor-carrier' || group.id === 'motor-carrier'; }
+  function umbrellaSuggestion(group, risk) {
+    const r = UMBRELLA_SUGGESTED[risk] ? risk : 'low';
+    return r === 'high' && !isMotorCarrier(group) ? UMBRELLA_SUGGESTED.medium : UMBRELLA_SUGGESTED[r];
+  }
+
   function slidersFor(group, risk) {
     const out = [];
     for (const sl of SLIDERS) {
@@ -2298,14 +2306,14 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;color:var(--
       let base;
       if (sl.line === 'umbrella') {
         const own = line.requirement !== 'not-required' && lim.target != null ? lim.target : null;
-        base = snap(ladder, own != null ? Math.max(own, UMBRELLA_FLOOR) : UMBRELLA_SUGGESTED[risk || 'low']);
+        base = snap(ladder, own != null ? Math.max(own, UMBRELLA_FLOOR) : umbrellaSuggestion(group, risk));
       } else {
         if (line.requirement === 'not-required' || lim.target == null) continue;
         base = snap(ladder, lim.target);
       }
       out.push(Object.assign({}, sl, { ladderValues: ladder, base, current: lim.target == null ? null : lim.target,
         floor: sl.line === 'umbrella' ? UMBRELLA_FLOOR : null,
-        suggested: sl.line === 'umbrella' ? UMBRELLA_SUGGESTED.high : null }));
+        suggested: sl.line === 'umbrella' ? umbrellaSuggestion(group, 'high') : null }));
     }
     return out;
   }
@@ -2366,7 +2374,7 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;color:var(--
     return '$' + v;
   }
 
-  return { WORK_TYPES, RISK_LABEL, TOLERANCE, LADDERS, UMBRELLA_FLOOR, UMBRELLA_SUGGESTED, AUTHOR_NOTE, SLIDERS,
+  return { WORK_TYPES, RISK_LABEL, TOLERANCE, LADDERS, UMBRELLA_FLOOR, UMBRELLA_SUGGESTED, AUTHOR_NOTE, SLIDERS, umbrellaSuggestion,
     workType, toleranceIndex, snap, slidersFor, startIndex, changesFor, applyChanges, money };
 });
 
@@ -2463,7 +2471,7 @@ window.VISetupScreen = function (api) {
           h('div', { class: 'row', style: 'justify-content:space-between' }, U.TOLERANCE.map(t => h('span', { class: 'small' }, t.label)))),
         ...(cards.length ? cards : [h('p', { class: 'mute' }, 'None of your vendor types has a line these sliders cover.')]),
         h('div', { class: 'banner warn', id: 'setup-source' },
-          'Where the umbrella marks come from: $1M as a floor and $5M for high-risk work like trucking are the opinion of the person who made Vendor Intake, from his own work in risk management. They are not a sourced number or a standard. The umbrella stops at $1M here; a vendor with less goes to your exception approver.'));
+          'Where the umbrella marks come from: $1M as a floor, and $5M for motor carriers in high-risk work like trucking, are the opinion of the person who made Vendor Intake, from his own work in risk management. They are not a sourced number or a standard. Other vendor groups start at $2M in high-risk work. The umbrella stops at $1M here; a vendor with less goes to your exception approver.'));
     }
 
     const apply = h('button', { class: 'btn pri', id: 'setup-apply', onclick: async () => {
