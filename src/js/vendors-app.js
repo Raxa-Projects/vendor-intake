@@ -781,7 +781,57 @@ window.VIScreens = function (api) {
             h('button', { class: 'btn', id: 'sign-decline', onclick: () => sign(false) }, 'Don\'t approve')), box);
       }
     }
+    if (!d.withdrawn) parts.push(h('div', { class: 'row', style: 'margin-top:10px' },
+      h('button', { class: 'btn', id: 'print-record', onclick: () => printRecord(v) }, 'Print or save as PDF'),
+      h('span', { class: 'small mute' }, 'One page to send your broker, carrier or adjuster.')));
     return h('div', { class: 'card', id: 'decision-card' }, parts);
+  }
+
+  /* ---------- One-page decision record ----------
+     Who the vendor is, what was decided and why, what the certificate showed and who signed. The browser's print
+     dialog prints it or saves it as a PDF. It is built from the saved records only, so it shows what is on file. */
+  function decisionRecord(v) {
+    const s = v.summary, d = s.decision, l = s.latest || {};
+    const e = v.events.filter(x => x.type === 'decision-made').pop() || {};
+    const coi = v.events.filter(x => x.type === 'coi-checked').pop();
+    const ex = e.exception || {};
+    const who = p => p ? [p.name, p.title].filter(Boolean).join(', ') : '';
+    const label = d.withdrawn ? 'Withdrawn' : d.declined ? 'Not approved' : V.DECISION_LABEL[d.decision] + (d.waiting ? ', waiting on ' + d.waiting.title : '');
+    const row = (k, val) => val ? h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, val)) : null;
+    const facts = (...rows) => { const r = rows.filter(Boolean); return r.length ? h('table', { class: 'rec-facts' }, h('tbody', {}, r)) : null; };
+    const sec = (title, ...kids) => { const k = kids.flat().filter(Boolean); return k.length ? h('section', {}, h('h2', {}, title), k) : null; };
+    const coiRows = coi ? [...coi.result.lines, ...coi.result.conditions].filter(x => x.result !== 'n-a').map(x =>
+      h('tr', {}, h('td', {}, x.label), h('td', {}, R.RESULT_LABEL[x.result] || x.result), h('td', {}, (x.reasons ? x.reasons.join(' ') : x.reason) || 'Meets every limit.'))) : [];
+    return h('article', { id: 'decision-record', class: 'record', 'aria-hidden': 'true' },
+      h('header', {}, h('div', {}, h('b', {}, (state.settings.company && state.settings.company.name) || 'Vendor Intake'), h('div', {}, 'Vendor decision record')),
+        h('div', { class: 'rec-printed' }, 'Printed ' + fmtDate(new Date().toISOString()))),
+      sec('Vendor', facts(row('Vendor', v.id + ' ' + (l.legalName || s.name)), row('Doing business as', l.dba), row('Vendor type', V.TYPE_LABEL[s.type] || s.type),
+        row('Held to', coi ? (coi.groupLabel || coi.groupId) + ', requirements version ' + coi.requirementsVersion : null))),
+      sec('Decision', h('p', { class: 'rec-decision' }, label),
+        facts(row('Decided by', who(d.by)), row('Date', fmtDate(d.at)), row('Signed by', who(e.signoff)), row('Reason', e.reason), row('Asked the vendor for', e.needs),
+          row('Why approved anyway', ex.reason), row('Conditions', ex.conditions), row('Exception ends', ex.endsOn || d.endsOn),
+          row('Withdrawn', d.withdrawn ? d.withdrawn.why + ' (' + fmtDate(d.withdrawn.at) + ')' : null))),
+      (ex.items || []).length ? sec('What did not meet the requirements', h('ul', {}, ex.items.map(i => h('li', {}, i.text)))) : null,
+      (e.business || []).length ? sec('Business decision: taking less than the target', h('ul', {}, e.business.map(b => h('li', {}, b.text + (b.reason ? '. Why: ' + b.reason : ''))))) : null,
+      coi ? sec('Certificate of insurance', h('p', {}, 'Named insured: ' + coi.coi.insuredName + '. Checked ' + fmtDate(coi.at) + ' by ' + who(coi.by) + '.' +
+          (coi.nameMatch && !coi.nameMatch.ok ? ' ' + coi.nameMatch.text : '')),
+        coiRows.length ? h('table', { class: 'rec-coi' }, h('thead', {}, h('tr', {}, h('th', {}, 'Requirement'), h('th', {}, 'Result'), h('th', {}, 'Why'))), h('tbody', {}, coiRows)) : null) : null,
+      (e.checked || []).length ? sec('Checked by the reviewer', h('p', {}, e.checked.map(c => c.text).join(' '))) : null,
+      d.route.length ? sec('Approvals', h('ol', {}, d.route.map((r, i) => {
+        const sg = d.signed[i];
+        return h('li', {}, r.title + (r.name ? ' (' + r.name + ')' : '') + ': ' + (sg ? (sg.approve ? 'approved by ' : 'not approved by ') + sg.by.name + ', ' + fmtDate(sg.at) + (sg.note ? '. ' + sg.note : '')
+          : d.waiting && i === d.signed.length ? 'waiting' : 'not needed'));
+      }))) : null,
+      h('footer', {}, 'From the records in Vendor Intake. ' + SUGGESTS));
+  }
+
+  function printRecord(v) {
+    const old = document.getElementById('decision-record');
+    if (old) old.remove();
+    document.body.appendChild(decisionRecord(v));
+    document.body.classList.add('printing-record');
+    window.addEventListener('afterprint', () => { document.body.classList.remove('printing-record'); const r = document.getElementById('decision-record'); if (r) r.remove(); }, { once: true });
+    window.print();
   }
 
   function decisionScreen(v, sub, preset) {

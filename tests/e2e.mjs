@@ -3,7 +3,7 @@
 //      node build.mjs && node tests/e2e.mjs --from-disk   the app opened from the file on disk, the way the README tells people to.
 //                                                         The browser gives such a page no private storage, so the demo runs in memory.
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 const require = createRequire(import.meta.url);
@@ -442,6 +442,27 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
     const f = await ctx.newPage(); watch(f, 'vendor form');
     await f.addInitScript(STRAY);
+    /* Every step has to fit the phone: before each Next, nothing sits past the right edge and the page doesn't scroll sideways. */
+    const edgeProblems = [];
+    const fClick = f.click.bind(f);
+    f.click = async (sel, o) => {
+      if (sel === '#next') {
+        const found = await f.evaluate(() => {
+          const vw = document.documentElement.clientWidth, out = [];
+          const where = ((document.querySelector('main h2') || document.querySelector('h1') || {}).textContent || '').trim();
+          if (document.documentElement.scrollWidth > vw + 1) out.push(where + ': page scrolls sideways');
+          for (const e of document.querySelectorAll('body *')) {
+            const r = e.getBoundingClientRect();
+            if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') continue;
+            const own = [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ').slice(0, 60);
+            if (r.right > vw + 1 && (own || ['input', 'textarea', 'select', 'button'].includes(e.tagName.toLowerCase()))) out.push(where + ': past the edge "' + (own || e.id) + '"');
+          }
+          return out;
+        });
+        edgeProblems.push(...found);
+      }
+      return fClick(sel, o);
+    };
     await f.goto(url + 'form.html');
     await f.locator('h1', { hasText: 'Welcome, Sample HVAC Co' }).waitFor();
     await f.locator('p', { hasText: 'Take your time; you can stop and pick up where you left off.' }).waitFor();
@@ -578,6 +599,7 @@ try {
     vendorCode = (await f.textContent('#check-code')).trim();
     assert.equal(await f.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('vi.form.')).length), 0, 'saved progress cleared after download');
 
+    assert.deepEqual([...new Set(edgeProblems)], [], 'every vendor form step fits a 390 pixel phone');
     /* Accessibility basics (review fix 8, WCAG 2.2 AA target): labels, target size, no sideways scroll. */
     await f.goto(url + 'form.html');
     for (let i = 0; i < 3; i++) {
@@ -1158,6 +1180,27 @@ try {
     await p.locator('.banner.ok', { hasText: 'Signed. V-0005 is approved with exception and moved to 4 Complete.' }).waitFor();
     await p.locator('#decision-card #route li', { hasText: 'approved by John Doe' }).waitFor();
     await p.locator('#decision-card', { hasText: 'The exception ends ' + ends }).waitFor();
+
+    /* One-page record for the broker, carrier or adjuster: Print or save as PDF puts it up and opens the print dialog. */
+    await p.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+    await p.click('#print-record');
+    assert.equal(await p.evaluate(() => window.__printed), 1, 'the print dialog opens');
+    const rec = p.locator('#decision-record');
+    for (const text of ['Sample Manufacturing Co', 'Vendor decision record', 'V-0005', 'Approve with exception', 'Only licensed electrician the site can get this month.',
+      'New COI with $4M aggregate within 60 days.', ends, 'What did not meet the requirements', 'General aggregate', 'Certificate of insurance', 'approved by John Doe', 'It suggests. You decide.'])
+      assert.ok((await rec.textContent()).includes(text), 'the record shows ' + text);
+    assert.equal(await rec.isVisible(), false, 'the record is hidden on screen');
+    await p.emulateMedia({ media: 'print' });
+    assert.equal(await rec.isVisible(), true, 'the record is what prints');
+    assert.equal(await p.locator('main#app').isVisible(), false, 'nothing else prints with it');
+    console.log('  record heights (px at 96 per inch, a Letter page holds about 960):', await rec.evaluate(r => [Math.round(r.getBoundingClientRect().height), ...[...r.children].map(c => (c.querySelector('h2') || c).textContent.slice(0, 24) + ' ' + Math.round(c.getBoundingClientRect().height))].join(' | ')));
+    const pdf = await p.pdf({ format: 'Letter', printBackground: true, preferCSSPageSize: true });
+    const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+    assert.equal(pages, 1, 'the record fits on one page, got ' + pages);
+    if (!FROM_DISK) { mkdirSync('test-results/phone', { recursive: true }); writeFileSync('test-results/phone/decision-record.pdf', pdf); await p.screenshot({ path: 'test-results/phone/decision-record.png', fullPage: true }); }
+    await p.emulateMedia({ media: 'screen' });
+    await p.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await rec.count(), 0, 'closing the print dialog takes the record down');
     await p.locator('td', { hasText: 'Approved by Vice President of Operations (approver 1).' }).waitFor();
     await p.click('text=Back to vendors');
     await p.click('[data-tab="4 Complete"]');
@@ -1280,6 +1323,99 @@ try {
     s = await restHoverPressed(f, '#legalName', 'borderTopColor');
     assert.deepEqual([s.rest, s.hover], ['rgb(164, 38, 44)', 'rgb(164, 38, 44)'], 'a box in error keeps its red edge under the mouse');
     await vctx.close();
+  });
+
+
+  /* On a phone every screen wraps: nothing runs past the right edge, no box cuts off what is typed in it, and the
+     page never scrolls sideways. Served runs also save a picture of each screen to test-results/phone. */
+  await step('phone: every reviewer screen and the vendor form wrap at 390 pixels wide', async () => {
+    const shots = !FROM_DISK;
+    if (shots) mkdirSync('test-results/phone', { recursive: true });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    const p = await ctx.newPage(); watch(p, 'phone wrap');
+    await p.addInitScript(STRAY);
+    await p.goto(appUrl + '?demo');
+    await p.fill('#company', 'Sample Freight Co');
+    await p.fill('#me-name', 'John Doe');
+    await p.fill('#me-title', 'Risk Manager');
+    await p.click('#create');
+    await p.getByRole('heading', { name: 'Insurance requirements' }).waitFor();
+    const problems = [];
+    const check = async (name) => {
+      await p.waitForTimeout(150);
+      const found = await p.evaluate(() => {
+        const vw = document.documentElement.clientWidth, out = [];
+        if (document.documentElement.scrollWidth > vw + 1) out.push('page scrolls sideways (' + document.documentElement.scrollWidth + 'px)');
+        const cv = document.createElement('canvas').getContext('2d');
+        for (const e of document.querySelectorAll('body *')) {
+          const r = e.getBoundingClientRect();
+          if (!r.width || !r.height) continue;
+          const cs = getComputedStyle(e);
+          if (cs.visibility === 'hidden') continue;
+          const own = [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => n.textContent.trim()).join(' ').slice(0, 60);
+          const tag = e.tagName.toLowerCase();
+          if (r.right > vw + 1 && (own || ['input', 'textarea', 'select', 'button'].includes(tag))) out.push(tag + ' past the edge: "' + (own || e.value || e.id) + '"');
+          if (tag === 'input' && e.value && !['radio', 'checkbox', 'range', 'file', 'hidden', 'password', 'color'].includes(e.type)) {
+            cv.font = cs.font;
+            const room = e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            if (cv.measureText(e.value).width > room + 1) out.push('input cuts off "' + e.value.slice(0, 60) + '"');
+          }
+        }
+        return [...new Set(out)];
+      });
+      for (const f of found) problems.push(name + ': ' + f);
+      if (shots) await p.screenshot({ path: `test-results/phone/${name}.png`, fullPage: true });
+    };
+    const go = async view => { await p.evaluate(v => document.querySelector(`nav button[data-view=${v}]`).click(), view); await p.waitForTimeout(250); };
+    await check('requirements');
+    await p.evaluate(() => document.querySelector('[data-group=motor-carrier]').click());
+    await p.locator('#editor').waitFor();
+    await check('requirements-motor-carrier');
+    await p.evaluate(() => document.querySelector('#open-setup').click());
+    await p.locator('#setup').waitFor();
+    await check('setup');
+    await go('home');
+    await p.click('#seed');
+    await p.locator('[data-vendor=V-0001]').first().waitFor({ state: 'attached' });
+    await check('home');
+    for (const v of ['invite', 'import', 'agreements', 'help', 'settings']) { await go(v); await check(v); }
+    await go('home');
+    await p.evaluate(() => document.querySelector('[data-vendor=V-0001] button').click());
+    await p.locator('#start-review').waitFor();
+    await check('vendor');
+    if (await p.locator('#open-full').isVisible()) { await p.click('#open-full'); await check('vendor-full-file'); }
+    await p.click('#start-review');
+    await p.locator('#go-decision').waitFor();
+    await check('review');
+    await p.click('#go-decision');
+    await p.waitForTimeout(300);
+    await check('decision');
+    await ctx.close();
+
+    const fctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const f = await fctx.newPage(); watch(f, 'phone wrap, vendor form');
+    await f.goto(url + 'form.html');
+    await f.locator('#step-title').waitFor();
+    const fcheck = async (name) => {
+      const found = await f.evaluate(() => {
+        const vw = document.documentElement.clientWidth, out = [];
+        if (document.documentElement.scrollWidth > vw + 1) out.push('page scrolls sideways');
+        for (const e of document.querySelectorAll('body *')) {
+          const r = e.getBoundingClientRect();
+          const own = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+          if (r.width && r.right > vw + 1 && own) out.push('text past the edge: "' + e.textContent.trim().slice(0, 50) + '"');
+        }
+        return [...new Set(out)];
+      });
+      for (const x of found) problems.push(name + ': ' + x);
+      if (shots) await f.screenshot({ path: `test-results/phone/${name}.png`, fullPage: true });
+    };
+    await fcheck('form-welcome');
+    await f.click('#next');
+    await f.locator('#legalName').waitFor();
+    await fcheck('form-business');
+    await fctx.close();
+    assert.deepEqual(problems, [], 'every screen wraps on a phone');
   });
 
   /* A vendor type whose every tier is marked not required asks for no insurance. The invite says so and
