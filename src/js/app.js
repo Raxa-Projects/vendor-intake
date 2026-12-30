@@ -244,6 +244,7 @@
     else if (view === 'import') run(screens.import());
     else if (view === 'agreements') run(screens.agreements());
     else if (view === 'requirements') requirementsScreen();
+    else if (view === 'work-setup') workSetup.screen();
     else if (view === 'help') help.screen();
     else settingsScreen();
   }
@@ -256,6 +257,16 @@
   async function reloadRequirements() {
     state.req = await S.loadCurrentRequirements(state.root, SAMPLE);
     state.versions = await S.listVersions(state.root);
+  }
+
+  /* ---------- setup: kind of work, risk level, slider limits (board S1-Setup) ---------- */
+  const workSetup = window.VISetupScreen({ state, h, chip, render, show, flash, me, S, TYPE_LABEL });
+  function setupLine() {
+    const w = state.settings.work && window.VISetup.workType(state.settings.work.type);
+    if (!w) return h('div', { class: 'banner info', id: 'setup-invite' }, 'New here? Start from the kind of work your company does, and get suggested limits to look over. ',
+      h('button', { class: 'btn', id: 'open-setup', onclick: () => guardLeave(() => show('work-setup')) }, 'Start from your kind of work'));
+    return h('p', { class: 'small mute', id: 'setup-summary' }, 'Kind of work: ' + w.label + ', risk level ' + window.VISetup.RISK_LABEL[w.risk].toLowerCase() + '. ',
+      h('button', { class: 'linkish', id: 'open-setup', onclick: () => guardLeave(() => show('work-setup')) }, 'Change it in Setup'));
   }
 
   /* ---------- requirements editor (mockup B1) ---------- */
@@ -273,17 +284,22 @@
     if (g.status === 'sample') for (const l of state.work.lines) if (l.score && !R.prefillAllowed(l.score))
       for (const lim of l.limits) { lim.target = null; lim.minimum = null; }
     state.base = clone(state.work);
+    /* Limits filled in from Setup wait here until someone saves them. */
+    const draft = state.setupDrafts && state.setupDrafts[g.id];
+    if (draft) state.work = window.VISetup.applyChanges(state.work, draft);
 
     const list = h('div', { class: 'groups' }, groups.map(x => {
       const [t, c] = STATUS_CHIP[x.status];
       return h('button', { class: x.id === g.id ? 'on' : '', 'data-group': x.id,
-        onclick: () => guardLeave(() => { state.groupId = x.id; requirementsScreen(); }) }, h('span', {}, x.label), chip(t, c));
+        onclick: () => guardLeave(() => { state.groupId = x.id; requirementsScreen(); }) }, h('span', {}, x.label), chip(t, c),
+        state.setupDrafts && state.setupDrafts[x.id] ? chip('From Setup', 'warn') : null);
     }));
 
     const ver = state.req.version;
     render(
       flash(),
       h('h1', {}, 'Insurance requirements'),
+      setupLine(),
       h('div', { class: 'banner info' }, state.req.notice),
       h('p', { class: 'small mute' }, ver ? `Version ${ver}, saved ${fmtDate(state.req.savedAt)} by ${state.req.savedBy.name}, ${state.req.savedBy.title}.` : 'Shipped samples. Nothing saved yet.'),
       h('div', { class: 'split' },
@@ -399,7 +415,8 @@
       if (status === 'not-required') updated.notRequiredReason = reason.value.trim(); else delete updated.notRequiredReason;
       const groups = state.req.groups.map(x => x.id === updated.id ? updated : x);
       const label = { accepted: 'Accepted', edited: 'Edited', 'not-required': 'Marked not required' }[updated.status];
-      const doc = R.nextVersion(state.req, groups, who, note.value.trim() || `${label}: ${updated.label}`, at);
+      const fromSetup = !!(state.setupDrafts && state.setupDrafts[updated.id]) && status !== 'not-required';
+      const doc = R.nextVersion(state.req, groups, who, note.value.trim() || `${label}${fromSetup ? ' from Setup' : ''}: ${updated.label}`, at);
       try {
         await S.saveRequirementsVersion(state.root, doc);
       } catch (e) {
@@ -409,15 +426,24 @@
       await reloadRequirements();
       state.work = null;
       const gate = R.inviteGate(state.req, updated.vendorType);
-      state.msg = ['ok', `${label}: ${updated.label}. Saved as version ${doc.version}.` + (gate.open ? ` Invites unlocked for ${TYPE_LABEL[updated.vendorType].toLowerCase()}.` : '')];
+      let next = '';
+      if (state.setupDrafts) {
+        delete state.setupDrafts[updated.id];
+        const left = (state.setupOrder || []).filter(id => state.setupDrafts[id]);
+        if (left.length) { state.groupId = left[0]; next = ' Next from Setup: ' + state.req.groups.find(x => x.id === left[0]).label + '.'; }
+      }
+      state.msg = ['ok', `${label}: ${updated.label}. Saved as version ${doc.version}.` + (gate.open ? ` Invites unlocked for ${TYPE_LABEL[updated.vendorType].toLowerCase()}.` : '') + next];
       requirementsScreen();
     }
     acceptBtn.addEventListener('click', () => decide('accept'));
     notReqBtn.addEventListener('click', () => decide('not-required'));
 
     const [st, sc] = STATUS_CHIP[g.status];
+    const draft = state.setupDrafts && state.setupDrafts[g.id];
     const editor = h('div', { class: 'card', id: 'editor' },
       h('div', { class: 'row', style: 'justify-content:space-between' }, h('h2', {}, g.label), chip(st, sc)),
+      draft ? h('div', { class: 'banner warn', id: 'from-setup' }, h('b', {}, 'Filled in from Setup. '),
+        workSetup.describeChanges(g, draft).join('; ') + '. Look it over, then press Save edits. Nothing counts until you save.') : null,
       g.decidedBy ? h('p', { class: 'small mute' }, `${st} by ${g.decidedBy.name}, ${g.decidedBy.title}, ${fmtDate(g.decidedBy.at)}.` + (g.notRequiredReason ? ' Reason: ' + g.notRequiredReason : '')) : null,
       h('p', { class: 'small mute' }, 'Target is what you ask every vendor for. Minimum accepted is the lowest you take. Between the two, the approver signs a business decision. Under the minimum fails. Type amounts like 1M, 500k or 250,000.'),
       h('p', { class: 'small mute' }, 'Main coverage for renewal dates: ', g.mainCoverages.join(', ').toUpperCase(),
@@ -499,6 +525,8 @@
       types.map(cb => h('label', { class: 'check' }, cb, TYPE_LABEL[cb.value])),
       h('label', { class: 'check' }, fmcsa, 'FMCSA lookups (not built yet; saves your choice)'),
       h('label', { class: 'check' }, track, 'Track all policies for renewals (not built yet; saves your choice)'),
+      h('h3', {}, 'Kind of work'),
+      setupLine(),
       h('h3', {}, 'Additional approvers'),
       h('p', { class: 'small mute' }, 'Who exceptions and business decisions go to after the reviewer signs, in order. The last one has the final say. Leave it empty and one approver signs alone. Set this to fit your company. The app\'s checks are recommendations, not rules you have to follow.'),
       apRows, addAp,

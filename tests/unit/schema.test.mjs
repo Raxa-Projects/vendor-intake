@@ -65,6 +65,8 @@ test('settings schema accepts the defaults the setup screen writes', () => {
   };
   assert.ok(settingsSchema(s), errs(settingsSchema));
   assert.equal(settingsSchema({ ...s, vendorTypes: [] }), false);
+  assert.ok(settingsSchema({ ...s, work: { type: 'trucking', tolerance: 'balanced', setAt: '2026-12-28T01:00:00Z', setBy: { name: 'John Doe', title: 'Risk Manager' } } }), errs(settingsSchema));
+  assert.equal(settingsSchema({ ...s, work: { type: 'trucking', tolerance: 'balanced', umbrella: 5000000 } }), false, 'limits live in the requirements, not in settings');
   assert.equal(settingsSchema({ ...s, company: { name: 'X', state: 'California' } }), false);
 });
 

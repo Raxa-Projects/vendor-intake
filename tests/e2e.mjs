@@ -1059,6 +1059,63 @@ try {
     await ctx.close();
   });
 
+  await step('setup: kind of work sets the risk level, sliders fill in requirements, nothing counts until saved', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage(); watch(p, 'setup');
+    await p.goto(appUrl + '?demo');
+    await p.fill('#company', 'Sample Freight Co');
+    await p.fill('#me-name', 'John Doe');
+    await p.fill('#me-title', 'Risk Manager');
+    await p.click('#create');
+    await p.locator('#setup-invite').waitFor();
+    await p.click('#open-setup');
+    await p.locator('h1', { hasText: 'Set your vendor requirements' }).waitFor();
+    await p.click('#setup-apply');
+    await p.locator('.banner.bad', { hasText: 'Pick the kind of work' }).waitFor();
+
+    await p.check('#work-trucking');
+    await p.locator('#risk-level', { hasText: 'Risk level: High' }).waitFor();
+    await p.locator('#setup-source', { hasText: 'not a sourced number' }).waitFor();
+    assert.equal(await p.textContent('#val-motor-carrier-umbrella'), '$5M', '$5M suggested for trucking');
+    assert.equal(await p.textContent('#val-service-provider-tier-1-umbrella'), '$2M', '$5M is for motor carriers only');
+    /* The umbrella slider stops at $1M. */
+    await p.fill('#sl-motor-carrier-umbrella', '0');
+    assert.equal(await p.textContent('#val-motor-carrier-umbrella'), '$1M');
+    await p.locator('#setup-group-motor-carrier .setup-marks .floor', { hasText: '$1M floor' }).waitFor();
+    /* Careful moves every slider one step up; Balanced brings them back. */
+    await p.fill('#tolerance', '0');
+    assert.equal(await p.textContent('#val-motor-carrier-umbrella'), '$10M');
+    await p.fill('#tolerance', '1');
+    assert.equal(await p.textContent('#val-motor-carrier-umbrella'), '$5M');
+    await p.fill('#sl-motor-carrier-cargo', '3');
+    assert.equal(await p.textContent('#val-motor-carrier-cargo'), '$250k');
+    await p.click('#setup-apply');
+
+    /* The sliders fill in the requirements editor. The groups stay samples until someone saves. */
+    await p.locator('.banner.ok', { hasText: 'Filled in from Setup for' }).waitFor();
+    await p.locator('#from-setup', { hasText: 'Umbrella or excess: $2M target, $1M minimum accepted, now asked for' }).waitFor();
+    assert.equal(await p.locator('.groups .chip', { hasText: 'From Setup' }).count(), 4, 'every group with an umbrella line');
+    assert.equal(await p.inputValue('#t-umbrella-each-occurrence'), '$2M');
+    assert.equal(await p.inputValue('#m-umbrella-each-occurrence'), '$1M');
+    assert.equal(await p.inputValue('#req-umbrella'), 'always');
+    await p.locator('[data-group=service-provider-tier-1] .chip', { hasText: 'Sample' }).waitFor();
+    await p.locator('#accept', { hasText: 'Save edits' }).click();
+    await p.locator('.banner.ok', { hasText: 'Next from Setup: Service provider, Tier 2' }).waitFor();
+    await p.locator('[data-group=service-provider-tier-1] .chip', { hasText: 'Edited' }).waitFor();
+    assert.equal(await p.locator('[data-group=service-provider-tier-1] .chip', { hasText: 'From Setup' }).count(), 0);
+    await p.locator('#from-setup').waitFor();
+    p.once('dialog', d => d.accept());   // tier 2 still holds unsaved limits from Setup
+    await p.click('[data-group=motor-carrier]');
+    await p.locator('#from-setup', { hasText: 'Cargo: $250k' }).waitFor();
+    await p.locator('[data-line=umbrella] .chip', { hasText: 'RaxaRisk opinion' }).waitFor();
+
+    p.once('dialog', d => d.accept());   // motor carrier still holds unsaved limits from Setup
+    await p.click('nav button[data-view=settings]');
+    await p.locator('#setup-summary', { hasText: 'Kind of work: Trucking and shipping, risk level high' }).waitFor();
+    assert.equal(await p.evaluate(() => document.body.innerText.includes('[object ')), false, 'no stray object text');
+    await ctx.close();
+  });
+
   await step('decision: checklist, exception sent to the VP of Operations, needs info, not approved', async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
     const p = await ctx.newPage(); watch(p, 'decision');
