@@ -1371,6 +1371,9 @@ try {
     await p.evaluate(() => document.querySelector('[data-group=motor-carrier]').click());
     await p.locator('#editor').waitFor();
     await check('requirements-motor-carrier');
+    await p.evaluate(() => document.querySelector('#open-setup').click());
+    await p.locator('#setup').waitFor();
+    await check('setup');
     await go('home');
     await p.click('#seed');
     await p.locator('[data-vendor=V-0001]').first().waitFor({ state: 'attached' });
