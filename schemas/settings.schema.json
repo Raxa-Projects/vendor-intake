@@ -153,6 +153,53 @@
           }
         }
       }
+    },
+    "work": {
+      "description": "The kind of work the company does, picked on the Setup screen. It sets the risk level and the starting point for the slider limits. The limits themselves live only in the insurance requirements.",
+      "type": "object",
+      "required": [
+        "type",
+        "tolerance"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "trucking",
+            "construction",
+            "manufacturing",
+            "property",
+            "offices"
+          ]
+        },
+        "tolerance": {
+          "enum": [
+            "careful",
+            "balanced",
+            "more"
+          ]
+        },
+        "setAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "setBy": {
+          "type": "object",
+          "required": [
+            "name",
+            "title"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }
